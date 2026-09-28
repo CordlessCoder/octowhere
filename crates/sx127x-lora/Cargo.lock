@@ -99,7 +99,6 @@ version = "0.2.0"
 dependencies = [
  "defmt",
  "embedded-hal",
- "embedded-hal-async",
  "maybe-async",
  "sx127x-common",
 ]
