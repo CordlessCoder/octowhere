@@ -9,6 +9,7 @@ pub mod board;
 pub mod crash;
 pub mod drivers;
 pub mod gnss_time;
+pub mod reference_position;
 pub mod settings;
 pub mod settings_queue;
 pub mod util;

@@ -1348,6 +1348,7 @@ called, Paired's for Help over.
 | Sound's volume, or off for all but calls for help | yes | DEVICE, then SOUND |
 | This device's name | yes, kept by CLEAR SETTINGS | NAME, then the keyboard |
 | The group: its key, this device's id and the members | yes, kept by CLEAR SETTINGS | GROUP |
+| The last GNSS fix, for the GNSS module to start from | yes, kept by CLEAR SETTINGS | not shown |
 
 - Settings live in an ekv database in flash. Clearing erases all seven stored keys. The device
   returns to its defaults: automatic zone, brightness 120, a 1 min timeout, ALWAYS ON off
@@ -1356,7 +1357,9 @@ called, Paired's for Help over.
 - A save erases one or more 4 KiB flash pages, and the display waits through it: about 23 ms
   usually, up to 85 ms. It follows tapping to keep a brightness, a timeout or ALWAYS ON,
   storing a zone, or clearing. The panel with the new value reaches the screen before the
-  write starts, so the pause follows the confirmation.
+  write starts, so the pause follows the confirmation. Storing the last fix pauses it too,
+  with nothing on the screen to explain it: at most once every 5 minutes while the device
+  moves, about a kilometre at a time.
 
 ## What the renderer draws
 

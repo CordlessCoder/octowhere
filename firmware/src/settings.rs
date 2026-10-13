@@ -36,6 +36,7 @@ use octowhere_ui::{
 };
 
 use crate::crash;
+use crate::reference_position::{self, Position};
 
 /// The partition's label in `partitions.csv`.
 const PARTITION: &str = "storage";
@@ -54,6 +55,10 @@ const KEY_CRASH: &[u8] = b"crash";
 const KEY_MANUAL_ZONE: &[u8] = b"manual_zone";
 /// The volume, as `Volume::byte` gives it.
 const KEY_SOUND: &[u8] = b"sound";
+/// The last GNSS fix, as `Position::encode` writes it. It is not a setting, and clearing keeps
+/// it: the GNSS module's own saved navigation data holds a position too, which clearing does not
+/// reach.
+const KEY_POSITION: &[u8] = b"position";
 /// The screen timeout in seconds, little-endian, 0 for never.
 const KEY_TIMEOUT: &[u8] = b"timeout";
 const KEY_ZONE_MODE: &[u8] = b"zone_mode";
@@ -112,6 +117,8 @@ pub struct Saved {
     pub always_on: Option<AlwaysOn>,
     pub volume: Option<Volume>,
     pub compass: Option<StoredCalibration>,
+    /// The last GNSS fix stored.
+    pub position: Option<Position>,
 }
 
 pub use crate::settings_queue::Write;
@@ -236,6 +243,8 @@ impl defmt::Format for Write {
             Self::Sound(volume) => defmt::write!(f, "Sound({=str})", volume.label()),
             Self::Compass(_) => defmt::write!(f, "Compass"),
             Self::Clear => defmt::write!(f, "Clear"),
+            // Where the device was stays out of the log.
+            Self::Position(_) => defmt::write!(f, "Position"),
         }
     }
 }
@@ -385,6 +394,9 @@ impl Store {
             let volume = value(KEY_SOUND)
                 .await
                 .and_then(|byte| Volume::from_byte(*byte.first()?));
+            let position = value(KEY_POSITION)
+                .await
+                .and_then(|bytes| Position::decode(&bytes));
             let timeout = value(KEY_TIMEOUT)
                 .await
                 .and_then(|seconds| Some(u16::from_le_bytes(seconds.as_slice().try_into().ok()?)))
@@ -405,6 +417,7 @@ impl Store {
                 always_on,
                 volume,
                 compass,
+                position,
             }
         })
     }
@@ -672,6 +685,11 @@ impl Store {
                 }
                 Write::Sound(volume) => transaction.write(KEY_SOUND, &[volume.byte()]).await,
                 Write::Compass(calibration) => transaction.write(KEY_COMPASS, &calibration).await,
+                Write::Position(position) => {
+                    let mut bytes = [0; reference_position::STORED_MAX];
+                    let len = position.encode(&mut bytes);
+                    transaction.write(KEY_POSITION, &bytes[..len]).await
+                }
                 Write::Clear => unreachable!("handled above"),
             };
             written.is_ok() && transaction.commit().await.is_ok()

@@ -43,6 +43,7 @@ use octowhere::{
         rtc::{Pcf85063aRtc, RtcError},
         touch::{Cst9217, Cst9217Config, Cst9217Error},
     },
+    reference_position::{Position, Tracker},
     settings::{self, Store},
     tz::DATABASE,
     ui::{
@@ -122,6 +123,8 @@ struct BringUp {
     parts: Parts,
     mesh: mesh::Start,
     calibration: Option<StoredCalibration>,
+    /// The last GNSS fix stored, for the GNSS module.
+    last_fix: Option<Position>,
     /// Spawns onto the thread-mode executor.
     threads: SendSpawner,
 }
@@ -282,7 +285,7 @@ fn start(spawner: Spawner) -> (&'static mut Stage, display::Frames, Rest) {
     ));
     let mesh_saved = store.load_mesh();
     info!(
-        "[SETTINGS] zone mode={} manual={} automatic={} brightness={} timeout={} always_on={} sound={}",
+        "[SETTINGS] zone mode={} manual={} automatic={} brightness={} timeout={} always_on={} sound={} position={}",
         saved.zone_mode,
         saved.manual_zone.map(|zone| DATABASE.zone(zone).name),
         saved.automatic_zone.map(|zone| DATABASE.zone(zone).name),
@@ -290,6 +293,7 @@ fn start(spawner: Spawner) -> (&'static mut Stage, display::Frames, Rest) {
         saved.timeout.map(|timeout| timeout.label()),
         saved.always_on.map(choice_label),
         saved.volume.map(|volume| volume.label()),
+        saved.position.is_some(),
     );
     spawner.spawn(settings_task(store).unwrap());
     if let Some(last_crash) = last_crash {
@@ -379,6 +383,7 @@ fn start(spawner: Spawner) -> (&'static mut Stage, display::Frames, Rest) {
             parts,
             mesh: mesh_start,
             calibration: saved.compass,
+            last_fix: saved.position,
             threads: spawner.make_send(),
         })
         .unwrap(),
@@ -428,6 +433,7 @@ async fn bring_up(bring_up_with: BringUp) {
         parts,
         mesh,
         calibration,
+        last_fix,
         threads,
     } = bring_up_with;
     // SAFETY: this runs as an embassy task, polled with the executor's own context.
@@ -688,7 +694,8 @@ async fn bring_up(bring_up_with: BringUp) {
             exio: i2c.clone(),
             rtc: rtc_ok.then(|| Pcf85063aRtc::new(i2c.clone())),
             configure: gnss_ok,
-            reference_time: gnss_reset || powered_on,
+            needs_references: gnss_reset || powered_on,
+            last_fix: Tracker::new(last_fix),
         })
         .unwrap(),
     );

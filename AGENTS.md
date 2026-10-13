@@ -128,11 +128,17 @@ initialization or peripheral mappings.
   them are built in, which `tools/ui-web` uses.
 - `firmware/src/gnss_time.rs` estimates when each UTC second begins on the local timer, from
   when the GNSS module's bursts arrive. It has no board dependency, and `host-tests` tests it.
+- `firmware/src/reference_position.rs` decides which GNSS fixes to store for the module to
+  start from: one about a kilometre from the fix stored, at most once every 5 minutes, and the
+  latest at power-off when the interval held it back (owner, 2026-10-13). It has no board
+  dependency, and `host-tests` tests it.
 - `firmware/src/settings.rs` keeps settings in flash across restarts, in an ekv database: the
   time zone mode, the manually chosen zone, the zone GNSS last placed the device in, the display's
   brightness, the screen timeout, and whether the screen rests on the always-on face. The last
   crash is there too. The
-  mesh's state sits beside them: this device's Ed25519 seed, which its keys come from, and name, the end of its block of
+  last GNSS fix sits beside them, and clearing the settings keeps it, as the module's own saved
+  navigation data keeps a position too. So does the mesh's state: this device's Ed25519 seed,
+  which its keys come from, and name, the end of its block of
   message sequence numbers, and its group's key and its generation, id, members and gone
   members, and removals, and the key messages kept for members that missed a switch. Clearing
   the settings leaves the mesh's state (owner).
@@ -328,8 +334,9 @@ panel will show, but they say nothing about draw time on the target. Commands ar
 of `examples/render.rs` and `tools/ui-sim/src/main.rs`. Keep the crate free of board
 dependencies: that is what lets the host build it, and its manifest enforces it.
 
-`host-tests` pulls the board-side modules it can test (`util`, `gnss_time`, `crash` and
-`settings_queue`) in from `firmware/src/` by `#[path]` rather than copying them, so those must
+`host-tests` pulls the board-side modules it can test (`util`, `gnss_time`, `crash`,
+`reference_position` and `settings_queue`) in from `firmware/src/` by `#[path]` rather than
+copying them, so those must
 keep compiling for std on x86. Board-only drivers stay out of it. See [`host-tests/README.md`](host-tests/README.md).
 
 The data-cache settings in [`firmware/.cargo/config.toml`](firmware/.cargo/config.toml) affect
@@ -557,14 +564,16 @@ Core 1 owns the display SPI/DMA path.
   write reaches `settings_task` through `firmware/src/saves.rs`, which keeps each setting's
   latest change until it is saved, so that none is dropped.
 - `gnss_task`, on `BUS_EXECUTOR`, owns the GNSS module. `bring_up` checks only that the module
-  answers, so the task first configures it, and sends it the RTC's time after a reset or a
-  power-on. The module sends a burst of NMEA each second, and the task reads it only from
+  answers, so the task first configures it, and sends it the RTC's time and the last fix
+  (`$PAIR600`) after a reset or a power-on. The module sends a burst of NMEA each second, and the task reads it only from
   100 ms before the burst is due until it has drained, leaving the bus alone between. It
   publishes the parsed state through `GNSS_STATE` and times UTC on the local timer from each
-  fix's burst (`gnss_time`, read with `gps_utc`). When the frame loop sets `POWER_OFF`, once the panel is off, it has the module save its navigation
+  fix's burst (`gnss_time`, read with `gps_utc`). It queues the fixes `reference_position`
+  picks for `settings_task` to store. When the frame loop sets `POWER_OFF`, once the panel is
+  off, it queues the last fix if it is to be stored, has the module save its navigation
   data, waits up to 2 s for it to say it has, and sets `GNSS_PARKED`. After 8 failed reads in a
   row, or 10 s of reads with nothing in them, it resets the module through the I/O expander, at most once a minute, configures it again and
-  sends it the RTC's time. It reports through `GNSS_HEALTH` whether it is resetting the module,
+  sends it the RTC's time and the latest fix. It reports through `GNSS_HEALTH` whether it is resetting the module,
   how many resets have failed since it last answered, and when it last answered and gave a
   fix, which the frame loop passes to the stage for its events.
 - `motion_task`, on `BUS_EXECUTOR`, owns the IMU and magnetometer, the compass calibration and

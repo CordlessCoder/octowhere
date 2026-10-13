@@ -10,19 +10,21 @@ use embassy_sync::{
 };
 use embassy_time::{Duration, Instant, Timer, with_timeout};
 use lc76g::{
-    GnssDateTime, GnssError, GnssState, Lc76g, LowPowerMode, NmeaOutputRate, NmeaParser,
-    NmeaSentence, NmeaUpdate, PairAckStatus, command,
+    AltitudeMm, GnssDateTime, GnssError, GnssState, LatitudeE7, Lc76g, LongitudeE7, LowPowerMode,
+    NmeaOutputRate, NmeaParser, NmeaSentence, NmeaUpdate, PairAckStatus, ReferencePosition,
+    command,
 };
 use octowhere::{
     board,
     gnss_time::SecondEstimator,
     peripherals::rtc::Pcf85063aRtc,
-    tz,
+    reference_position::{self, Position, Tracker},
+    settings, tz,
     ui::{screens::GnssHealth, startup::Outcome},
 };
 use tca9554::Tca9554;
 
-use crate::{SharedI2cDevice, mesh};
+use crate::{SharedI2cDevice, mesh, saves};
 
 /// Set by the frame loop once the panel is off after the power-off confirmation, for
 /// `gnss_task` to park the GNSS module.
@@ -121,8 +123,11 @@ pub struct GnssTask {
     /// The module answered at boot, which only checked that it does, and still needs its
     /// configuration. One that did not is left to the reset a stuck module gets.
     pub configure: bool,
-    /// Once configured, it needs the RTC's time, which a reset or a power-on clears.
-    pub reference_time: bool,
+    /// Once configured, it needs the RTC's time and the last fix, which a reset clears and a
+    /// power-on may.
+    pub needs_references: bool,
+    /// The last fix stored, and which fixes to store.
+    pub last_fix: Tracker,
 }
 
 /// Configures the GNSS module if boot found it answering, then reads it around each second's
@@ -137,16 +142,14 @@ pub async fn gnss_task(task: GnssTask) {
         mut exio,
         mut rtc,
         configure,
-        reference_time,
+        needs_references,
+        mut last_fix,
     } = task;
     if configure {
         let configured = configure_gnss(&mut gnss, &mut nmea_parser).await;
         info!("[GNSS] configured={}", configured.is_ok());
-        if configured.is_ok()
-            && reference_time
-            && let Some(rtc) = &mut rtc
-        {
-            send_reference_time(&mut gnss, rtc).await;
+        if configured.is_ok() && needs_references {
+            send_references(&mut gnss, rtc.as_mut(), last_fix.reference()).await;
         }
     }
     let mut nmea = [0u8; 512];
@@ -186,6 +189,7 @@ pub async fn gnss_task(task: GnssTask) {
                     &mut nmea_parser,
                     &mut nmea,
                     navigation_saved.is_some(),
+                    &mut last_fix,
                 )
                 .await;
             }
@@ -204,6 +208,7 @@ pub async fn gnss_task(task: GnssTask) {
                     &mut nmea_parser,
                     &mut nmea,
                     navigation_saved.is_some(),
+                    &mut last_fix,
                 )
                 .await;
             }
@@ -225,6 +230,7 @@ pub async fn gnss_task(task: GnssTask) {
                         &mut nmea_parser,
                         &mut nmea,
                         navigation_saved.is_some(),
+                        &mut last_fix,
                     )
                     .await;
                 }
@@ -238,10 +244,8 @@ pub async fn gnss_task(task: GnssTask) {
                 GNSS_STATE.signal(nmea_parser.state());
                 let configured = reset_gnss(&mut exio, &mut gnss, &mut nmea_parser).await;
                 info!("[GNSS] reset configured={}", configured.is_ok());
-                if configured.is_ok()
-                    && let Some(rtc) = &mut rtc
-                {
-                    send_reference_time(&mut gnss, rtc).await;
+                if configured.is_ok() {
+                    send_references(&mut gnss, rtc.as_mut(), last_fix.reference()).await;
                 }
                 last_reset = Some(Instant::now());
                 last_data = Instant::now();
@@ -286,6 +290,18 @@ pub async fn gnss_task(task: GnssTask) {
                 log_raw_nmea(chunk, &mut raw_nmea_line, &mut raw_nmea_line_len);
                 for &byte in chunk {
                     match nmea_parser.push(byte) {
+                        Ok(Some(NmeaUpdate::PairAck(ack)))
+                            if matches!(
+                                ack.command,
+                                command::SET_REFERENCE_TIME | command::SET_REFERENCE_POSITION
+                            ) =>
+                        {
+                            updates += 1;
+                            info!(
+                                "[GNSS] PAIR_ACK command={} status={}",
+                                ack.command, ack.status
+                            );
+                        }
                         Ok(Some(NmeaUpdate::PairAck(ack))) => {
                             updates += 1;
                             debug!(
@@ -357,6 +373,14 @@ pub async fn gnss_task(task: GnssTask) {
                             hdop_milli: position.hdop.map(|hdop| hdop.get()),
                         }))
                     });
+                    let position = Position {
+                        latitude: position.latitude.get(),
+                        longitude: position.longitude.get(),
+                        altitude: position.altitude.map(|altitude| altitude.get()),
+                    };
+                    if let Some(position) = last_fix.fix(position, seen.as_micros()) {
+                        saves::queue(settings::Write::Position(position));
+                    }
                 }
                 let offset = seconds.add(seen.as_micros(), fix);
                 GPS_TIME.lock(|time| {
@@ -438,13 +462,18 @@ fn unix_micros(utc: GnssDateTime) -> i64 {
 }
 
 /// Has the GNSS module copy its navigation data to its flash when it has had a fix, for a hot
-/// start, and waits for it to say the copy is done, then tells `sensor_task` to power off.
+/// start, and waits for it to say the copy is done, then tells `sensor_task` to power off, which
+/// waits for the last fix queued here to be stored.
 async fn park_gnss(
     gnss: &mut Lc76g<SharedI2cDevice, embassy_time::Delay>,
     parser: &mut NmeaParser,
     nmea: &mut [u8],
     fixed: bool,
+    last_fix: &mut Tracker,
 ) -> ! {
+    if let Some(position) = last_fix.power_off() {
+        saves::queue(settings::Write::Position(position));
+    }
     if fixed {
         let saved = match gnss.save_navigation_data().await {
             Ok(()) => with_timeout(
@@ -505,7 +534,39 @@ pub async fn answer_gnss(
         .map_err(|_| Outcome::NoReply)
 }
 
-/// Sends the GNSS module the RTC's time, which it starts without after a reset or a power-on.
+/// Sends the GNSS module the RTC's time and then the last fix, as Quectel's start-up sequence
+/// orders them.
+async fn send_references(
+    gnss: &mut Lc76g<SharedI2cDevice, embassy_time::Delay>,
+    rtc: Option<&mut Pcf85063aRtc<SharedI2cDevice>>,
+    position: Option<Position>,
+) {
+    match rtc {
+        Some(rtc) => send_reference_time(gnss, rtc).await,
+        None => info!("[GNSS] no reference time: no RTC"),
+    }
+    let Some(position) = position else {
+        info!("[GNSS] no reference position: no fix known");
+        return;
+    };
+    let vertical_m = match position.altitude {
+        Some(_) => reference_position::VERTICAL_ERROR_M,
+        None => reference_position::UNKNOWN_HEIGHT_ERROR_M,
+    };
+    let sent = gnss
+        .set_reference_position(&ReferencePosition {
+            latitude: LatitudeE7::new(position.latitude),
+            longitude: LongitudeE7::new(position.longitude),
+            height: AltitudeMm::new(position.altitude.unwrap_or(0)),
+            semi_major_m: reference_position::HORIZONTAL_ERROR_M,
+            semi_minor_m: reference_position::HORIZONTAL_ERROR_M,
+            bearing_degrees: 0,
+            vertical_m,
+        })
+        .await;
+    info!("[GNSS] reference position sent={}", sent.is_ok());
+}
+
 async fn send_reference_time(
     gnss: &mut Lc76g<SharedI2cDevice, embassy_time::Delay>,
     rtc: &mut Pcf85063aRtc<SharedI2cDevice>,

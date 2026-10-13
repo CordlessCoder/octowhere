@@ -24,6 +24,9 @@ pub const SWAP_SEND_BOUND: () = ();
 #[path = "../../firmware/src/gnss_time.rs"]
 pub mod gnss_time;
 
+#[path = "../../firmware/src/reference_position.rs"]
+pub mod reference_position;
+
 #[path = "../../firmware/src/settings_queue.rs"]
 pub mod settings_queue;
 
@@ -38,5 +41,8 @@ mod settings_writes;
 
 #[cfg(test)]
 mod gnss;
+
+#[cfg(test)]
+mod reference_positions;
 
 pub use octowhere_ui::ui::compass;

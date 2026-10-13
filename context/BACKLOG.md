@@ -394,12 +394,12 @@ until the feature set is complete, because profiling an incomplete firmware pric
 - Subset Martian Mono Bold to the glyphs in use. The face before it added 54 KB.
 - Shorten the GNSS time to first fix (owner, 2026-09-28). The command details are in
   `docs/datasheets/LC76G_AGNSS_Application_Note_V1.1.pdf`. The firmware already sends the RTC's
-  time after a reset or power-on, resets the module only when it does not answer, and saves its
-  navigation data with a fix; the defaults it reports are in `docs/hardware-notes.md`. Left:
-  1. Keep the last fix in the settings store and send it as reference position, `$PAIR600`,
-     at start-up. It need only be within 30 km. A unit with no fix of its own could take a
-     peer's position from the mesh instead (`LORA-PROTOCOL.md`), and a peer's time if its RTC
-     has stopped.
+  time and the last fix it stored (`$PAIR600`, 2026-10-13) after a reset or power-on, resets the
+  module only when it does not answer, and saves its navigation data with a fix; the defaults it
+  reports are in `docs/hardware-notes.md`. Left:
+  1. A unit with no fix stored could take a peer's position from the mesh instead
+     (`LORA-PROTOCOL.md`), and a peer's time if its RTC has stopped. A reference position need
+     only be within 30 km.
   2. Widen EPOC's prediction to GPS with Galileo or BDS (`$PAIR498`). It predicts GPS alone
      now, and only from ephemeris the module has received itself. EASY is unsupported here.
   3. Set a static navigation threshold (`$PAIR070`, off by default), so a device standing still

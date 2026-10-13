@@ -1,11 +1,14 @@
 //! The settings changes waiting to be saved, each setting's latest, so that the queue cannot
-//! overflow and a clear is never dropped. It has no board dependency, and `host-tests` tests it.
+//! overflow and a clear is never dropped, and the last GNSS fix to store beside them. It has no
+//! board dependency, and `host-tests` tests it.
 
 use octowhere_sound::Volume;
 use octowhere_ui::ui::{
     clock::ZoneId,
     rest::{AlwaysOn, Timeout},
 };
+
+use crate::reference_position::Position;
 
 /// One change to save.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -24,6 +27,9 @@ pub enum Write {
     Compass([u8; 8]),
     /// Forget every setting.
     Clear,
+    /// The last GNSS fix, for the module to start from. It is not a setting, and a clear keeps
+    /// it.
+    Position(Position),
 }
 
 /// The changes waiting, which [`SettingsQueue::pop`] gives back in the order they are saved.
@@ -40,6 +46,7 @@ pub struct SettingsQueue {
     always_on: Option<AlwaysOn>,
     sound: Option<Volume>,
     compass: Option<[u8; 8]>,
+    position: Option<Position>,
 }
 
 impl SettingsQueue {
@@ -54,21 +61,24 @@ impl SettingsQueue {
             always_on: None,
             sound: None,
             compass: None,
+            position: None,
         }
     }
 
     /// Adds `write`, which replaces a change of the same setting waiting. A clear replaces
-    /// every change waiting.
+    /// every setting's change waiting.
     pub fn push(&mut self, write: Write) {
         match write {
             Write::Clear => {
                 *self = Self {
                     clear: true,
-                    // It belongs to the board and is no setting, so a clear leaves it.
+                    // They belong to the board and are no settings, so a clear leaves them.
                     compass: self.compass,
+                    position: self.position,
                     ..Self::new()
                 };
             }
+            Write::Position(position) => self.position = Some(position),
             Write::AutomaticZone(zone) => self.automatic_zone = Some(zone),
             Write::ManualZone(zone) => {
                 self.manual_zone = Some(zone);
@@ -105,6 +115,7 @@ impl SettingsQueue {
             .or_else(|| self.always_on.take().map(Write::AlwaysOn))
             .or_else(|| self.sound.take().map(Write::Sound))
             .or_else(|| self.compass.take().map(Write::Compass))
+            .or_else(|| self.position.take().map(Write::Position))
     }
 
     #[must_use]
