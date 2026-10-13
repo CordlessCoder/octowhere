@@ -48,6 +48,7 @@ pub mod command {
     pub const QUERY_SBAS: u16 = 411;
     pub const SAVE_NAVIGATION_DATA: u16 = 511;
     pub const SET_REFERENCE_TIME: u16 = 590;
+    pub const SET_REFERENCE_POSITION: u16 = 600;
     pub const SET_LOW_POWER_MODE: u16 = 732;
 }
 
@@ -142,6 +143,35 @@ impl PairCommandBuilder {
     pub fn field_i32(&mut self, value: i32) -> Result<(), PairCommandError> {
         let mut field = String::<11>::new();
         write!(&mut field, "{value}").map_err(|_| PairCommandError::TooLong)?;
+        self.field_bytes(field.as_bytes())
+    }
+
+    /// Appends `value`, a fixed-point number with `scale` decimal places, as a decimal field
+    /// with `places` decimal places, rounded half away from zero.
+    pub fn field_fixed(
+        &mut self,
+        value: i64,
+        scale: u32,
+        places: u32,
+    ) -> Result<(), PairCommandError> {
+        let power = |exponent| 10u64.checked_pow(exponent).ok_or(PairCommandError::TooLong);
+        let magnitude = value.unsigned_abs();
+        let shown = if places < scale {
+            let divisor = power(scale - places)?;
+            magnitude / divisor + u64::from(magnitude % divisor >= divisor.div_ceil(2))
+        } else {
+            magnitude
+                .checked_mul(power(places - scale)?)
+                .ok_or(PairCommandError::TooLong)?
+        };
+        let unit = power(places)?;
+        let mut field = String::<40>::new();
+        let sign = if value < 0 && shown != 0 { "-" } else { "" };
+        write!(&mut field, "{sign}{}", shown / unit).map_err(|_| PairCommandError::TooLong)?;
+        if places > 0 {
+            write!(&mut field, ".{:01$}", shown % unit, places as usize)
+                .map_err(|_| PairCommandError::TooLong)?;
+        }
         self.field_bytes(field.as_bytes())
     }
 
@@ -666,6 +696,20 @@ pub struct GnssFix {
     pub satellites: Option<SatelliteCount>,
     pub hdop: Option<DopMilli>,
     pub quality: FixQuality,
+}
+
+/// A position the receiver is told it is near, with how far off it may be as RMS errors: an
+/// ellipse whose semi-major axis lies at `bearing_degrees`, and a height.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "defmt", derive(defmt::Format))]
+pub struct ReferencePosition {
+    pub latitude: LatitudeE7,
+    pub longitude: LongitudeE7,
+    pub height: AltitudeMm,
+    pub semi_major_m: u32,
+    pub semi_minor_m: u32,
+    pub bearing_degrees: u16,
+    pub vertical_m: u32,
 }
 
 /// Receiver state assembled from the latest valid NMEA sentences.
@@ -1454,6 +1498,19 @@ where
         self.send_pair_builder(builder).await
     }
 
+    /// Gives the receiver a position it is near, which shortens the first fix after it has lost
+    /// its own. Quectel asks for it within 30 km of the true position, closer under a limited
+    /// sky, and for it again after every restart of the receiver.
+    pub async fn set_reference_position(
+        &mut self,
+        position: &ReferencePosition,
+    ) -> Result<(), GnssError<I::Error>> {
+        self.send_pair_builder(
+            pair_set_reference_position(position).map_err(GnssError::PairCommand)?,
+        )
+        .await
+    }
+
     /// Saves the receiver's navigation data from its RTC RAM to its flash, so it survives a loss
     /// of power. Above 1 Hz the receiver must be stopped first; at 1 Hz and below it need not.
     pub async fn save_navigation_data(&mut self) -> Result<(), GnssError<I::Error>> {
@@ -1791,6 +1848,25 @@ fn pair_set_nmea_output_rate(
     builder.field_u32(sentence.command_id() as u32)?;
     builder.field_u32(rate.0 as u32)?;
     builder.finish()
+}
+
+/// Coordinates to six decimal places and the rest to one, as Quectel's examples write them.
+fn pair_set_reference_position(
+    position: &ReferencePosition,
+) -> Result<PairCommandBuilder, PairCommandError> {
+    let mut builder = PairCommandBuilder::new(command::SET_REFERENCE_POSITION)?;
+    builder.field_fixed(position.latitude.get().into(), 7, 6)?;
+    builder.field_fixed(position.longitude.get().into(), 7, 6)?;
+    builder.field_fixed(position.height.get().into(), 3, 1)?;
+    for value in [
+        position.semi_major_m,
+        position.semi_minor_m,
+        u32::from(position.bearing_degrees),
+        position.vertical_m,
+    ] {
+        builder.field_fixed(value.into(), 0, 1)?;
+    }
+    Ok(builder)
 }
 
 fn pair_set_all_nmea_output_rates() -> Result<PairCommand, PairCommandError> {

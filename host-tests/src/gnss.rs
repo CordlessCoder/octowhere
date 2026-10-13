@@ -4,9 +4,10 @@ use embedded_hal::i2c::{Error, ErrorKind, Operation, SevenBitAddress};
 use embedded_hal_async::{delay::DelayNs, i2c::I2c};
 use futures::executor::block_on;
 use lc76g::{
-    AicMode, DebugLogOutput, ElevationMaskDegrees, FixIntervalMs, GnssFixType, GnssSearchMode,
-    Lc76g, LowPowerMode, MinimumSnrDb, NavigationMode, NmeaOutputRate, NmeaParser, NmeaSentence,
-    NmeaUpdate, PairAck, PairAckStatus, PairCommandBuilder, StaticNavigationThreshold,
+    AicMode, AltitudeMm, DebugLogOutput, ElevationMaskDegrees, FixIntervalMs, GnssFixType,
+    GnssSearchMode, LatitudeE7, Lc76g, LongitudeE7, LowPowerMode, MinimumSnrDb, NavigationMode,
+    NmeaOutputRate, NmeaParser, NmeaSentence, NmeaUpdate, PairAck, PairAckStatus,
+    PairCommandBuilder, ReferencePosition, StaticNavigationThreshold,
 };
 
 #[derive(Default)]
@@ -176,6 +177,65 @@ fn pair_command_builder_encodes_protocol_fields() {
     let mut builder = PairCommandBuilder::new(62).unwrap();
     builder.field_i32(-1).unwrap();
     assert_eq!(builder.finish().unwrap().as_bytes(), b"$PAIR062,-1*0E\r\n");
+}
+
+fn sent_reference_position(position: ReferencePosition) -> Vec<u8> {
+    let state = Rc::new(RefCell::new(MockState {
+        writes: Vec::new(),
+        reads: vec![vec![64, 0, 0, 0]],
+        read_failures: 0,
+    }));
+    let i2c = MockI2c {
+        state: state.clone(),
+    };
+    let mut gnss = Lc76g::new(i2c, MockDelay::default());
+    block_on(gnss.set_reference_position(&position)).unwrap();
+    let writes = &state.borrow().writes;
+    let (_, data) = writes.iter().find(|(address, _)| *address == 0x58).unwrap();
+    data.clone()
+}
+
+fn reference_position(latitude: i32, longitude: i32) -> ReferencePosition {
+    ReferencePosition {
+        latitude: LatitudeE7::new(latitude),
+        longitude: LongitudeE7::new(longitude),
+        height: AltitudeMm::new(175_000),
+        semi_major_m: 50,
+        semi_minor_m: 50,
+        bearing_degrees: 0,
+        vertical_m: 100,
+    }
+}
+
+#[test]
+fn reference_position_matches_quectels_examples() {
+    assert_eq!(
+        sent_reference_position(reference_position(247_728_160, 1_210_226_360)),
+        b"$PAIR600,24.772816,121.022636,175.0,50.0,50.0,0.0,100.0*06\r\n"
+    );
+    assert_eq!(
+        sent_reference_position(reference_position(318_222_030, 1_171_152_190)),
+        b"$PAIR600,31.822203,117.115219,175.0,50.0,50.0,0.0,100.0*0F\r\n"
+    );
+}
+
+#[test]
+fn reference_position_rounds_south_and_west_away_from_zero() {
+    let sent = sent_reference_position(ReferencePosition {
+        height: AltitudeMm::new(-12_345),
+        ..reference_position(-5_000_005, -1_799_999_995)
+    });
+    assert!(
+        sent.starts_with(b"$PAIR600,-0.500001,-180.000000,-12.3,"),
+        "{}",
+        String::from_utf8_lossy(&sent)
+    );
+    let sent = sent_reference_position(reference_position(-4, 4));
+    assert!(
+        sent.starts_with(b"$PAIR600,0.000000,0.000000,"),
+        "{}",
+        String::from_utf8_lossy(&sent)
+    );
 }
 
 #[test]
