@@ -1,0 +1,11 @@
+[2026-10-13T11:08:44Z INFO ] Serial port: '/dev/ttyACM4'
+[2026-10-13T11:08:44Z INFO ] Connecting...
+[2026-10-13T11:08:45Z INFO ] Using flash stub
+I (449) boot: Loaded app from partition at offset 0x10000
+
+1.711805 [INFO ] [GNSS] configured=true (octowhere firmware/src/main.rs:1250)
+1.712398 [INFO ] [GNSS] no reference time: the RTC has none (octowhere firmware/src/main.rs:2600)
+1.712429 [INFO ] [BENCH] reference position lat=247728160 lon=1210226360 alt=Some(175000) (octowhere firmware/src/main.rs:2550)
+1.746971 [INFO ] [GNSS] reference position sent=true (octowhere firmware/src/main.rs:2569)
+1.792942 [INFO ] [GNSS] PAIR_ACK command=600 status=Accepted (octowhere firmware/src/main.rs:1408)
+1.803772 [INFO ] [BENCH] stand-in fix fed, to store=false (octowhere firmware/src/main.rs:1454)
