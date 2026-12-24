@@ -189,23 +189,6 @@ fn page_change_damage_redraws_what_changed() {
 }
 
 #[test]
-fn a_heading_after_calibration_sweeps_the_dial_and_rebuilds_the_icon() {
-    let mut driver = Driver::on(Screen::Compass);
-    let mut calibrating = heading(470);
-    calibrating.compass.heading_decidegrees = None;
-    calibrating.compass.calibration_percent = 99;
-    driver.motion(calibrating);
-    driver.wait(500_000);
-    driver.motion(heading(470));
-    driver.wait(60_000);
-    let early = accents(&driver);
-    assert!(early.dial > 0 && early.dial < 255, "{early:?}");
-    assert!(early.icon_rows < 5 && early.caption < 255, "{early:?}");
-    driver.wait(200_000);
-    assert_eq!(accents(&driver), Accents::FULL);
-}
-
-#[test]
 fn motion_redraws_only_the_screens_that_show_it() {
     let mut driver = Driver::on(Screen::Compass);
     driver.motion(heading(900));

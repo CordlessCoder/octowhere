@@ -8,6 +8,7 @@ use crate::{
         charging, clock_screen,
         compass_screen::{self, Accents, Mode},
         gesture::Micros,
+        motion::ring::Follow,
         panel,
         rest::Rest,
         screens::Screen,
@@ -37,6 +38,7 @@ pub(super) struct CompassSettled {
     pub(super) shown: Mode,
     /// When the change of state running started, and the state it left.
     pub(super) change: Option<(Micros, Mode)>,
+    pub(super) ring: Follow,
 }
 
 /// When each of the compass's accents started, or starts. `None` shows it whole at once.
@@ -191,10 +193,12 @@ impl Stage {
         match screen {
             Screen::Clock => self.settle_clock(now),
             Screen::Compass => {
+                let compass = &self.peripherals.compass;
                 self.compass_settled = Some(CompassSettled {
                     times: CompassTimes::default(),
-                    shown: Mode::of(&self.peripherals.compass),
+                    shown: Mode::of(compass),
                     change: None,
+                    ring: Follow::from(compass.calibration_percent),
                 });
             }
             Screen::Members => {}
@@ -263,6 +267,7 @@ impl Stage {
             times,
             shown,
             change,
+            ring,
         } = match &mut self.compass_settled {
             Some(settled) => settled,
             None if offset == 0 => {
@@ -282,6 +287,7 @@ impl Stage {
                     times,
                     shown: mode,
                     change: None,
+                    ring: Follow::from(self.peripherals.compass.calibration_percent),
                 })
             }
             None => return Accents::HIDDEN,
@@ -318,8 +324,23 @@ impl Stage {
             } else if mode != Mode::HoldLevel {
                 self.level_since = None;
             }
+            let calibrated = matches!(shown, Mode::Calibrating(_));
+            match mode {
+                Mode::Heading(_) if calibrated => {
+                    // The ring closes into the dial, and brings the rest of the heading with it.
+                    ring.close(now);
+                    (times.icon, times.caption, times.dial) = (None, None, None);
+                }
+                Mode::HoldLevel if calibrated => ring.close(now),
+                Mode::NoData | Mode::Interference(_) => ring.stop(),
+                _ => {}
+            }
             *shown = mode;
         }
+        let fresh = match mode {
+            Mode::Calibrating(percent) => ring.fill(percent, now),
+            _ => 0,
+        };
         let running = change.map_or(compass_screen::Change::NONE, |(start, from)| {
             compass_screen::Change::at(from, mode, now.saturating_sub(start))
         });
@@ -333,6 +354,8 @@ impl Stage {
             texture: texture_step(now, times.texture),
             field: u8::MAX,
             change: running,
+            fresh,
+            closing: ring.closing(now),
         };
         self.fading |= entry != Accents::FULL;
         // Going out, the accents follow the page's offset, so reversing a drag restores them.
@@ -345,6 +368,8 @@ impl Stage {
             // The field recedes to 40 % as the page leaves, rather than going.
             field: (255 - (255 - u16::from(leaving(p, 0.0, 0.5))) * 3 / 5) as u8,
             change: compass_screen::Change::NONE,
+            fresh: 0,
+            closing: None,
         };
         entry.min(exit)
     }

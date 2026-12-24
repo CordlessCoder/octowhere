@@ -13,6 +13,7 @@ use embedded_layout::align::{horizontal, vertical};
 use super::{
     compass::{CompassSensor, CompassView},
     icon::{self, Glyph, Tile},
+    motion::ring::{self, Close, Ring},
     reveal::{Reveal, draw_revealed, revealed_bounds},
     text::style,
 };
@@ -57,6 +58,8 @@ const FIELD_RADIUS: i32 = 229;
 const CORE_COLUMNS: core::ops::Range<i32> = 116..351;
 const CORE_ROWS: core::ops::Range<i32> = 81..344;
 const CORE_LEVEL: f32 = 0.27;
+/// How bright the calibration's field is under its ring.
+const RING_LEVEL: f32 = 0.33;
 /// How far a settled field keeps off the foreground's ink.
 const HALO: i32 = 2;
 
@@ -297,10 +300,11 @@ impl Texture {
         target: &mut D,
     ) -> Result<(), D::Error> {
         let k = self.kind.settled() * f32::from(self.level) / 255.0;
-        let mut colors = [[chrome::BLACK; 16]; 2];
+        let mut colors = [[chrome::BLACK; 16]; 3];
         for shade in (1..16).filter(|shade| usize::from(shade & 7) < chrome::COMPASS_NOISE.len()) {
             colors[0][usize::from(shade)] = noise(shade, k);
             colors[1][usize::from(shade)] = noise(shade, k * CORE_LEVEL);
+            colors[2][usize::from(shade)] = noise(shade, k * RING_LEVEL);
         }
         let clear = foreground(font);
         for shape in self.kind.shapes() {
@@ -323,11 +327,23 @@ impl Texture {
                 } else {
                     0..0
                 };
+                // The columns inside the calibration's ring, whose field is fainter under it.
+                let (mut start, mut end) = (left, right);
+                if self.kind == TextureKind::Triangles {
+                    let near = ring::INSIDE * ring::INSIDE - dy * dy;
+                    let near = libm::sqrtf(near.max(0) as f32) as i32;
+                    (start, end) = (CENTER.x - near, CENTER.x + near - 1);
+                    if !core.is_empty() {
+                        (start, end) = (start.min(core.start), end.max(core.end - 1));
+                    }
+                }
                 for (from, to) in outside(y, left, right, clear) {
                     for (from, to, inside) in [
-                        (from, to.min(core.start - 1), 0),
+                        (from, to.min(start - 1), 2),
+                        (from.max(start), to.min(core.start - 1), 0),
                         (from.max(core.start), to.min(core.end - 1), 1),
-                        (from.max(core.end), to, 0),
+                        (from.max(core.end).max(start), to.min(end), 0),
+                        (from.max(end + 1), to, 2),
                     ] {
                         if from <= to {
                             let row = Rectangle::new(
@@ -518,6 +534,9 @@ pub struct Accents {
     /// The field's brightness, 255 at full, which falls as the page leaves.
     pub field: u8,
     pub change: Change,
+    /// How many of the calibration ring's blocks have just landed, and the step of its close.
+    pub fresh: u8,
+    pub closing: Option<u32>,
 }
 
 impl Accents {
@@ -528,6 +547,8 @@ impl Accents {
         texture: 5,
         field: u8::MAX,
         change: Change::NONE,
+        fresh: 0,
+        closing: None,
     };
     pub const HIDDEN: Self = Self {
         icon_rows: 0,
@@ -536,9 +557,11 @@ impl Accents {
         texture: 0,
         field: u8::MAX,
         change: Change::NONE,
+        fresh: 0,
+        closing: None,
     };
 
-    /// Each accent at the lesser of the two, with `self`'s change of state.
+    /// Each accent at the lesser of the two, with `self`'s change of state and ring.
     #[must_use]
     pub fn min(self, other: Self) -> Self {
         Self {
@@ -548,6 +571,8 @@ impl Accents {
             texture: self.texture.min(other.texture),
             field: self.field.min(other.field),
             change: self.change,
+            fresh: self.fresh,
+            closing: self.closing,
         }
     }
 }
@@ -679,6 +704,8 @@ fn centred<D: CoverageTarget<Color = Color>>(
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct Parts {
     texture: Option<Texture>,
+    /// The calibration's ring, as it fills and as it closes.
+    ring: Option<Ring>,
     /// The heading the dial turns to, and how many of its bearings the sweep has passed.
     dial: Option<(u16, u8)>,
     /// The glyph, its colour, and how many rows of its modules show.
@@ -777,7 +804,16 @@ impl Parts {
                 .filter(|(_, reveal)| reveal.cells() > 0)
         };
         Self {
-            texture: Texture::of(mode, accents.texture, accents.field),
+            texture: Texture::of(mode, accents.texture, accents.field)
+                .filter(|_| accents.closing.is_none()),
+            ring: match (mode, accents.closing) {
+                (_, Some(step)) => Some(Ring::Closing(step)),
+                (Mode::Calibrating(percent), None) => Some(Ring::Filling {
+                    landed: ring::landed(percent),
+                    fresh: accents.fresh,
+                }),
+                _ => None,
+            },
             dial: mode
                 .heading()
                 .filter(|_| marks > 0)
@@ -862,8 +898,22 @@ where
         texture.draw(font, target)?;
     }
     {
-        if let Some((heading, marks)) = parts.dial {
-            draw_dial(heading, marks, font, target)?;
+        match (parts.ring, parts.dial) {
+            (Some(Ring::Filling { landed, fresh }), _) => {
+                ring::draw(landed, fresh, chrome::ORANGE, target);
+            }
+            (Some(Ring::Closing(step)), dial) => match (ring::close(step), dial) {
+                (Close::Blocks, _) => {
+                    ring::draw(ring::BLOCKS, 0, chrome::WHITE, target);
+                }
+                (Close::Ticks(inner, color), Some((heading, _))) => {
+                    draw_ticks(heading, inner, color, font, target);
+                }
+                // Held too steep for a heading, it has no ticks to turn to.
+                (Close::Ticks(..), None) => {}
+            },
+            (None, Some((heading, marks))) => draw_dial(heading, marks, font, target)?,
+            (None, None) => {}
         }
     }
     let (glyph, color, rows) = parts.icon;
@@ -921,6 +971,17 @@ pub fn damage(
     }
     if old.texture != new.texture {
         damage.add(chrome::DISPLAY_BBOX);
+    }
+    match (old.ring, new.ring) {
+        (old, new) if old == new => {}
+        (
+            Some(Ring::Filling { landed, fresh }),
+            Some(Ring::Filling {
+                landed: now_landed,
+                fresh: now_fresh,
+            }),
+        ) => ring::damage((landed, fresh), (now_landed, now_fresh), damage),
+        _ => damage.add(ring::bounds()),
     }
     if old.dial != new.dial {
         // The old place first: the last step worked it out as its new one.
@@ -1134,31 +1195,51 @@ const LETTERS: [&str; 4] = ["N", "E", "S", "W"];
 /// major, and its colour. Ticks nine apart are a quarter turn apart and all major or all minor
 /// alike.
 fn tick_shape(tick: usize, turn: f32) -> ([(f32, f32); 4], bool, Color) {
+    let major = tick.is_multiple_of(3);
+    let (width, inner, color) = TICKS[usize::from(!major)];
+    (tick_corners(tick, turn, width, inner), major, color)
+}
+
+/// The width, inner radius and colour of a major tick, and of a minor one.
+const TICKS: [(f32, f32, Color); 2] = [(4.0, 202.0, chrome::WHITE), (2.0, 216.0, chrome::GRAY)];
+const TICKS_OUTER: f32 = 226.0;
+
+fn tick_corners(tick: usize, turn: f32, width: f32, inner: f32) -> [(f32, f32); 4] {
     let center = (CENTER.x as f32, CENTER.y as f32);
     let (sin, cos) = libm::sincosf((tick as f32 * 10.0 - turn).to_radians());
-    let major = tick.is_multiple_of(3);
-    let (width, inner, color) = if major {
-        (4.0, 202.0, chrome::WHITE)
-    } else {
-        (2.0, 216.0, chrome::GRAY)
-    };
-    let outer = 226.0;
+    let outer = TICKS_OUTER;
     let point = |along: f32, across: f32| {
         (
             center.0 + sin * along + cos * across,
             center.1 - cos * along + sin * across,
         )
     };
-    (
-        [
-            point(outer, -width / 2.0),
-            point(outer, width / 2.0),
-            point(inner, width / 2.0),
-            point(inner, -width / 2.0),
-        ],
-        major,
-        color,
-    )
+    [
+        point(outer, -width / 2.0),
+        point(outer, width / 2.0),
+        point(inner, width / 2.0),
+        point(inner, -width / 2.0),
+    ]
+}
+
+/// The dial's ticks alone, all in from its edge to `inner`, as the calibration ring closes.
+fn draw_ticks<D: CoverageTarget<Color = Color>>(
+    heading: u16,
+    inner: f32,
+    color: Color,
+    font: &FontdueRenderer<'static, Color>,
+    field: &mut D,
+) {
+    font.with_raster(|raster, scratch| {
+        for tick in 0..9_usize {
+            let (width, _, _) = TICKS[usize::from(!tick.is_multiple_of(3))];
+            // Heavier than the dial's own, which they give way to.
+            let corners = tick_corners(tick, f32::from(heading), width * 1.5, inner);
+            super::smooth::polygon_quarters(
+                field, raster, scratch, &corners, CENTER, 0b1111, color,
+            );
+        }
+    });
 }
 
 /// Where letter `quarter` centres with the dial turned by `turn` degrees, and the cosine and sine

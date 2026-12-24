@@ -11,11 +11,11 @@ use octowhere_ui::{
     tz::DATABASE,
     ui::{
         clock::{ClockState, DateTime, ZoneMode, ZoneState},
-        compass::CompassView,
+        compass::{CompassSensor, CompassView},
         drawer::{Child, TOAST},
         gesture::Micros,
         group::view::{Carriage, MessagesView},
-        motion::{STEP, build, notice},
+        motion::{STEP, build, notice, ring},
         rest::{AlwaysOn, Rest, Timeout},
         screens::{Battery, Gnss, GnssHealth, PeripheralState, Screen},
         stage::{Input, Key, Motion, Sensors, Stage},
@@ -238,4 +238,62 @@ fn a_fault_shows_whole_at_once() {
     assert!(!driver.stage.is_changing());
     let edge = pixel(&driver, TOAST.top_left.x, TOAST.center().y);
     assert_eq!(edge, chrome::RED);
+}
+
+/// How many of the ring's blocks show, by the pixels of their colour out where the dial is.
+fn ringed(driver: &Driver, color: Color) -> usize {
+    let mut fb = FB::boxed();
+    driver.stage.draw(&mut *fb);
+    (0..360)
+        .filter(|&degrees| {
+            let (sin, cos) = f64::from(degrees).to_radians().sin_cos();
+            let at = Point::new((233.0 + 197.0 * sin) as i32, (233.0 - 197.0 * cos) as i32);
+            fb.pixel(at) == Some(color)
+        })
+        .count()
+}
+
+#[test]
+fn the_calibration_ring_follows_the_percentage_and_closes_into_the_dial() {
+    let mut driver = settled_on(Screen::Compass);
+    driver.motion(compass(None, 0));
+    driver.wait(SECOND);
+    check_damage(&mut driver);
+    assert_eq!(ringed(&driver, chrome::ORANGE), 0);
+    let mut shown = 0;
+    for percent in [20, 50, 80, 99] {
+        driver.motion(compass(None, percent));
+        assert!(
+            ringed(&driver, chrome::WHITE) > 0,
+            "{percent}: it lands white"
+        );
+        driver.wait(3 * STEP);
+        assert_eq!(ringed(&driver, chrome::WHITE), 0, "{percent}");
+        let now = ringed(&driver, chrome::ORANGE);
+        assert!(now > shown, "{percent}");
+        shown = now;
+        assert!(!driver.stage.is_changing(), "it waits for the next sample");
+    }
+    driver.motion(compass(Some(2120), 100));
+    assert!(ringed(&driver, chrome::WHITE) > 300, "the whole ring");
+    let took = changes_for(&mut driver);
+    assert!(took <= Micros::from(ring::CLOSED + 1) * STEP, "{took}");
+    assert_eq!(driver.stage.accents().dial, u8::MAX);
+    assert_eq!(ringed(&driver, chrome::ORANGE), 0);
+}
+
+#[test]
+fn a_compass_fault_ends_the_ring_at_once() {
+    let mut driver = settled_on(Screen::Compass);
+    driver.motion(compass(None, 99));
+    driver.wait(SECOND);
+    check_damage(&mut driver);
+    driver.motion(compass(Some(2120), 100));
+    let mut fault = compass(None, 100);
+    fault.compass.live = false;
+    fault.compass.stopped = Some(CompassSensor::Magnetometer);
+    driver.motion(fault);
+    assert_eq!(pixel(&driver, 233, 206), chrome::RED);
+    assert_eq!(ringed(&driver, chrome::WHITE), 0);
+    driver.settle();
 }
