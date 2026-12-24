@@ -139,7 +139,7 @@ async fn link_tx(task: RadioTask) -> ! {
         Timer::after(Duration::from_millis(250)).await;
         let mut payload = *b"OWLK\0\0\0\0";
         payload[4..].copy_from_slice(&sequence.to_be_bytes());
-        if path.transmit().await.is_err() {
+        if path.lock().await.transmit().await.is_err() {
             warn!("[LORA] LINK_TX_SWITCH_FAILED");
             continue;
         }
