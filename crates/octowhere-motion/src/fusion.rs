@@ -4,7 +4,10 @@
 //! Vectors are in the screen's frame, as in [`crate::compass`]. The orientation is the rotation
 //! from that frame to east, north and up.
 
-use crate::compass::{Attitude, Vec3};
+use crate::{
+    compass::{Attitude, Vec3},
+    vector::{cross, dot, heading_deg, length, normalize},
+};
 
 /// Standard gravity, which a still accelerometer reads.
 const GRAVITY: f32 = 9.81;
@@ -51,27 +54,6 @@ fn rotate(q: Quaternion, v: Vec3) -> Vec3 {
 /// `v` turned by the inverse of `q`: from the world to the screen frame.
 fn unrotate(q: Quaternion, v: Vec3) -> Vec3 {
     rotate(conjugate(q), v)
-}
-
-fn dot(a: Vec3, b: Vec3) -> f32 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-fn cross(a: Vec3, b: Vec3) -> Vec3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
-fn length(v: Vec3) -> f32 {
-    libm::sqrtf(dot(v, v))
-}
-
-fn normalize(v: Vec3) -> Option<Vec3> {
-    let length = length(v);
-    (length > 1e-6).then(|| v.map(|c| c / length))
 }
 
 fn scale(v: Vec3, factor: f32) -> Vec3 {
@@ -296,16 +278,8 @@ impl Fusion {
         let q = self.orientation?;
         let right = rotate(q, [1.0, 0.0, 0.0]);
         let top = rotate(q, [0.0, 1.0, 0.0]);
-        let heading_deg = (libm::sqrtf(top[0] * top[0] + top[1] * top[1]) > 0.2).then(|| {
-            let degrees = libm::atan2f(top[0], top[1]).to_degrees();
-            if degrees < 0.0 {
-                degrees + 360.0
-            } else {
-                degrees
-            }
-        });
         Some(Attitude {
-            heading_deg,
+            heading_deg: heading_deg(top[0], top[1]),
             pitch_deg: libm::asinf(top[2].clamp(-1.0, 1.0)).to_degrees(),
             roll_deg: libm::asinf(right[2].clamp(-1.0, 1.0)).to_degrees(),
         })

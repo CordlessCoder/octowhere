@@ -3,6 +3,10 @@
 //! Vectors are in the screen's frame: x toward the right edge, y toward the top edge, z out of the
 //! glass. The accelerometer reads the reaction to gravity, so at rest it points up.
 
+use crate::vector::length;
+#[cfg(test)]
+use crate::vector::{cross, heading_deg, normalize};
+
 pub type Vec3 = [f32; 3];
 
 /// A signed axis permutation into the screen frame: screen axis `i` is `sign * sensor[axis]`.
@@ -449,10 +453,6 @@ impl Calibration {
     }
 }
 
-fn length(v: Vec3) -> f32 {
-    libm::sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
-}
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Attitude {
     /// Degrees clockwise from magnetic north to the top edge, in `0.0..360.0`. `None` when the
@@ -472,35 +472,12 @@ fn attitude(accel: Vec3, field: Vec3) -> Option<Attitude> {
     let east = normalize(cross(down, field))?;
     let north = cross(east, down);
     // The top edge's components along east and north; their length is the cosine of the pitch.
-    let (east_y, north_y) = (east[1], north[1]);
-    let heading_deg = (libm::sqrtf(east_y * east_y + north_y * north_y) > 0.2).then(|| {
-        let degrees = libm::atan2f(east_y, north_y).to_degrees();
-        if degrees < 0.0 {
-            degrees + 360.0
-        } else {
-            degrees
-        }
-    });
+    let heading_deg = heading_deg(east[1], north[1]);
     Some(Attitude {
         heading_deg,
         pitch_deg: libm::asinf((-down[1]).clamp(-1.0, 1.0)).to_degrees(),
         roll_deg: libm::asinf((-down[0]).clamp(-1.0, 1.0)).to_degrees(),
     })
-}
-
-#[cfg(test)]
-fn cross(a: Vec3, b: Vec3) -> Vec3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
-#[cfg(test)]
-fn normalize(v: Vec3) -> Option<Vec3> {
-    let length = length(v);
-    (length > 1e-3).then(|| [v[0] / length, v[1] / length, v[2] / length])
 }
 
 /// What the compass screen draws, in whole units so the UI state keeps `Eq`.
