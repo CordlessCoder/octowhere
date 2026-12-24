@@ -772,10 +772,10 @@ frame skips a picture rather than stretching the sequence.
 - **The clock's build** (`ui/motion/build.rs`). On waking to the clock and as the start-up hands
   over to it, tall bars stand where the big digits will be (0 to 133 ms), hold until 167, and snap
   down into them, the middle last, by 300. The parts show as outlines at 300 and as themselves at
-  333, and the small text fills in cell by cell until 500. The gauge then builds as before. It does
-  not run on a change of page (owner), nor with the clock stopped, which is a fault. The
-  wake's 250 ms fade up (owner, 25 Sep 2026) still runs over it, so the bars come up from dark. A minute that
-  turns meanwhile shows in one frame. The other faces keep their entries.
+  333, and the small text fills in cell by cell until 500. The gauge then builds as before. It
+  does not run on a change of page (owner), nor with the clock stopped, which is a fault. The
+  wake's 250 ms fade up (owner, 25 Sep 2026) still runs over it, so the bars come up from dark. A
+  minute that turns meanwhile shows in one frame. The other faces keep their entries.
 - **A notice arriving** (`ui/motion/notice.rs`). Guide lines at the toast's edges, a solid in its
   colour at 33 ms, outlines at 67, solid with its text knocked out from 100 to 300, outlines again,
   and the toast itself from 333. It can be tapped throughout. A `RED` toast shows whole at once.
