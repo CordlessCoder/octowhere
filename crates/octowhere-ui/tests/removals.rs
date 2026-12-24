@@ -31,7 +31,7 @@ const BACK: Point = Point::new(233, 25);
 /// On the group screens: MEMBERS, the second member's row, and REMOVE.
 const MEMBERS: Point = Point::new(159, 353);
 const RIDGE_ROW: Point = Point::new(233, 380);
-const REMOVE: Point = Point::new(233, 353);
+const REMOVE: Point = Point::new(233, 386);
 const HANDLE: Point = Point::new(110, 372);
 
 /// The clock face, in a group of four: this device, Ridge, Cove and Moss.

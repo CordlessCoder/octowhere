@@ -98,6 +98,20 @@ impl Stage {
         match exit {
             group::Exit::Stay => {}
             group::Exit::Panel => self.page = None,
+            group::Exit::Write(to) => {
+                self.page = None;
+                self.sheet.set(false);
+                let mut drawer = Drawer::new();
+                drawer.keep_draft(self.kept_draft.take());
+                drawer.write_to(to);
+                self.drawer = Some(drawer);
+                self.drawer_sheet.go(true, now);
+            }
+            group::Exit::Find(device) => {
+                self.page = None;
+                self.sheet.set(false);
+                self.find(device);
+            }
             group::Exit::Request(key) => {
                 // Checked as it is tapped: the request it names, ended or not, or none.
                 let Some(id) = self.events.removal(key).map(|event| event.id) else {

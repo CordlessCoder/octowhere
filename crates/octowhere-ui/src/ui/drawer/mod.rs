@@ -460,6 +460,12 @@ impl Drawer {
         }
     }
 
+    /// Shows the Messages root with a message to write to `to` over it.
+    pub fn write_to(&mut self, to: Thread) {
+        self.slide = WIDTH;
+        self.write(to);
+    }
+
     /// Writes to `to`: on with the draft kept, if it goes there and says anything, or else from
     /// the ready messages.
     fn write(&mut self, to: Thread) {

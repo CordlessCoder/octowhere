@@ -487,22 +487,21 @@ fn members_shows_two_whole_rows_and_no_refresh_with_or_without_a_radio() {
         sim(&mut driver).view_mut().radio = radio;
         driver.wait(100_000);
         tap(&mut driver, MEMBERS.0, MEMBERS.1);
-        for line in ["08 MEMBERS / DRAG LIST", "01-02 / 08 / TAP FOR DETAILS"] {
+        let status = if radio {
+            "5 OF 7 HEARD / 5 MIN"
+        } else {
+            "NO RADIO"
+        };
+        for line in [status, "01-02 / 08 / TAP FOR DETAILS"] {
             assert!(shows(&driver, line), "{line}: {:?}", shown(&driver));
         }
-        for gone in ["REFRESH DEVICES", "NO RADIO"] {
-            assert!(!shows(&driver, gone), "{gone}: {:?}", shown(&driver));
-        }
+        assert!(!shows(&driver, "REFRESH DEVICES"), "{:?}", shown(&driver));
         // Where the refresh strip was, a tap does nothing.
         tap(&mut driver, STRIP.0, STRIP.1);
-        assert!(
-            shows(&driver, "08 MEMBERS / DRAG LIST"),
-            "{:?}",
-            shown(&driver)
-        );
+        assert!(shows(&driver, status), "{:?}", shown(&driver));
         // The second row shows whole, and opens its member.
         tap(&mut driver, 233, 395);
-        assert!(shows(&driver, "GROUP / ID 01"), "{:?}", shown(&driver));
+        assert!(shows(&driver, "GROUP / ID 04"), "{:?}", shown(&driver));
     }
 }
 
@@ -510,9 +509,46 @@ fn members_shows_two_whole_rows_and_no_refresh_with_or_without_a_radio() {
 fn a_group_of_one_lists_this_device_alone() {
     let mut driver = hub(Some(1));
     tap(&mut driver, MEMBERS.0, MEMBERS.1);
-    for line in ["01 MEMBERS / DRAG LIST", "01-01 / 01 / TAP FOR DETAILS"] {
+    for line in ["NO OTHER MEMBERS", "01-01 / 01 / TAP FOR DETAILS"] {
         assert!(shows(&driver, line), "{line}: {:?}", shown(&driver));
     }
+}
+
+/// The page of the member heard from least lately, which the list puts first, and its id.
+fn quietest(coordinates: Option<(i32, i32)>) -> (Driver<'static>, u8) {
+    let mut driver = hub(Some(8));
+    let group = sim(&mut driver).view_mut().group.as_mut().unwrap();
+    let id = (0..8)
+        .find(|&id| id != group.own && group.member(id).unwrap().heard.is_none())
+        .expect("one never heard");
+    group.members[usize::from(id)].as_mut().unwrap().coordinates = coordinates;
+    driver.wait(100_000);
+    tap(&mut driver, MEMBERS.0, MEMBERS.1);
+    tap(&mut driver, 233, 240);
+    let title = format!("GROUP / ID {id:02}");
+    assert!(shows(&driver, &title), "{:?}", shown(&driver));
+    (driver, id)
+}
+
+#[test]
+fn a_members_page_writes_to_it() {
+    let (mut driver, _) = quietest(None);
+    tap(&mut driver, 156, 325);
+    assert_eq!(driver.stage.page(), None);
+    let writing: Vec<_> = driver.stage.drawer_text().collect();
+    assert!(writing.contains(&"WRITE"), "{writing:?}");
+}
+
+#[test]
+fn a_members_page_finds_it_once_it_has_coordinates() {
+    let (mut driver, _) = quietest(None);
+    tap(&mut driver, 310, 325);
+    assert!(driver.stage.page().is_some(), "nowhere to point");
+    let (mut driver, id) = quietest(Some((533_500_000, -62_600_000)));
+    tap(&mut driver, 310, 325);
+    assert_eq!(driver.stage.page(), None);
+    assert_eq!(driver.stage.screen(), Screen::Members);
+    assert_eq!(driver.stage.member(), Some(id));
 }
 
 #[test]

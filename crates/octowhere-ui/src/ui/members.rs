@@ -19,14 +19,14 @@ use octowhere_mesh::packet::MAX_DELTA;
 use super::{
     clock::ClockState,
     compass::CompassView,
-    drawer::{age, age_due},
+    drawer::{age, age_due, parts},
     gesture::Micros,
     group::{
         layout::{
             Align, Arc, Backdrop, Face, Line, List, Shape, Text, Turned, Vertical, format, line,
             rect,
         },
-        view::{GroupView, IDS, Position},
+        view::{At, GroupView, IDS, MemberView, Position},
     },
     screens::Gnss,
     stroke,
@@ -56,7 +56,7 @@ const SECTOR_RADIUS: f32 = 205.0;
 const SECTOR_MARK: f32 = 4.0;
 const SUMMARY_RADIUS: f32 = 174.0;
 /// The caption under the middle that sums up the rest of the selected member's sector.
-const SECTOR_TOP: i32 = 372;
+const SECTOR_TOP: i32 = 357;
 /// A whole ring, a little over a turn so that it has no seam.
 const WHOLE: (i16, i16) = (-900, 2720);
 /// The grid's pitch, which is a texture and not a scale, and how far out it is drawn: the
@@ -68,7 +68,7 @@ const GRID_LINE_WIDTH: u8 = 3;
 const GRID_MARK: u32 = 2;
 /// A position younger than this shows the solid glyph and an older one the hourglass. The
 /// hand-off proposes it and leaves it to engineering; explicit ages show either way.
-const RECENT: Micros = 5 * 60 * SECOND;
+pub const RECENT: Micros = 5 * 60 * SECOND;
 /// A position older than this has left the protocol's table, so the face places it only for the
 /// member it shows selected, as where that member was last known to be.
 pub const EXPIRES: Micros = MAX_DELTA as Micros * SECOND;
@@ -80,6 +80,9 @@ const MIDDLE_RADIUS: i32 = 160;
 const COORDINATES: Rectangle = rect(78, 248, 388, 360);
 /// The control that opens the members or the group while no member is placed.
 const BUTTON: Rectangle = rect(94, 305, 372, 389);
+/// ALL MEMBERS, under the middle and, with no own fix, under the coordinates.
+const ALL_MEMBERS: Rectangle = rect(173, 371, 293, 393);
+const ALL_MEMBERS_LOW: Rectangle = rect(170, 392, 296, 416);
 /// The selected member's name: its widest ink in the left column, and the sizes it may take.
 const NAME_WIDTH: u32 = 106;
 const NAME_SIZES: (u8, u8) = (25, 14);
@@ -257,7 +260,7 @@ pub fn hold(shown: Option<u16>, heading: Option<f32>) -> Option<u16> {
 /// The bearing from `from` to `to`, in degrees clockwise from true north, and the distance
 /// between them in metres, on a sphere. Positions are in degrees × 10⁷.
 #[must_use]
-fn bearing_distance(from: (i32, i32), to: (i32, i32)) -> (f32, f32) {
+pub fn bearing_distance(from: (i32, i32), to: (i32, i32)) -> (f32, f32) {
     const EARTH: f32 = 6_371_008.8;
     let radians = |e7: i64| (e7 as f32 * 1e-7).to_radians();
     let (phi1, phi2) = (radians(from.0.into()), radians(to.0.into()));
@@ -358,7 +361,9 @@ pub fn tap(context: &Context, point: Point) -> Option<Tap> {
     match state(context, &shown) {
         State::NoGroup => BUTTON.contains(point).then_some(Tap::Group),
         State::NoPositions => BUTTON.contains(point).then_some(Tap::Members),
+        State::NoOwnFix if parts::pressed(ALL_MEMBERS_LOW, point) => Some(Tap::Members),
         State::NoOwnFix => COORDINATES.contains(point).then(next).flatten(),
+        State::Ring(_) if parts::pressed(ALL_MEMBERS, point) => Some(Tap::Members),
         State::Ring(_) => {
             let (dx, dy) = (point.x - CENTER.x, point.y - CENTER.y);
             (dx * dx + dy * dy < MIDDLE_RADIUS * MIDDLE_RADIUS)
@@ -423,14 +428,14 @@ pub fn build(
             if let (Some(selected), Some(group)) = (&selected, context.group) {
                 middle(list, context, group, selected, own, font);
             }
+            parts::button(list, ALL_MEMBERS, "ALL MEMBERS", true);
         }
     }
     selected.map(|each| each.device)
 }
 
 /// The line under the title and its colour: what is wrong with the radio, or whether every
-/// other member was heard from lately, by a packet of its own or a position another passed on.
-/// This device is not counted, so a group that is all here reads as all here.
+/// other member was heard from lately.
 fn status(list: &mut List, context: &Context) -> (Line, Color) {
     if !context.radio {
         return (line("NO RADIO / NOTHING IS SENT"), chrome::RED);
@@ -438,20 +443,33 @@ fn status(list: &mut List, context: &Context) -> (Line, Color) {
     let Some(group) = context.group else {
         return (line("NO GROUP"), chrome::GRAY);
     };
+    heard_lately(list, group, context.now)
+}
+
+/// When this device last had news of `member`: a packet of its own, or a position another
+/// passed on.
+#[must_use]
+pub fn last_news(member: &MemberView) -> Option<At> {
+    let position = match member.position {
+        Position::At(at) => Some(at),
+        Position::Never | Position::Unknown => None,
+    };
+    position.max(member.heard)
+}
+
+/// How many of the other members there was news of in the last five minutes, and its colour.
+/// This device is not counted, so a group that is all here reads as all here.
+pub fn heard_lately(list: &mut List, group: &GroupView, now: Micros) -> (Line, Color) {
     let (mut heard, mut others) = (0, 0);
     for (_, member) in group.members().filter(|&(id, _)| id != group.own) {
         others += 1;
-        let position = match member.position {
-            Position::At(at) => Some(at),
-            Position::Never | Position::Unknown => None,
-        };
-        let Some(news) = position.max(member.heard) else {
+        let Some(news) = last_news(member) else {
             continue;
         };
-        let elapsed = (context.now as i64 - news).max(0) as Micros;
+        let elapsed = (now as At - news).max(0) as Micros;
         if elapsed < RECENT {
             heard += 1;
-            list.changes_at(context.now + RECENT - elapsed);
+            list.changes_at(now + RECENT - elapsed);
         }
     }
     if others == 0 {
@@ -591,18 +609,18 @@ fn coordinates(
         None => line("POSITION AGE UNKNOWN"),
     };
     list.centred(&age_text, 233, 336, Face::Mono, 13, chrome::GRAY);
-    list.centred("MOVE TO OPEN SKY", 233, 384, Face::Heavy, 16, chrome::WHITE);
     list.centred(
         &format(format_args!(
-            "SATELLITES {:02} USED / {:02} SEEN",
+            "MOVE TO OPEN SKY / {:02} OF {:02} SAT",
             gnss.in_use, gnss.in_view
         )),
         233,
-        407,
+        376,
         Face::Mono,
-        12,
-        chrome::GRAY,
+        13,
+        chrome::WHITE,
     );
+    parts::button(list, ALL_MEMBERS_LOW, "ALL MEMBERS", true);
 }
 
 /// Degrees × 10⁷ to four places, with the hemisphere's letter.
@@ -1201,12 +1219,12 @@ fn middle(
         }
         None => _ = core::fmt::Write::write_str(&mut own_fix, " / HDOP --"),
     }
-    list.centred(&own_fix, 233, 348, Face::Mono, 14, chrome::GRAY);
+    list.centred(&own_fix, 233, 341, Face::Mono, 14, chrome::GRAY);
 }
 
 /// A distance as a figure and its unit: whole metres below a kilometre, kilometres to a tenth
 /// below a hundred, and whole kilometres past that.
-fn distance(metres: f32) -> (Line, &'static str) {
+pub fn distance(metres: f32) -> (Line, &'static str) {
     let whole = libm::roundf(metres);
     if whole < 1_000.0 {
         (format(format_args!("{whole:.0}")), "METRES")

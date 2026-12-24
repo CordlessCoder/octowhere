@@ -17,7 +17,7 @@ use self::{
     layout::{Face, List, Text, Vertical, format, rect},
     view::{
         Answer, At, Done, End, MemberView, MeshView, PairingView, Phase, Position, Reason,
-        RecoveryPhase, RecoveryView, Refused, RemovalStage, RemovalView, Request, Role,
+        RecoveryPhase, RecoveryView, Refused, RemovalStage, RemovalView, Request, Role, Thread,
         Unremovable,
     },
 };
@@ -29,6 +29,8 @@ use super::{
     ease::Ease,
     gesture::{GestureEvent, Micros},
     icon::Glyph,
+    members as face,
+    screens::Gnss,
     slide::{Slide, Track},
 };
 use crate::chrome::{self, Color, FontdueRenderer};
@@ -57,6 +59,9 @@ const OWN_CARD: Rectangle = rect(94, 198, 372, 282);
 /// Where the members and the devices found scroll, two rows at a time.
 const ROWS: Rectangle = rect(94, 194, 372, 406);
 const ROW: i32 = 106;
+/// MESSAGE and FIND on a member's page, and REMOVE under them, smaller.
+const CONTACT: [Rectangle; 2] = [rect(88, 300, 224, 356), rect(242, 300, 378, 356)];
+const REMOVE: Rectangle = rect(147, 366, 319, 406);
 const PENDING_ACTION: Rectangle = rect(94, 348, 372, 406);
 const CODE_SLAB: Rectangle = rect(62, 214, 404, 292);
 const COUNT_SLAB: Rectangle = rect(94, 259, 372, 335);
@@ -187,6 +192,37 @@ impl Scroll {
     }
 }
 
+/// The member list, whose order holds while it shows, so that no row moves from under a finger.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+struct Roster {
+    scroll: Scroll,
+    order: heapless::Vec<u8, { view::IDS as usize }>,
+}
+
+impl Roster {
+    /// Follows `group`'s members: ordered the first time, those heard from least lately first,
+    /// who are the ones to look for, and this device last. One that joins later goes at the end.
+    fn follow(&mut self, group: Option<&view::GroupView>) {
+        let Some(group) = group else {
+            self.order.clear();
+            return;
+        };
+        let first = self.order.is_empty();
+        self.order.retain(|&id| group.member(id).is_some());
+        for (id, _) in group.members() {
+            if !self.order.contains(&id) {
+                _ = self.order.push(id);
+            }
+        }
+        if first {
+            self.order.sort_unstable_by_key(|&id| {
+                let news = group.member(id).and_then(face::last_news);
+                (id == group.own, news, id)
+            });
+        }
+    }
+}
+
 /// The handle a deliberate drag carries to the right to confirm: a code that matches, or
 /// leaving the group.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -289,7 +325,7 @@ enum Screen {
     /// No group, or the group and this device's card.
     Hub,
     PairOptions,
-    Members(Scroll),
+    Members(Roster),
     /// A member's details; this device's own offer NAME and LEAVE.
     Member {
         id: u8,
@@ -355,6 +391,10 @@ pub enum Exit {
     Panel,
     /// VIEW REQUEST: the removal with this new key, in the drawer.
     Request([u8; 8]),
+    /// MESSAGE: one to write, in the drawer.
+    Write(Thread),
+    /// FIND: the member with this device, on the member face.
+    Find([u8; 8]),
 }
 
 /// The group screens, opened from the panel.
@@ -382,7 +422,7 @@ impl Flow {
     #[must_use]
     pub fn members() -> Self {
         Self {
-            screen: Screen::Members(Scroll::default()),
+            screen: Screen::Members(Roster::default()),
         }
     }
 
@@ -474,7 +514,7 @@ impl Flow {
                             from: From::Hub,
                         }),
                         Some(_) if tapped(HUB_ACTIONS[0]) => {
-                            Some(Screen::Members(Scroll::default()))
+                            Some(Screen::Members(Roster::default()))
                         }
                         Some(_) if tapped(HUB_ACTIONS[1]) => Some(Screen::PairOptions),
                         _ => None,
@@ -502,19 +542,16 @@ impl Flow {
                     None
                 }
             }
-            Screen::Members(scroll) => {
-                let ids: heapless::Vec<u8, 32> = mesh
-                    .group
-                    .iter()
-                    .flat_map(|group| group.members().map(|(id, _)| id))
-                    .collect();
+            Screen::Members(roster) => {
+                roster.follow(mesh.group.as_ref());
+                let Roster { scroll, order } = roster;
                 if tapped(NAV_HIT) {
                     Some(Screen::Hub)
                 } else {
                     scroll
-                        .handle(event, ids.len(), now)
+                        .handle(event, order.len(), now)
                         .map(|row| Screen::Member {
-                            id: ids[row],
+                            id: order[row],
                             from: From::Members,
                         })
                 }
@@ -532,7 +569,7 @@ impl Flow {
                     if tapped(NAV_HIT) {
                         Some(match from {
                             From::Hub => Screen::Hub,
-                            From::Members => Screen::Members(Scroll::default()),
+                            From::Members => Screen::Members(Roster::default()),
                         })
                     } else if tapped(ACTIONS[0]) {
                         Some(Screen::Name {
@@ -549,11 +586,20 @@ impl Flow {
                     if pressed(FOOTER) {
                         return Exit::Request(removal.key);
                     }
-                    tapped(TOP_HIT).then_some(Screen::Members(Scroll::default()))
+                    tapped(TOP_HIT).then_some(Screen::Members(Roster::default()))
                 } else if tapped(NAV_HIT) {
-                    Some(Screen::Members(Scroll::default()))
-                } else if tapped(ACTION) {
+                    Some(Screen::Members(Roster::default()))
+                } else if tapped(REMOVE) {
                     remove(mesh, id)
+                } else if let Some(member) = mesh.group.as_ref().and_then(|group| group.member(id))
+                {
+                    if tapped(CONTACT[0]) && mesh.radio {
+                        return Exit::Write(Thread::Member(id, member.device));
+                    }
+                    if tapped(CONTACT[1]) && member.coordinates.is_some() {
+                        return Exit::Find(member.device);
+                    }
+                    None
                 } else {
                     None
                 }
@@ -587,7 +633,7 @@ impl Flow {
                 }
             }
             Screen::Removing { .. } => {
-                (tapped(TOP_HIT) || pressed(FOOTER)).then_some(Screen::Members(Scroll::default()))
+                (tapped(TOP_HIT) || pressed(FOOTER)).then_some(Screen::Members(Roster::default()))
             }
             Screen::RemoveUnavailable { id, why, gone } => match *why {
                 NotRemoved::Mesh(Unremovable::Underway { key }) if pressed(FOOTER) => {
@@ -601,7 +647,7 @@ impl Flow {
                     id: *id,
                     from: From::Members,
                 }),
-                _ => pressed(FOOTER).then_some(Screen::Members(Scroll::default())),
+                _ => pressed(FOOTER).then_some(Screen::Members(Roster::default())),
             },
             Screen::Leave { from } => {
                 let from = *from;
@@ -747,9 +793,9 @@ impl Flow {
                 .and(mesh.answer)
         };
         let next = match &mut self.screen {
-            Screen::Members(scroll) => {
-                let rows = mesh.group.as_ref().map_or(0, view::GroupView::count);
-                return (Exit::Stay, scroll.step(rows, now));
+            Screen::Members(roster) => {
+                roster.follow(mesh.group.as_ref());
+                return (Exit::Stay, roster.scroll.step(roster.order.len(), now));
             }
             Screen::RemoveConfirm {
                 id,
@@ -832,6 +878,7 @@ impl Flow {
         &self,
         list: &mut List,
         mesh: &MeshView,
+        gnss: &Gnss,
         memory: &Memory,
         now: Micros,
         font: &FontdueRenderer<'static, Color>,
@@ -921,7 +968,7 @@ impl Flow {
                 pair(l, ACTIONS, ["ADD", "JOIN"]);
                 footer(l, COVER);
             }
-            Screen::Members(scroll) => members(l, mesh, scroll, now),
+            Screen::Members(roster) => members(l, mesh, gnss, roster, now),
             Screen::Member { id, .. } => match mesh.group.as_ref() {
                 Some(group) if group.own == *id => {
                     head(
@@ -952,7 +999,7 @@ impl Flow {
                     (Some(member), Some(removal)) => {
                         pending_member(l, *id, member, &removal, now, font);
                     }
-                    (Some(member), None) => member_detail(l, *id, member, now, font),
+                    (Some(member), None) => member_detail(l, *id, member, mesh.radio, now, font),
                     (None, _) => gone(l),
                 },
                 None => gone(l),
@@ -1363,7 +1410,19 @@ fn position(member: &MemberView, now: Micros, list: &mut List) -> layout::Line {
     }
 }
 
-fn members(list: &mut List, mesh: &MeshView, scroll: &Scroll, now: Micros) {
+/// How far and which way `member` is from the fix `gnss`, by its last coordinates.
+fn whereabouts(member: &MemberView, gnss: &Gnss) -> Option<layout::Line> {
+    const WINDS: [&str; 8] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+    let own = gnss.position.filter(|_| gnss.fix)?;
+    let (bearing, metres) = face::bearing_distance(own, member.coordinates?);
+    let (figure, unit) = face::distance(metres);
+    let unit = if unit == "METRES" { "M" } else { "KM" };
+    let wind = WINDS[libm::roundf(bearing / 45.0) as usize % WINDS.len()];
+    Some(format(format_args!("{figure} {unit} {wind}")))
+}
+
+fn members(list: &mut List, mesh: &MeshView, gnss: &Gnss, roster: &Roster, now: Micros) {
+    let Roster { scroll, order } = roster;
     let Some(group) = &mesh.group else {
         return gone(list);
     };
@@ -1376,16 +1435,18 @@ fn members(list: &mut List, mesh: &MeshView, scroll: &Scroll, now: Micros) {
         GROUP,
         chrome::GRAY,
     );
-    list.centred(
-        &format(format_args!("{count:02} MEMBERS / DRAG LIST")),
-        CENTRE,
-        168,
-        Face::Mono,
-        13,
-        chrome::GRAY,
-    );
+    let (heard, color) = if mesh.radio {
+        face::heard_lately(list, group, now)
+    } else {
+        (format(format_args!("NO RADIO")), chrome::RED)
+    };
+    list.centred(&heard, CENTRE, 168, Face::Mono, 13, color);
     list.clip(Some(ROWS));
-    for (row, (id, member)) in group.members().enumerate() {
+    let rows = order
+        .iter()
+        .filter_map(|&id| Some((id, group.member(id)?)))
+        .enumerate();
+    for (row, (id, member)) in rows {
         let top = scroll.top(row);
         if top >= ROWS.top_left.y + ROWS.size.height as i32 || top + ROW <= ROWS.top_left.y {
             continue;
@@ -1409,6 +1470,16 @@ fn members(list: &mut List, mesh: &MeshView, scroll: &Scroll, now: Micros) {
         list.left(&contact, 102, top + 51, Face::Mono, 14, color);
         let seen = position(member, now, list);
         list.left(&seen, 102, top + 77, Face::Sans, 14, chrome::GRAY);
+        if id != group.own
+            && let Some(place) = whereabouts(member, gnss)
+        {
+            list.text(
+                Text::new(&place, Face::Heavy, 15, chrome::WHITE)
+                    .at(364, top + 77)
+                    .align(layout::Align::Right)
+                    .vertical(Vertical::Cap),
+            );
+        }
     }
     list.clip(None);
     let bottom = ROWS.top_left.y + ROWS.size.height as i32;
@@ -1426,6 +1497,7 @@ fn member_detail(
     list: &mut List,
     id: u8,
     member: &MemberView,
+    radio: bool,
     now: Micros,
     font: &FontdueRenderer<'static, Color>,
 ) {
@@ -1470,7 +1542,15 @@ fn member_detail(
         None => format(format_args!("JOINED TIME UNKNOWN")),
     };
     list.centred(&joined, CENTRE, 280, Face::Mono, 13, chrome::GRAY);
-    action_in(list, "REMOVE", ACTION, chrome::ORANGE);
+    let enabled = |on: bool| if on { chrome::WHITE } else { chrome::DISABLED };
+    action_in(list, "MESSAGE", CONTACT[0], enabled(radio));
+    action_in(
+        list,
+        "FIND",
+        CONTACT[1],
+        enabled(member.coordinates.is_some()),
+    );
+    action_in(list, "REMOVE", REMOVE, chrome::ORANGE);
     footer(list, COVER);
 }
 

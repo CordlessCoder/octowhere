@@ -1084,6 +1084,7 @@ impl Stage {
                 flow.view(
                     &mut list,
                     &self.mesh,
+                    &self.peripherals.gnss,
                     &self.group_memory,
                     now,
                     &self.renderer,

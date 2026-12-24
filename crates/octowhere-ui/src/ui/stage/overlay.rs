@@ -197,8 +197,7 @@ impl Stage {
             drawer::Exit::Find(device) => {
                 self.page = None;
                 self.sheet.set(false);
-                self.face(Screen::Members);
-                self.member = Some(device);
+                self.find(device);
                 self.drawer_sheet.go(false, now);
             }
             drawer::Exit::Members => self.open_group(Flow::members(), now, effects),
@@ -320,6 +319,12 @@ impl Stage {
             "the member face changed while what it is built from did not"
         );
         self.members_spare = Some(list);
+    }
+
+    /// Puts the member face up with the member with `device` selected.
+    pub(super) fn find(&mut self, device: [u8; 8]) {
+        self.face(Screen::Members);
+        self.member = Some(device);
     }
 
     /// Why the member face has no heading, while it has none.

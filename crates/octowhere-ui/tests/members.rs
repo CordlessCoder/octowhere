@@ -336,6 +336,21 @@ fn with_no_positions_view_members_opens_the_list() {
 }
 
 #[test]
+fn all_members_opens_the_list_with_and_without_a_fix() {
+    for (fix, button) in [(true, Point::new(233, 382)), (false, Point::new(233, 404))] {
+        let mut driver = start(|now| Some(group(&PLACED, now)));
+        let now = driver.now();
+        driver.sensors(sensors(now, fix));
+        driver.wait(50_000);
+        let selected = driver.stage.member();
+        driver.tap(button);
+        driver.wait(300_000);
+        assert!(driver.stage.group_text().any(|text| text == "MEMBERS"));
+        assert_eq!(driver.stage.member(), selected);
+    }
+}
+
+#[test]
 fn without_a_group_view_group_opens_the_group_screen() {
     let mut driver = start(|_| None);
     assert!(shows(&driver, "NO GROUP"));
