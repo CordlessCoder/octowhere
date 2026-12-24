@@ -52,6 +52,8 @@ const NAV_HIT: Rectangle = rect(82, 86, 188, 192);
 /// The single action at the foot of a screen, and the two side by side.
 const ACTION: Rectangle = rect(94, 300, 372, 406);
 const ACTIONS: [Rectangle; 2] = [rect(88, 300, 224, 406), rect(242, 300, 378, 406)];
+/// ADD ANOTHER over VIEW GROUP, once a member is added.
+const ADDED_ACTIONS: [Rectangle; 2] = [rect(94, 300, 372, 356), rect(133, 366, 333, 406)];
 /// The group's own two, whose outer edges meet its card's.
 const HUB_ACTIONS: [Rectangle; 2] = [rect(94, 300, 224, 406), rect(242, 300, 372, 406)];
 /// This device's card on the group screen, whose whole outline is its tap region.
@@ -1220,6 +1222,23 @@ fn start(role: Role, mesh: &MeshView, request: &mut Option<Request>) -> Screen {
     Screen::Pairing(Session::new(role, mesh))
 }
 
+/// Whether a pairing that ended at `phase` offers to add another member: it added one, and the
+/// group has room.
+fn offers_another(mesh: &MeshView, phase: Option<Phase>) -> bool {
+    matches!(phase, Some(Phase::Done(Done::Added { .. })))
+        && mesh.group.as_ref().is_some_and(|group| !group.is_full())
+}
+
+/// What a pairing that ended offers: VIEW GROUP, and ADD ANOTHER over it while it can.
+fn finished_actions(list: &mut List, another: bool) {
+    if another {
+        primary(list, "ADD ANOTHER", ADDED_ACTIONS[0]);
+        action(list, "VIEW GROUP", ADDED_ACTIONS[1]);
+    } else {
+        action(list, "VIEW GROUP", ACTION);
+    }
+}
+
 fn handle_pairing(
     session: &mut Session,
     event: &GestureEvent,
@@ -1236,13 +1255,22 @@ fn handle_pairing(
     let pairing = session.view(mesh);
     let phase = pairing.map(|pairing| pairing.phase);
     if session.refused(mesh).is_some() || phase.is_some_and(Phase::is_final) {
-        if tapped(ACTION)
+        let another = offers_another(mesh, phase);
+        let (view, add) = if another {
+            (tapped(ADDED_ACTIONS[1]), tapped(ADDED_ACTIONS[0]))
+        } else {
+            (tapped(ACTION), false)
+        };
+        if (view || add)
             && let Some(recovery) = pairing.and_then(|pairing| recovery_of(mesh, pairing))
             && recovery.phase.is_final()
         {
             memory.recovery_seen = memory.recovery_seen.max(recovery.session);
         }
-        return tapped(ACTION).then_some(Screen::Hub);
+        if add {
+            return Some(start(Role::Add, mesh, request));
+        }
+        return view.then_some(Screen::Hub);
     }
     if session.stop {
         if tapped(NAV_HIT) {
@@ -2065,25 +2093,22 @@ fn pairing(list: &mut List, session: &Session, mesh: &MeshView, now: Micros) {
                     if held { chrome::VIOLET } else { chrome::GRAY },
                 );
                 list.left(
-                    &words::mac(mac),
+                    &words::short_mac(mac),
                     107,
-                    top + 21,
-                    Face::Mono,
-                    22,
+                    top + 18,
+                    Face::Heavy,
+                    40,
                     chrome::WHITE,
                 );
-                list.left(
-                    "NAME NOT SENT YET",
-                    107,
-                    top + 64,
-                    Face::Mono,
-                    15,
-                    chrome::GRAY,
-                );
+                let address = format(format_args!("ADDRESS {}", words::mac(mac)));
+                list.left(&address, 107, top + 72, Face::Mono, 15, chrome::GRAY);
             }
             list.clip(None);
             if pairing.candidates.len() == 1 {
-                for (line, top) in [("CHECK ITS ADDRESS ON", 334), ("THE OTHER DEVICE", 360)] {
+                for (line, top) in [
+                    ("CHECK THESE FOUR DIGITS", 334),
+                    ("ON THE OTHER DEVICE", 360),
+                ] {
                     list.centred(line, CENTRE, top, Face::Sans, 16, chrome::WHITE);
                 }
             }
@@ -2261,27 +2286,35 @@ fn discovery(
         }
         Role::Join => {
             list.centred("MY DEVICE", CENTRE, 161, Face::Mono, 13, chrome::GRAY);
-            name(list, mesh.name.as_str(), CENTRE, 186, true, 28);
+            name(list, mesh.name.as_str(), CENTRE, 182, true, 22);
             list.centred(
-                &words::mac(&mesh.mac),
+                &words::short_mac(&mesh.mac),
                 CENTRE,
-                226,
+                218,
+                Face::Heavy,
+                50,
+                chrome::WHITE,
+            );
+            list.centred(
+                &format(format_args!("ADDRESS {}", words::mac(&mesh.mac))),
+                CENTRE,
+                274,
                 Face::Mono,
-                16,
+                13,
                 chrome::GRAY,
             );
             list.centred(
-                "WAITING TO BE SELECTED",
+                "SELECT THESE DIGITS ON THE OTHER",
                 CENTRE,
-                274,
+                304,
                 Face::Sans,
-                17,
+                16,
                 chrome::WHITE,
             );
             list.centred(
                 &format(format_args!("{left} LEFT")),
                 CENTRE,
-                303,
+                330,
                 Face::Mono,
                 16,
                 chrome::GRAY,
@@ -2289,7 +2322,7 @@ fn discovery(
             list.centred(
                 "KEEP BOTH DEVICES NEAR",
                 CENTRE,
-                354,
+                362,
                 Face::Sans,
                 15,
                 chrome::WHITE,
@@ -2384,6 +2417,7 @@ fn finished(
     let caption = session.caption();
     let count = pairing.group.map_or(0, |(_, count)| count);
     let me = mesh.name.as_str();
+    let another = offers_another(mesh, Some(pairing.phase));
     match done {
         Done::Joined {
             confirmed: false, ..
@@ -2411,7 +2445,7 @@ fn finished(
                     &format(format_args!("{id:02} {other} / GROUP {count:02}")),
                 ],
             );
-            action(list, "VIEW GROUP", ACTION);
+            finished_actions(list, another);
             footer(list, COVER);
         }
         Done::Joined {
@@ -2433,17 +2467,25 @@ fn finished(
         }
         Done::Added { id, returning } => {
             let word = if returning { "RESTORED" } else { "ADDED" };
-            member_done(list, caption, word, &other(pairing), id, count);
+            member_done(list, caption, word, &other(pairing), id, count, another);
         }
         Done::Joined { id, returning, .. } => {
             let word = if returning { "RESTORED" } else { "JOINED" };
-            member_done(list, caption, word, me, id, count);
+            member_done(list, caption, word, me, id, count, false);
         }
     }
 }
 
 /// The member a pairing added or restored, or this device as it joined, with its id.
-fn member_done(list: &mut List, caption: &str, word: &str, who: &str, id: u8, count: u8) {
+fn member_done(
+    list: &mut List,
+    caption: &str,
+    word: &str,
+    who: &str,
+    id: u8,
+    count: u8,
+    another: bool,
+) {
     head(list, "PAIRING", caption, None, DONE, chrome::GRAY);
     list.centred(word, CENTRE, 164, Face::Mono, 16, chrome::GRAY);
     name(list, who, CENTRE, 196, true, 31);
@@ -2463,7 +2505,7 @@ fn member_done(list: &mut List, caption: &str, word: &str, who: &str, id: u8, co
         14,
         chrome::GRAY,
     );
-    action(list, "VIEW GROUP", ACTION);
+    finished_actions(list, another);
     footer(list, COVER);
 }
 

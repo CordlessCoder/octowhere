@@ -36,7 +36,7 @@ use esp_println as _;
 use lc76g::{Lc76g, NmeaParser};
 use octowhere::{
     board, chrome,
-    motion::compass::{CompassSensor, CompassView},
+    motion::compass::{CompassSensor, CompassView, StoredCalibration},
     peripherals::{
         magnetometer::{Bmm350, MagnetometerError},
         power::{Axp2101Error, Axp2101Power},
@@ -119,6 +119,7 @@ fn main() -> ! {
 struct BringUp {
     parts: Parts,
     mesh: mesh::Start,
+    calibration: Option<StoredCalibration>,
     /// Spawns onto the thread-mode executor.
     threads: SendSpawner,
 }
@@ -347,6 +348,7 @@ async fn async_main(spawner: Spawner) {
         start_bring_up(BringUp {
             parts,
             mesh: mesh_start,
+            calibration: saved.compass,
             threads: spawner.make_send(),
         })
         .unwrap(),
@@ -395,6 +397,7 @@ async fn bring_up(bring_up_with: BringUp) {
     let BringUp {
         parts,
         mesh,
+        calibration,
         threads,
     } = bring_up_with;
     // SAFETY: this runs as an embassy task, polled with the executor's own context.
@@ -667,6 +670,7 @@ async fn bring_up(bring_up_with: BringUp) {
                 imu,
                 accel_lsb_per_g: ph_qmi8658::accel_lsb_per_g(accel_range),
                 gyro_lsb_per_dps: ph_qmi8658::gyro_lsb_per_dps(gyro_range),
+                calibration,
             })
             .unwrap(),
         );

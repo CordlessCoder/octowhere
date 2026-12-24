@@ -10,16 +10,17 @@ use octowhere::{
     motion::{
         compass::{
             AxisMap, Calibration, CalibrationEvent, CompassSensor, CompassView, Holds, LastSamples,
-            Vec3,
+            StoredCalibration, Vec3,
         },
         fusion::Fusion,
         imu::{accel_micro_ms2, gyro_micro_rad_s},
     },
     peripherals::magnetometer::Bmm350,
+    settings,
     ui::stage::Motion,
 };
 
-use crate::SharedI2cDevice;
+use crate::{SharedI2cDevice, saves};
 
 type SensorImu = ph_qmi8658::Qmi8658I2c<SharedI2cDevice, core::convert::Infallible, Input<'static>>;
 pub static MOTION_STATE: Signal<CriticalSectionRawMutex, Motion> = Signal::new();
@@ -33,6 +34,8 @@ pub struct MotionTask {
     pub imu: SensorImu,
     pub accel_lsb_per_g: i32,
     pub gyro_lsb_per_dps: i32,
+    /// The compass calibration kept from before the restart.
+    pub calibration: Option<StoredCalibration>,
 }
 
 /// Sensor axes into the screen frame of `ui::compass`, fitted from twelve logged poses by the
@@ -43,6 +46,8 @@ const MAG_AXES: AxisMap = AxisMap([(0, -1.0), (1, -1.0), (2, 1.0)]);
 const MOTION_PERIOD: Duration = Duration::from_millis(250);
 /// Faster than the frame loop redraws, so every frame has a fresh sample.
 const COMPASS_PERIOD: Duration = Duration::from_millis(20);
+/// The least time between two saves of a calibration that keeps moving, which spares the flash.
+const CALIBRATION_SAVE_INTERVAL: Duration = Duration::from_secs(600);
 /// The longest step the fusion integrates the gyro over, in seconds, so a stall does not throw
 /// the orientation.
 const MAX_FUSION_STEP: f32 = 0.3;
@@ -54,8 +59,10 @@ pub async fn motion_task(task: MotionTask) {
         mut imu,
         accel_lsb_per_g,
         gyro_lsb_per_dps,
+        calibration: mut stored,
     } = task;
-    let mut calibration = Calibration::new();
+    let mut calibration = stored.map_or(Calibration::new(), Calibration::resume);
+    let mut stored_at: Option<Instant> = None;
     let mut fusion = Fusion::new();
     // The heading is set straight from the field when calibration completes, not left to
     // converge from wherever the uncalibrated field put it.
@@ -82,6 +89,8 @@ pub async fn motion_task(task: MotionTask) {
         }
         if COMPASS_RECALIBRATE.swap(false, Ordering::Relaxed) {
             calibration = Calibration::new();
+            // The new one is stored as soon as it is worked out.
+            (stored, stored_at) = (None, None);
             calibrated = false;
             field = None;
             info!("[COMPASS] recalibrating");
@@ -121,6 +130,14 @@ pub async fn motion_task(task: MotionTask) {
                     offset,
                     calibration.radius()
                 );
+            }
+            if let Some(now) = calibration.stored()
+                && stored.is_none_or(|stored| stored.moved(&now))
+                && stored_at.is_none_or(|at| at.elapsed() >= CALIBRATION_SAVE_INTERVAL)
+            {
+                stored = Some(now);
+                stored_at = Some(Instant::now());
+                saves::queue(settings::Write::Compass(now.encode()));
             }
             last_samples.magnetometer(Instant::now().as_micros());
             raw_field = Some(sample);

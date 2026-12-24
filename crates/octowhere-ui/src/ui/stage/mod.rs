@@ -867,6 +867,10 @@ impl Stage {
             self.peripherals.gnss = sensors.gnss;
             self.declination = members::declination(&sensors.gnss, &self.peripherals.clock.clock());
             full |= self.screen == Screen::Clock;
+            if let Some(id) = self.events.battery(sensors.battery, now) {
+                self.ring_event(id, now, &mut update);
+                self.announce(id, now, &mut update);
+            }
             if let Some(id) = self.events.gnss(&sensors.gnss.health, now) {
                 self.ring_event(id, now, &mut update);
                 self.announce(id, now, &mut update);

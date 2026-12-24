@@ -17,7 +17,8 @@ use super::{
         At, Carriage, Decline, IDS, MeshView, MessagesView, Name, RemovalStage, RemovalView,
         RemovalsView, Role, Thread,
     },
-    screens::GnssHealth,
+    screens::{Battery, GnssHealth},
+    second::BATTERY_LOW,
 };
 
 /// The most settled events kept as history. A new one takes the place of the oldest, a read one
@@ -62,6 +63,10 @@ pub enum Kind {
         id: u8,
         name: Name,
         joined: bool,
+    },
+    /// The battery fell to a level worth telling of, this charge.
+    Battery {
+        percent: u8,
     },
     /// Another member removed this device: who, and when this device was told.
     Removed {
@@ -121,6 +126,7 @@ impl Event {
             | Kind::Messages { .. }
             | Kind::Delivery { .. }
             | Kind::Member { .. }
+            | Kind::Battery { .. }
             | Kind::Removed { .. } => None,
         }
     }
@@ -190,7 +196,10 @@ impl Sources {
             Kind::Gnss(_) => self.incident == Some(event.id),
             Kind::Removal(removal) => self.shown.contains(&Some(removal.key)),
             Kind::Removed { at, .. } => self.removed == Some(at),
-            Kind::Messages { .. } | Kind::Delivery { .. } | Kind::Member { .. } => false,
+            Kind::Messages { .. }
+            | Kind::Delivery { .. }
+            | Kind::Member { .. }
+            | Kind::Battery { .. } => false,
         }
     }
 }
@@ -206,6 +215,11 @@ struct Waiting {
 
 /// How long after a message was sent word that it arrived is worth telling.
 pub const LATE: Micros = 120_000_000;
+
+/// The battery levels told of, lowest first, and how far it must charge past one before that
+/// one is told of again.
+const BATTERY_LEVELS: [u8; 2] = [10, BATTERY_LOW];
+const BATTERY_CLEAR: u8 = 5;
 
 /// Where an event is held.
 #[derive(Clone, Copy, Debug)]
@@ -226,6 +240,8 @@ pub struct Events {
     rivals: Option<[Id; 2]>,
     /// The latest messages waiting for their recipients, a few at most.
     waiting: Vec<Waiting, 8>,
+    /// The lowest battery level told of since it was last charged past it.
+    battery: Option<u8>,
     /// The group's members when it was last looked at, by their devices: none in no group.
     members: Vec<(u8, [u8; 8], Name), { IDS as usize }>,
 }
@@ -444,6 +460,40 @@ impl Events {
             event.at = now;
         }
         material.then_some(id)
+    }
+
+    /// Follows the battery. Returns an event the user should be told of: a level passed on the
+    /// way down, off USB power, once a charge.
+    pub fn battery(&mut self, battery: Option<Battery>, now: Micros) -> Option<Id> {
+        let battery = battery.filter(|battery| battery.present)?;
+        if self
+            .battery
+            .is_some_and(|told| battery.percent >= told + BATTERY_CLEAR)
+        {
+            self.battery = None;
+        }
+        let level = BATTERY_LEVELS
+            .into_iter()
+            .find(|&level| battery.percent <= level)?;
+        if battery.usb || self.battery.is_some_and(|told| told <= level) {
+            return None;
+        }
+        self.battery = Some(level);
+        let kind = Kind::Battery {
+            percent: battery.percent,
+        };
+        // One event holds the latest level.
+        let held = self
+            .list
+            .iter()
+            .find(|event| matches!(event.kind, Kind::Battery { .. }))
+            .map(|event| event.id);
+        let told = match held {
+            Some(id) => self.change(id, kind, true, now),
+            None => self.add(kind, true, now),
+        };
+        self.trim();
+        told
     }
 
     /// Follows the receiver's health. Returns an event the user should be told of: a new
@@ -879,6 +929,34 @@ mod tests {
         let next = events.gnss(&health(true, 0), 70).unwrap();
         assert_ne!(next, id);
         assert_eq!(events.len(), 2);
+    }
+
+    #[test]
+    fn the_battery_is_told_of_once_a_level_and_again_after_a_charge() {
+        let at = |percent, usb| {
+            Some(Battery {
+                present: true,
+                percent,
+                usb,
+                ..Battery::default()
+            })
+        };
+        let mut events = Events::default();
+        assert_eq!(events.battery(None, 0), None);
+        assert_eq!(events.battery(at(21, false), 1), None);
+        let id = events.battery(at(20, false), 2).expect("told");
+        assert_eq!(events.battery(at(19, false), 3), None);
+        assert_eq!(events.battery(at(21, false), 4), None);
+        assert_eq!(events.battery(at(20, false), 5), None, "it wavers");
+        assert_eq!(events.battery(at(10, false), 6), Some(id));
+        assert_eq!(events.battery(at(9, true), 7), None);
+        assert_eq!(events.battery(at(60, true), 8), None);
+        assert_eq!(events.battery(at(20, false), 9), Some(id));
+        assert_eq!(events.len(), 1);
+        // One found low already is told of once, at its level.
+        let mut events = Events::default();
+        assert!(events.battery(at(7, false), 0).is_some());
+        assert_eq!(events.battery(at(6, false), 1), None);
     }
 
     /// A GNSS incident that has settled, made unread at `at`.

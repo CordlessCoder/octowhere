@@ -20,6 +20,8 @@ pub enum Write {
     Timeout(Timeout),
     AlwaysOn(AlwaysOn),
     Sound(Volume),
+    /// The compass's calibration, as `StoredCalibration::encode` gives it.
+    Compass([u8; 8]),
     /// Forget every setting.
     Clear,
 }
@@ -37,6 +39,7 @@ pub struct SettingsQueue {
     timeout: Option<Timeout>,
     always_on: Option<AlwaysOn>,
     sound: Option<Volume>,
+    compass: Option<[u8; 8]>,
 }
 
 impl SettingsQueue {
@@ -50,6 +53,7 @@ impl SettingsQueue {
             timeout: None,
             always_on: None,
             sound: None,
+            compass: None,
         }
     }
 
@@ -60,6 +64,8 @@ impl SettingsQueue {
             Write::Clear => {
                 *self = Self {
                     clear: true,
+                    // It belongs to the board and is no setting, so a clear leaves it.
+                    compass: self.compass,
                     ..Self::new()
                 };
             }
@@ -73,6 +79,7 @@ impl SettingsQueue {
             Write::Timeout(timeout) => self.timeout = Some(timeout),
             Write::AlwaysOn(choice) => self.always_on = Some(choice),
             Write::Sound(volume) => self.sound = Some(volume),
+            Write::Compass(calibration) => self.compass = Some(calibration),
         }
     }
 
@@ -97,6 +104,7 @@ impl SettingsQueue {
             .or_else(|| self.timeout.take().map(Write::Timeout))
             .or_else(|| self.always_on.take().map(Write::AlwaysOn))
             .or_else(|| self.sound.take().map(Write::Sound))
+            .or_else(|| self.compass.take().map(Write::Compass))
     }
 
     #[must_use]

@@ -20,6 +20,14 @@ pub fn mac(mac: &Mac) -> String<12> {
     text
 }
 
+/// The last four digits of an address, which tell a few devices apart and are easy to read out.
+#[must_use]
+pub fn short_mac(mac: &Mac) -> String<4> {
+    let mut text = String::new();
+    _ = write!(text, "{:02X}{:02X}", mac[4], mac[5]);
+    text
+}
+
 /// A six-digit code as two groups of three, leading zeros kept.
 #[must_use]
 pub fn code(code: u32) -> String<7> {

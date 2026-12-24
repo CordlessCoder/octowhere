@@ -26,6 +26,7 @@ use octowhere_node::{
 };
 use octowhere_sound::Volume;
 use octowhere_ui::{
+    motion::compass::StoredCalibration,
     tz::DATABASE,
     ui::{
         clock::{ZoneId, ZoneMode},
@@ -43,6 +44,9 @@ const PAGE_SIZE: u32 = ekv::config::PAGE_SIZE as u32;
 const KEY_ALWAYS_ON: &[u8] = b"always_on";
 const KEY_AUTOMATIC_ZONE: &[u8] = b"automatic_zone";
 const KEY_BRIGHTNESS: &[u8] = b"brightness";
+/// The compass's calibration, as `StoredCalibration::encode` gives it. It is the board's and no
+/// setting, so clearing the settings leaves it.
+const KEY_COMPASS: &[u8] = b"compass";
 const KEY_MANUAL_ZONE: &[u8] = b"manual_zone";
 /// The volume, as `Volume::byte` gives it.
 const KEY_SOUND: &[u8] = b"sound";
@@ -103,6 +107,7 @@ pub struct Saved {
     pub timeout: Option<Timeout>,
     pub always_on: Option<AlwaysOn>,
     pub volume: Option<Volume>,
+    pub compass: Option<StoredCalibration>,
 }
 
 pub use crate::settings_queue::Write;
@@ -225,6 +230,7 @@ impl defmt::Format for Write {
             Self::Timeout(timeout) => defmt::write!(f, "Timeout({=str})", timeout.label()),
             Self::AlwaysOn(choice) => defmt::write!(f, "AlwaysOn({=str})", &*choice_label(*choice)),
             Self::Sound(volume) => defmt::write!(f, "Sound({=str})", volume.label()),
+            Self::Compass(_) => defmt::write!(f, "Compass"),
             Self::Clear => defmt::write!(f, "Clear"),
         }
     }
@@ -368,6 +374,9 @@ impl Store {
             let brightness = value(KEY_BRIGHTNESS)
                 .await
                 .and_then(|level| level.first().copied());
+            let compass = value(KEY_COMPASS)
+                .await
+                .and_then(|bytes| StoredCalibration::decode(bytes.as_slice().try_into().ok()?));
             let manual_zone = zone(value(KEY_MANUAL_ZONE).await);
             let volume = value(KEY_SOUND)
                 .await
@@ -391,6 +400,7 @@ impl Store {
                 timeout,
                 always_on,
                 volume,
+                compass,
             }
         })
     }
@@ -626,6 +636,7 @@ impl Store {
                     transaction.write(KEY_ALWAYS_ON, &[choice.to_byte()]).await
                 }
                 Write::Sound(volume) => transaction.write(KEY_SOUND, &[volume.byte()]).await,
+                Write::Compass(calibration) => transaction.write(KEY_COMPASS, &calibration).await,
                 Write::Clear => unreachable!("handled above"),
             };
             written.is_ok() && transaction.commit().await.is_ok()

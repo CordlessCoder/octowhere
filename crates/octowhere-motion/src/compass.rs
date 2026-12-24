@@ -74,6 +74,125 @@ const CANDIDATE_RADIUS_FRACTION: f32 = 0.15;
 /// covers enough but is not a sphere.
 const CANDIDATE_QUIET_SAMPLES: u32 = 40;
 
+/// Spaced samples in a row that must fit a stored calibration before it is used.
+const RESUME_SAMPLES: u32 = 8;
+/// Two of their axes must range over this much, in µT, about 40° of turn on a table: a board
+/// that has not turned fits spheres with centres anywhere on the way round it.
+const RESUME_SPREAD_UT: f32 = 12.0;
+/// How far from the stored sphere they may lie, as a fraction of its radius. An offset that
+/// moved by this much along the horizontal field's normal turns the heading about 12°.
+const RESUME_FRACTION: f32 = 0.10;
+/// Spaced samples off the stored sphere before it is given up.
+const RESUME_MISSES: u32 = 12;
+/// How far, in µT, the offset moves before it is worth storing again.
+const STORE_MOVED_UT: f32 = 3.0;
+
+/// A calibration kept across a restart: the offset and the field's strength.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StoredCalibration {
+    pub offset: Vec3,
+    pub radius: f32,
+}
+
+impl StoredCalibration {
+    /// In tenths of a µT, little-endian: the offset's axes, then the strength.
+    #[must_use]
+    pub fn encode(&self) -> [u8; 8] {
+        let [x, y, z] = self.offset;
+        let mut bytes = [0; 8];
+        for (bytes, value) in bytes.chunks_exact_mut(2).zip([x, y, z, self.radius]) {
+            bytes.copy_from_slice(&(libm::roundf(value * 10.0) as i16).to_le_bytes());
+        }
+        bytes
+    }
+
+    /// `None` where the strength is no strength Earth's field has.
+    #[must_use]
+    pub fn decode(bytes: [u8; 8]) -> Option<Self> {
+        let value =
+            |i: usize| f32::from(i16::from_le_bytes([bytes[2 * i], bytes[2 * i + 1]])) / 10.0;
+        let radius = value(3);
+        (15.0..=100.0).contains(&radius).then_some(Self {
+            offset: [value(0), value(1), value(2)],
+            radius,
+        })
+    }
+
+    /// Whether `now` differs from it by enough to store.
+    #[must_use]
+    pub fn moved(&self, now: &Self) -> bool {
+        let step: Vec3 = core::array::from_fn(|axis| now.offset[axis] - self.offset[axis]);
+        length(step) >= STORE_MOVED_UT || (now.radius - self.radius).abs() >= STORE_MOVED_UT
+    }
+}
+
+/// A stored calibration being checked against fresh samples before it is used, since the board
+/// may have changed since: a magnet in a new case, or another battery.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Resuming {
+    stored: StoredCalibration,
+    last: Option<Vec3>,
+    min: Vec3,
+    max: Vec3,
+    agreed: u32,
+    missed: u32,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Verdict {
+    Unsure,
+    Holds,
+    Changed,
+}
+
+impl Resuming {
+    const fn new(stored: StoredCalibration) -> Self {
+        Self {
+            stored,
+            last: None,
+            min: [f32::INFINITY; 3],
+            max: [f32::NEG_INFINITY; 3],
+            agreed: 0,
+            missed: 0,
+        }
+    }
+
+    fn check(&mut self, field: Vec3) -> Verdict {
+        let from = |origin: Vec3| length(core::array::from_fn(|axis| field[axis] - origin[axis]));
+        if self.last.is_some_and(|last| from(last) < FIT_SPACING_UT) {
+            return Verdict::Unsure;
+        }
+        self.last = Some(field);
+        let StoredCalibration { offset, radius } = self.stored;
+        if (from(offset) - radius).abs() > RESUME_FRACTION * radius {
+            let missed = self.missed + 1;
+            *self = Self {
+                last: self.last,
+                missed,
+                ..Self::new(self.stored)
+            };
+            return if missed >= RESUME_MISSES {
+                Verdict::Changed
+            } else {
+                Verdict::Unsure
+            };
+        }
+        self.agreed += 1;
+        for ((min, max), value) in self.min.iter_mut().zip(&mut self.max).zip(field) {
+            *min = min.min(value);
+            *max = max.max(value);
+        }
+        let turned = (0..3)
+            .filter(|&axis| self.max[axis] - self.min[axis] >= RESUME_SPREAD_UT)
+            .count();
+        if self.agreed >= RESUME_SAMPLES && turned >= 2 {
+            Verdict::Holds
+        } else {
+            Verdict::Unsure
+        }
+    }
+}
+
 /// A hard-iron offset: the field of the board itself, which turns with the board. Earth's field
 /// then lies on a sphere around it, and the offset is that sphere's centre, fitted by least
 /// squares. Coverage, for calibration progress, is the range each axis has reached.
@@ -122,6 +241,32 @@ impl HardIron {
             weight: 0.0,
             floor: None,
             solution: None,
+        }
+    }
+
+    /// The fit `stored` was, worth [`FIT_FLOOR`] samples spread evenly over its sphere, which
+    /// new samples then move.
+    fn known(stored: &StoredCalibration) -> Self {
+        let StoredCalibration { offset, radius } = *stored;
+        let squared = f64::from(radius) * f64::from(radius);
+        // The mean of `aᵀa` over a sphere about the origin.
+        let mut floor = [0.0; 10];
+        for diagonal in [0, 4, 7] {
+            floor[diagonal] = 4.0 * squared / 3.0;
+        }
+        floor[9] = 1.0;
+        Self {
+            min: offset.map(|centre| centre - radius),
+            max: offset.map(|centre| centre + radius),
+            last: Some([offset[0], offset[1], offset[2] + radius]),
+            samples: FIT_MIN_SAMPLES,
+            origin: offset,
+            normal: floor.map(|value| value * FIT_FLOOR),
+            rhs: [0.0, 0.0, 0.0, squared * FIT_FLOOR],
+            b_squared: squared * squared * FIT_FLOOR,
+            weight: FIT_FLOOR,
+            floor: Some(floor),
+            solution: Some([0.0, 0.0, 0.0, squared]),
         }
     }
 
@@ -337,6 +482,8 @@ pub struct Calibration {
     candidate: Option<HardIron>,
     /// Spaced candidate samples since the last one the fit did not admit.
     quiet: u32,
+    /// The calibration stored before a restart, until fresh samples settle whether it holds.
+    resuming: Option<Resuming>,
 }
 
 /// What [`Calibration::update`] did with a sample, for the log.
@@ -345,6 +492,10 @@ pub struct Calibration {
 pub enum CalibrationEvent {
     None,
     Calibrated,
+    /// The stored calibration fits fresh samples, and is used.
+    Resumed,
+    /// It does not, and is dropped.
+    StoredDropped,
     CandidateStarted,
     CandidateDropped,
     CandidateTaken,
@@ -357,7 +508,27 @@ impl Calibration {
             main: HardIron::new(),
             candidate: None,
             quiet: 0,
+            resuming: None,
         }
+    }
+
+    /// Starts from the calibration `stored`, which is used once fresh samples bear it out. A
+    /// new one is worked out meanwhile, should they not.
+    #[must_use]
+    pub const fn resume(stored: StoredCalibration) -> Self {
+        Self {
+            resuming: Some(Resuming::new(stored)),
+            ..Self::new()
+        }
+    }
+
+    /// The calibration to store, once there is a fit.
+    #[must_use]
+    pub fn stored(&self) -> Option<StoredCalibration> {
+        self.main.is_tracking().then(|| StoredCalibration {
+            offset: self.main.offset(),
+            radius: self.main.radius(),
+        })
     }
 
     /// Adds a raw sample, in screen axes.
@@ -367,10 +538,24 @@ impl Calibration {
             if self.main.progress() >= 1.0 {
                 self.main.track();
             }
-            return if self.main.is_tracking() {
-                CalibrationEvent::Calibrated
-            } else {
-                CalibrationEvent::None
+            if self.main.is_tracking() {
+                self.resuming = None;
+                return CalibrationEvent::Calibrated;
+            }
+            let Some(resuming) = &mut self.resuming else {
+                return CalibrationEvent::None;
+            };
+            return match resuming.check(field) {
+                Verdict::Unsure => CalibrationEvent::None,
+                Verdict::Holds => {
+                    self.main = HardIron::known(&resuming.stored);
+                    self.resuming = None;
+                    CalibrationEvent::Resumed
+                }
+                Verdict::Changed => {
+                    self.resuming = None;
+                    CalibrationEvent::StoredDropped
+                }
             };
         }
         let offset = self.main.offset();
@@ -789,6 +974,63 @@ mod tests {
                 .heading_decidegrees,
             Some(0)
         );
+    }
+
+    const STORED: StoredCalibration = StoredCalibration {
+        offset: [-2.0, 59.5, 4.0],
+        radius: 44.0,
+    };
+
+    /// A board level on a table turned through `degrees`, its offset `centre`.
+    fn turned(calibration: &mut Calibration, centre: Vec3, degrees: u16) -> Vec<CalibrationEvent> {
+        (0..degrees)
+            .map(|step| {
+                let (sin, cos) = libm::sincosf(f32::from(step).to_radians());
+                calibration.update([
+                    centre[0] + 19.0 * cos,
+                    centre[1] + 19.0 * sin,
+                    centre[2] + 39.7,
+                ])
+            })
+            .filter(|event| *event != CalibrationEvent::None)
+            .collect()
+    }
+
+    #[test]
+    fn a_stored_calibration_is_used_once_a_turn_bears_it_out() {
+        let mut calibration = Calibration::resume(STORED);
+        for _ in 0..200 {
+            calibration.update([17.0, 59.5, 43.7]);
+        }
+        assert!(
+            calibration.progress() < 1.0,
+            "a board held still settles nothing"
+        );
+        assert_eq!(
+            turned(&mut calibration, STORED.offset, 90),
+            [CalibrationEvent::Resumed]
+        );
+        assert_eq!(calibration.progress(), 1.0);
+        // More turning keeps it where it was.
+        turned(&mut calibration, STORED.offset, 720);
+        let now = calibration.stored().unwrap();
+        assert!(!STORED.moved(&now), "{now:?}");
+        assert!(!calibration.disturbed([19.0, 0.0, 39.7]));
+    }
+
+    #[test]
+    fn a_stored_calibration_that_no_longer_fits_is_dropped() {
+        let mut calibration = Calibration::resume(STORED);
+        let events = turned(&mut calibration, [18.0, 40.0, 24.0], 360);
+        assert_eq!(events, [CalibrationEvent::StoredDropped]);
+        assert!(calibration.progress() < 1.0);
+    }
+
+    #[test]
+    fn a_stored_calibration_reads_back_and_nonsense_does_not() {
+        assert_eq!(StoredCalibration::decode(STORED.encode()), Some(STORED));
+        assert_eq!(StoredCalibration::decode([0; 8]), None);
+        assert_eq!(StoredCalibration::decode([0xff; 8]), None);
     }
 
     fn fully_calibrated() -> Calibration {

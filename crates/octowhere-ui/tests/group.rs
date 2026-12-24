@@ -126,6 +126,30 @@ fn adding_at_the_code() -> Driver<'static> {
 }
 
 #[test]
+fn a_member_added_offers_another_while_the_group_has_room() {
+    let mut driver = adding_at_the_code();
+    accept(&mut driver);
+    until(&mut driver, |driver| {
+        phase(driver).is_some_and(Phase::is_final)
+    });
+    driver.wait(100_000);
+    assert!(shows(&driver, "ADD ANOTHER"), "{:?}", shown(&driver));
+    tap(&mut driver, 233, 328);
+    assert_eq!(view(&driver).sessions, 2);
+    assert_eq!(phase(&driver), Some(Phase::Searching));
+}
+
+#[test]
+fn a_joining_device_shows_the_four_digits_the_other_lists() {
+    let mut driver = hub(None);
+    tap(&mut driver, 307, 353);
+    tap(&mut driver, 233, 353);
+    let mac = view(&driver).mac;
+    let digits = format!("{:02X}{:02X}", mac[4], mac[5]);
+    assert!(shows(&driver, &digits), "{:?}", shown(&driver));
+}
+
+#[test]
 fn nothing_asks_the_mesh_to_pair_before_start() {
     let mut driver = hub(None);
     tap(&mut driver, 156, 353);

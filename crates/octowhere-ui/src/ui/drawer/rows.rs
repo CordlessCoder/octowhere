@@ -109,6 +109,19 @@ pub fn look(event: &Event, context: &Context) -> Look {
             )),
             hint: "VIEW RECEIVER",
         },
+        Kind::Battery { percent } => Look {
+            state: "LOW",
+            state_color: chrome::ORANGE,
+            title: format(format_args!("BATTERY {percent}%")),
+            color: chrome::ORANGE,
+            symbol: Symbol::Alert,
+            lines: [
+                format(format_args!("The battery was at {percent}%.")),
+                format(format_args!("Charge this device soon.")),
+            ],
+            toast: format(format_args!("Charge this device soon.")),
+            hint: "VIEW EVENT",
+        },
         Kind::Member { id, name, joined } => {
             let (state, now) = if joined {
                 ("JOINED", "is in the group now.")
@@ -549,9 +562,11 @@ fn message_toast(list: &mut List, look: &Look) {
 pub fn dismiss_button(event: &Event) -> Option<Rectangle> {
     match event.kind {
         Kind::Gnss(_) if event.protected().is_some() => Some(FOOTER_HIGH),
-        Kind::Gnss(_) | Kind::Messages { .. } | Kind::Delivery { .. } | Kind::Member { .. } => {
-            Some(FOOTER)
-        }
+        Kind::Gnss(_)
+        | Kind::Messages { .. }
+        | Kind::Delivery { .. }
+        | Kind::Member { .. }
+        | Kind::Battery { .. } => Some(FOOTER),
         Kind::Removal(_) | Kind::Removed { .. } => None,
     }
 }
@@ -567,6 +582,7 @@ pub fn detail(list: &mut List, event: &Event, context: &Context) {
         Kind::Gnss(Gnss::Recovering { .. }) => ("GNSS", "EVENT / RECOVERING"),
         Kind::Gnss(Gnss::Fault { .. }) => ("GNSS", "EVENT / ACTIVE"),
         Kind::Gnss(Gnss::Responding) => ("GNSS", "EVENT / RESOLVED"),
+        Kind::Battery { .. } => ("BATTERY", "EVENT / LOW"),
         Kind::Member { .. } => ("GROUP", "EVENT / MEMBERS"),
         Kind::Messages { .. } | Kind::Delivery { .. } => ("MESSAGES", "EVENT / NEW"),
     };
@@ -653,7 +669,10 @@ pub fn detail(list: &mut List, event: &Event, context: &Context) {
         }
         // Opening a messages event opens its conversation instead; this stands in only should
         // a detail ever be asked of one.
-        Kind::Messages { .. } | Kind::Delivery { .. } | Kind::Member { .. } => {
+        Kind::Messages { .. }
+        | Kind::Delivery { .. }
+        | Kind::Member { .. }
+        | Kind::Battery { .. } => {
             parts::prose(list, &[&look.lines[0], &look.lines[1]], 199);
             parts::button(list, FOOTER, "DISMISS", true);
         }

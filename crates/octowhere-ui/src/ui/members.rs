@@ -404,8 +404,15 @@ pub fn build(
             absent(
                 list,
                 "NO GROUP",
-                ["POSITIONS ARE SHARED", "WITHIN A GROUP"],
-                "VIEW GROUP",
+                [
+                    "PAIR TO SHARE POSITIONS",
+                    if context.gnss.fix {
+                        "OWN POSITION IS READY"
+                    } else {
+                        "NO OWN FIX / MOVE TO OPEN SKY"
+                    },
+                ],
+                "PAIR",
             );
         }
         State::NoPositions => {
