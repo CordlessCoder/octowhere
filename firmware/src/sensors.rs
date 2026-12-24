@@ -8,8 +8,6 @@ use embassy_sync::{
 };
 use embassy_time::{Duration, Instant, Timer, with_timeout};
 use lc76g::GnssState;
-#[cfg(feature = "fix-inject")]
-use octowhere::ui::screens::GnssHealth;
 use octowhere::{
     peripherals::{
         power::{Axp2101Power, PowerKey},
@@ -23,7 +21,7 @@ use octowhere::{
 };
 
 #[cfg(feature = "fix-inject")]
-use crate::gnss::{GNSS_HEALTH, GPS_TIME, GpsTime};
+use crate::gnss::{GPS_TIME, GpsTime, update_health};
 use crate::{
     SharedI2cDevice,
     gnss::{GNSS_PARKED, GNSS_STATE},
@@ -192,18 +190,17 @@ pub async fn sensor_task(task: SensorTask) {
         {
             let time = tz::DateTime::from_unix(seconds.into());
             let as_gnss = mode == rtc_inject::AS_GNSS;
-            if !(2000..=2099).contains(&time.year) || !(mode == rtc_inject::AS_RTC || as_gnss) {
-                warn!("[RTC] injection refused: {} mode={}", seconds, mode);
-            } else {
-                let rtc_time = RtcDateTime::with_weekday(
-                    (time.year % 100) as u8,
-                    time.month,
-                    time.day,
-                    time.weekday(),
-                    time.hour,
-                    time.minute,
-                    time.second,
-                );
+            let rtc_time = RtcDateTime::in_year(
+                time.year,
+                time.month,
+                time.day,
+                time.weekday(),
+                time.hour,
+                time.minute,
+                time.second,
+            )
+            .filter(|_| mode == rtc_inject::AS_RTC || as_gnss);
+            if let Some(rtc_time) = rtc_time {
                 match rtc.set_time(&rtc_time).await {
                     Ok(()) => {
                         clock_set = as_gnss;
@@ -221,6 +218,8 @@ pub async fn sensor_task(task: SensorTask) {
                     }
                     Err(_) => warn!("[RTC] injection failed"),
                 }
+            } else {
+                warn!("[RTC] injection refused: {} mode={}", seconds, mode);
             }
         }
         if state.gnss.utc.is_none() {
@@ -230,18 +229,16 @@ pub async fn sensor_task(task: SensorTask) {
             && let Some(utc) = state.gnss.utc
             && let Some(rtc) = &mut rtc
         {
-            if !(2000..=2099).contains(&utc.year) {
-                warn!("[RTC] GNSS year outside RTC range: {}", utc.year);
-            } else {
-                let rtc_time = RtcDateTime::with_weekday(
-                    (utc.year % 100) as u8,
-                    utc.month,
-                    utc.day,
-                    utc.weekday,
-                    utc.hours,
-                    utc.minutes,
-                    utc.seconds,
-                );
+            let rtc_time = RtcDateTime::in_year(
+                utc.year.into(),
+                utc.month,
+                utc.day,
+                utc.weekday,
+                utc.hours,
+                utc.minutes,
+                utc.seconds,
+            );
+            if let Some(rtc_time) = rtc_time {
                 match rtc.set_time(&rtc_time).await {
                     Ok(()) => {
                         rtc_sync_pending = false;
@@ -259,6 +256,8 @@ pub async fn sensor_task(task: SensorTask) {
                     }
                     Err(_) => warn!("[RTC] GNSS synchronization failed"),
                 }
+            } else {
+                warn!("[RTC] GNSS year outside RTC range: {}", utc.year);
             }
         }
         let utc = match &mut rtc {
@@ -267,7 +266,7 @@ pub async fn sensor_task(task: SensorTask) {
         };
         let utc = utc.map(|time| {
             tz::DateTime {
-                year: 2000 + i32::from(time.year),
+                year: time.full_year(),
                 month: time.month,
                 day: time.day,
                 hour: time.hours,
@@ -296,12 +295,7 @@ pub async fn sensor_task(task: SensorTask) {
                 let now = Instant::now();
                 state.position = Some(position);
                 ZONE_FIX.signal(position);
-                GNSS_HEALTH.lock(|health| {
-                    health.set(GnssHealth {
-                        last_fix: Some(now.as_micros()),
-                        ..health.get()
-                    });
-                });
+                update_health(|health| health.last_fix = Some(now.as_micros()));
                 if mesh_takes {
                     let offset =
                         *injected_offset.get_or_insert(now.as_micros() as i64 - utc * 1_000_000);

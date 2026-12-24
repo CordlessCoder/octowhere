@@ -39,6 +39,15 @@ pub static GNSS_HEALTH: BlockingMutex<CriticalSectionRawMutex, Cell<GnssHealth>>
         last_response: None,
         last_fix: None,
     }));
+/// Changes what the screens are told of the module, keeping the rest.
+pub fn update_health(change: impl FnOnce(&mut GnssHealth)) {
+    GNSS_HEALTH.lock(|held| {
+        let mut health = held.get();
+        change(&mut health);
+        held.set(health);
+    });
+}
+
 /// The local timer minus UTC, from `gnss_task`, for the mesh.
 pub static GPS_TIME: BlockingMutex<CriticalSectionRawMutex, Cell<Option<GpsTime>>> =
     BlockingMutex::new(Cell::new(None));
@@ -198,12 +207,9 @@ pub async fn gnss_task(task: GnssTask) {
             }
             if failures >= GNSS_STUCK_FAILURES || last_data.elapsed() >= GNSS_STUCK_SILENCE {
                 // Every reset since it last answered has failed by now.
-                GNSS_HEALTH.lock(|health| {
-                    health.set(GnssHealth {
-                        recovering: true,
-                        failed_resets: resets.min(u32::from(u8::MAX)) as u8,
-                        ..health.get()
-                    });
+                update_health(|health| {
+                    health.recovering = true;
+                    health.failed_resets = resets.min(u32::from(u8::MAX)) as u8;
                 });
                 if let Some(at) = last_reset
                     && let Either::Second(()) =
@@ -250,13 +256,10 @@ pub async fn gnss_task(task: GnssTask) {
                 Ok(available) => {
                     last_data = Instant::now();
                     resets = 0;
-                    GNSS_HEALTH.lock(|health| {
-                        health.set(GnssHealth {
-                            recovering: false,
-                            failed_resets: 0,
-                            last_response: Some(last_data.as_micros()),
-                            ..health.get()
-                        });
+                    update_health(|health| {
+                        health.recovering = false;
+                        health.failed_resets = 0;
+                        health.last_response = Some(last_data.as_micros());
                     });
                     break (emptied.then(Instant::now), available);
                 }
@@ -334,11 +337,8 @@ pub async fn gnss_task(task: GnssTask) {
             {
                 let fix = unix_micros(utc);
                 if let Some(position) = state.fix {
-                    GNSS_HEALTH.lock(|health| {
-                        health.set(GnssHealth {
-                            last_fix: Some(Instant::now().as_micros()),
-                            ..health.get()
-                        });
+                    update_health(|health| {
+                        health.last_fix = Some(Instant::now().as_micros());
                     });
                     mesh::FIX.lock(|latest| {
                         latest.set(Some(mesh::Fix {
@@ -502,7 +502,7 @@ async fn send_reference_time(
     match rtc.get_time().await {
         Ok(time) if !rtc.oscillator_stopped() => {
             let reference = GnssDateTime {
-                year: 2000 + u16::from(time.year),
+                year: time.full_year() as u16,
                 month: time.month,
                 day: time.day,
                 weekday: time.weekday,
@@ -615,11 +615,7 @@ async fn configure_gnss(
                 }
             }
         }
-        Err(GnssError::I2c { operation, error }) => {
-            warn!("[GNSS] I2C_FAILED operation={} error={}", operation, error);
-        }
-        Err(GnssError::BufferTooSmall { .. }) => warn!("[GNSS] NMEA_BUFFER_TOO_SMALL"),
-        Err(GnssError::PairCommand(_)) => warn!("[GNSS] PAIR_COMMAND_BUILD_FAILED"),
+        Err(error) => log_gnss_error(error),
     }
     if answered {
         Ok(())

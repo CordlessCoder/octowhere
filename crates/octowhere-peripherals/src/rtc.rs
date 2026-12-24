@@ -31,24 +31,39 @@ pub struct DateTime {
     pub year: u8, // 0-99 (2000-2099)
 }
 
+/// The century the RTC's two-digit years are in.
+const CENTURY: i32 = 2000;
+
 impl DateTime {
     #[cfg(test)]
     #[must_use]
     pub fn new(year: u8, month: u8, day: u8, hours: u8, minutes: u8, seconds: u8) -> Self {
-        Self::with_weekday(year, month, day, 0, hours, minutes, seconds)
+        Self {
+            seconds,
+            minutes,
+            hours,
+            day,
+            weekday: 0,
+            month,
+            year,
+        }
     }
 
+    /// `None` for a year the RTC cannot hold: it keeps two digits, taken as 2000 to 2099.
     #[must_use]
-    pub fn with_weekday(
-        year: u8,
+    pub fn in_year(
+        year: i32,
         month: u8,
         day: u8,
         weekday: u8,
         hours: u8,
         minutes: u8,
         seconds: u8,
-    ) -> Self {
-        Self {
+    ) -> Option<Self> {
+        let year = u8::try_from(year - CENTURY)
+            .ok()
+            .filter(|&year| year < 100)?;
+        Some(Self {
             seconds,
             minutes,
             hours,
@@ -56,7 +71,12 @@ impl DateTime {
             weekday,
             month,
             year,
-        }
+        })
+    }
+
+    #[must_use]
+    pub fn full_year(&self) -> i32 {
+        CENTURY + i32::from(self.year)
     }
 
     #[must_use]
@@ -279,6 +299,16 @@ mod tests {
     #[test]
     fn invalid_bcd_and_calendar_values_are_rejected() {
         assert_eq!(bcd_to_dec_checked(0x6A), 0xFF);
+        for (year, kept) in [
+            (1999, None),
+            (2000, Some(0)),
+            (2099, Some(99)),
+            (2100, None),
+        ] {
+            let time = DateTime::in_year(year, 1, 1, 0, 0, 0, 0);
+            assert_eq!(time.as_ref().map(|time| time.year), kept);
+            assert!(time.is_none_or(|time| time.full_year() == year));
+        }
         assert!(!DateTime::new(25, 2, 29, 0, 0, 0).is_valid());
         assert!(DateTime::new(24, 2, 29, 0, 0, 0).is_valid());
     }
