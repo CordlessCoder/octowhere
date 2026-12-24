@@ -8,8 +8,9 @@ datasheets](datasheets/README.md) are in the repository.
 
 The device is a [Waveshare
 ESP32-S3-Touch-AMOLED-1.75](https://www.waveshare.com/esp32-s3-touch-amoled-1.75.htm) with an
-extension board that we designed. The extension board plugs into the 8-pin header and meets five
-pads beside it.
+extension board of our own, in a case made for it. Sean O'Sullivan designed the board and the case,
+and assembled the devices. The extension board plugs into the 8-pin header and meets five pads
+beside it.
 
 | Part | Does | On | Connects by |
 | --- | --- | --- | --- |

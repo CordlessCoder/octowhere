@@ -140,6 +140,11 @@ have screens, and have run between two boards. These things are still open, and
 - **The radio settings are for Europe.** They use the 869.40 to 869.65 MHz band under ETSI EN 300
   220-2. Check your own country's rules before transmitting.
 
+## Credits
+
+- **Sean O'Sullivan** designed the extension board and the case, and assembled the devices.
+- **Roman Moisieiev** wrote the firmware and the rest of the software.
+
 ## Licence
 
 The code is under the [MIT licence](LICENSE), except where a crate's manifest says otherwise. Some
