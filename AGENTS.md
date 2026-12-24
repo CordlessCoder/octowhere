@@ -666,7 +666,7 @@ the QSPI, display, framebuffer, and UI layers.
 The SX1272 sits on its own SPI bus with `NSS` on GPIO18 and `DIO0` on GPIO44. It is configured in
 `async_main` as `Sx127xLoraConfig::for_variant::<Sx1272>()` with `auto_optimize` and `use_crc` on,
 which leaves the driver defaults in place: 868 MHz, SF7, 125 kHz, CR 4/5, explicit header, 8-symbol
-preamble, sync word `0x12`. The mesh then tunes it to band O's 869.4625 MHz and +17 dBm on
+preamble, sync word `0x12`. The mesh then tunes it to band O's 869.48 MHz and +17 dBm on
 `PA_BOOST`; the link test keeps 868 MHz and the reset power, +14 dBm on `RFO`.
 The driver is built with its `half_duplex` feature, which gives a packet the radio's whole
 256-byte FIFO. Without it the FIFO is split between transmit and receive and the driver refuses
@@ -706,7 +706,7 @@ the group switches to it at the round the key names; a node keeps the old key fo
 not yet heard on the new one, and sends that member its key message under the old key when it
 hears it there. Messages and removals have their screens (`context/SCREEN-DESIGN-BRIEF.md`,
 "Messages as built" and "Removal as built"; two boards in `docs/logs/lora/messages-2026-10-04/`
-and `docs/logs/lora/removal-2026-10-04/`). A pairing takes the radio to band O's upper channel at +2 dBm until it
+and `docs/logs/lora/removal-2026-10-04/`). A pairing takes the radio to band P, 869.85 MHz, at +2 dBm until it
 ends; the protocol's "The exchange as built" has the frames and their order, and
 `docs/logs/lora/pairing-2026-10-02/` the first pairings between the two boards. The group
 screens send the commands, and `pair-inject` lets `tools/pair-inject.py` send them over the USB

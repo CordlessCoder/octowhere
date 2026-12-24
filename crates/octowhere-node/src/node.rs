@@ -44,17 +44,20 @@ use crate::{
     },
 };
 
-/// Band O's lower 125 kHz channel.
-const FREQUENCY_HZ: u32 = 869_462_500;
+/// In band O, 869.4 to 869.65 MHz, with 17.5 kHz between the channel's lower edge and the
+/// band's for the crystal's error, about 20 ppm. As far down as that leaves, away from
+/// LoRaWAN's 869.525 MHz.
+const FREQUENCY_HZ: u32 = 869_480_000;
 /// Off the SX127x's reset value `0x12`, which another network on this channel uses, and off
 /// LoRaWAN's `0x34` and Meshtastic's `0x2B`. Neither nibble is zero.
 const SYNC_WORD: u8 = 0x6C;
 /// On PA_BOOST, which the module's antenna is on.
 const POWER_DBM: u8 = 17;
-/// Band O's upper 125 kHz channel, which pairing has to itself.
-const PAIR_FREQUENCY_HZ: u32 = 869_587_500;
+/// The middle of band P, 869.7 to 870 MHz, which allows 5 mW e.r.p. with no duty cycle.
+/// Pairing has it to itself.
+const PAIR_FREQUENCY_HZ: u32 = 869_850_000;
 const PAIR_SYNC_WORD: u8 = 0xA6;
-/// PA_BOOST's lowest. Two devices side by side overload each other's receiver at +17 dBm.
+/// PA_BOOST's lowest, about 1.3 mW e.r.p. at the antenna's peak gain. Two devices side by side overload each other's receiver at +17 dBm.
 const PAIR_POWER_DBM: u8 = 2;
 /// How long after a packet ends `DIO0`'s RxDone is seen, plus how long after the time its header
 /// names a sender's transmission begins: half how late a root heard the nodes timing from it, on

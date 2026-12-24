@@ -16,20 +16,25 @@ holds the slots as they were built (see "Medium access").
 | Setting | Value |
 | --- | --- |
 | Band | O, 869.40–869.65 MHz: 500 mW e.r.p., ≤ 10% duty cycle or polite spectrum access |
-| Channel | 869.4625 MHz, 125 kHz |
+| Channel | 869.480 MHz, 125 kHz |
 | Modulation | SF7, CR 4/5, explicit header, CRC on, 8-symbol preamble, sync word `0x6C` |
 | Output | +17 dBm on `PA_BOOST`, about 90 mA while transmitting |
 | Access | duty cycle, not polite spectrum access |
 
 Band names are those of ETSI EN 300 220-2 V3.3.1 (2025-03), Table 4. ERC Recommendation 70-03 (edition
 of February 2025), Annex 1, calls the same band h1.7. In EN 300 220-2, band P is 869.7–870 MHz at 5 mW;
-do not confuse the two.
+pairing uses it.
 
-- **Channel.** At 125 kHz band O holds two channels, about 869.4625 and 869.5875 MHz. 869.525 MHz
-  is LoRaWAN's default second receive window, where gateways transmit at high power, and
-  Meshtastic's EU default at 250 kHz. A LoRaWAN downlink there covers the upper half of our
+- **Channel.** The channel reaches from 869.4175 to 869.5425 MHz, 17.5 kHz inside band O's lower
+  edge. EN 300 220-2 V3.3.1 wants the occupied bandwidth within the operating channel over the
+  device's temperature range (clause 4.4.5), and the channel within the band (clause 4.2.3), so
+  the margin is for the crystal's error: 17.5 kHz is 20 ppm. The module's datasheet gives no
+  tolerance, and neither the error nor the occupied bandwidth has been measured. The channel was
+  869.4625 MHz until 2026-12-24, its edge on the band's (owner). 869.525 MHz is
+  LoRaWAN's default second receive window, where gateways transmit at high power, and
+  Meshtastic's EU default at 250 kHz. A LoRaWAN downlink there covers the upper 80 kHz of our
   channel, and Meshtastic's covers all of it. The sync word filters their packets out, but their
-  airtime still collides with ours. Two boards monitoring the channel for three hours found
+  airtime still collides with ours. Two boards monitoring the earlier channel for three hours found
   nothing else on it (2026-10-02, `docs/logs/lora/crc-2026-10-02/`).
 - **Sync word.** `0x6C` (owner, 2026-10-02). The SX127x's reset value `0x12` is what most private
   LoRa setups use, and a network on this channel sends with it: two boards decoded its 34- and
@@ -292,7 +297,7 @@ What contention costs:
 
 Pairing sends without checking the channel: the two devices are side by side with a user
 watching, so the stronger signal wins a collision and a lost exchange costs a retry. The
-duty-cycle option needs no channel check.
+band pairing uses, P, sets no channel access at all.
 
 ## Packet
 
@@ -795,8 +800,10 @@ The design hand-off of 2026-10-02 (`design/handoffs/octowhere-pairing-handoff-20
 the owner's answers that day settle what this section leaves open. `crates/octowhere-mesh/src/pair.rs`
 implements it, with the radio left to the caller.
 
-- **Channel.** Pairing has band O's upper 125 kHz channel, 869.5875 MHz, to itself, with sync word
-  `0xA6` and the mesh's modulation (owner). Both devices leave the mesh for the pairing, at most
+- **Channel.** Pairing has the middle of band P, 869.850 MHz, to itself, with sync word `0xA6`
+  and the mesh's modulation (owner). Band P allows 5 mW e.r.p. with no duty cycle, and pairing's
+  +2 dBm is about 1.3 mW at the antenna's peak gain. It was band O's upper channel, 869.5875 MHz,
+  its edge on the band's, until 2026-12-24. Both devices leave the mesh for the pairing, at most
   about four minutes, so the exchange runs back to back: the transfer of a full group takes
   seconds. Both send at +2 dBm, PA_BOOST's lowest. That is to avoid the receiver overload two
   devices side by side meet at +17 dBm, not a range limit: the screens make no promise of
