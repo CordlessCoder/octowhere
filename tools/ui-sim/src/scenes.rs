@@ -13,7 +13,7 @@ use octowhere_ui::ui::{
     gesture::Micros,
     group::{
         keyboard::{Mode, taps},
-        view::{Carriage, GroupView, IDS, MemberView, MessagesView, Name, Position},
+        view::{Carriage, GroupView, IDS, MemberView, MessagesView, Name, Phase, Position},
     },
     panel::Cell,
     rest::{AlwaysOn, Timeout},
@@ -186,6 +186,12 @@ pub const SCENES: &[Scene] = &[
         name: "removal",
         about: "removing a member with the slide and its countdown, then another member's request declined with the slide",
         run: removal,
+        captioned: true,
+    },
+    Scene {
+        name: "motion",
+        about: "every sequence of cuts: a page change, the clock's build, a notice arriving and opening, a finished pairing and the calibration's ring",
+        run: motion,
         captioned: true,
     },
     Scene {
@@ -1111,6 +1117,12 @@ fn rest_off(driver: &mut Driver) {
 /// The clock in Dublin, awake, in a group with Ridge, Cove and Moss, and with their
 /// conversations if `conversations`.
 fn in_group(driver: &mut Driver, conversations: bool) {
+    grouped(driver, conversations);
+    driver.wait(ms(6_000));
+}
+
+/// [`in_group`], without the wait for the unread messages' toast to end.
+fn grouped(driver: &mut Driver, conversations: bool) {
     driver.stage = Stage::new(PeripheralState {
         firmware: "0.1.0",
         timeout: Timeout::Never,
@@ -1130,7 +1142,6 @@ fn in_group(driver: &mut Driver, conversations: bool) {
         mesh.conversations(now);
     }
     driver.mesh = Some(mesh);
-    driver.wait(ms(6_000));
 }
 
 fn mesh<'a>(driver: &'a mut Driver<'_>) -> &'a mut Sim {
@@ -1224,6 +1235,109 @@ fn messages(driver: &mut Driver) {
     say("SENT, IT SAYS WHEN IT HAS REACHED RIDGE'S DEVICE.");
     slow_tap(driver, 306, 391);
     driver.wait(ms(12_000));
+}
+
+/// Each sequence of 33 ms cuts, from the screen it starts on.
+fn motion(driver: &mut Driver) {
+    grouped(driver, false);
+    driver.wait(ms(1_500));
+
+    say("PAGE CHANGE. A SLAB FOLLOWS THE FINGER, THEN FINISHES IN FIVE CUTS.");
+    page_left(driver, ms(450));
+    driver.wait(ms(1_200));
+    page_right(driver, ms(250));
+    driver.wait(ms(1_200));
+    page_right(driver, ms(250));
+    driver.wait(ms(1_200));
+    say("LET GO EARLY, IT DRAWS BACK IN THREE.");
+    drag(
+        driver,
+        Point::new(400, 233),
+        &[
+            (Point::new(330, 233), ms(400)),
+            (Point::new(330, 233), ms(250)),
+        ],
+    );
+    driver.wait(ms(900));
+    page_left(driver, ms(250));
+    driver.wait(ms(1_200));
+
+    say("PWR RESTS THE SCREEN. WAKING, THE CLOCK BUILDS IN FROM BARS.");
+    for _ in 0..2 {
+        press(driver, Button::Power, Key::Short);
+        driver.wait(ms(1_600));
+        press(driver, Button::Power, Key::Short);
+        driver.wait(ms(1_800));
+    }
+
+    say("A MESSAGE FLICKERS IN. A TAP FLOODS THE PANEL AND OPENS IT.");
+    let now = driver.now();
+    let own = mesh(driver)
+        .view()
+        .group
+        .as_ref()
+        .map_or(0, |group| group.own);
+    mesh(driver).arrive(
+        Arrival {
+            from: 1,
+            to: Some(own),
+            text: "Where are you?",
+            ago: 0,
+            carriage: Carriage::Received,
+            unread: true,
+        },
+        now,
+    );
+    driver.wait(ms(1_800));
+    slow_tap(driver, 233, 360);
+    driver.wait(ms(2_000));
+
+    say("PAIRING. ONCE BOTH DEVICES HAVE STORED IT, A TICK TAKES THE PANEL.");
+    driver.stage = Stage::new(PeripheralState {
+        firmware: "0.1.0",
+        timeout: Timeout::Never,
+        ..PeripheralState::default()
+    });
+    start(driver, Screen::Clock);
+    driver.mesh = Some(Sim::new(None));
+    driver.wait(ms(700));
+    open_settings(driver);
+    page_left(driver, ms(300));
+    slow_tap(driver, 233, 190);
+    slow_tap(driver, 156, 353);
+    slow_tap(driver, 233, 353);
+    until(driver, |phase| matches!(phase, Phase::Found));
+    slow_tap(driver, 233, 247);
+    until(driver, |phase| matches!(phase, Phase::Compare { .. }));
+    driver.wait(ms(1_000));
+    driver.swipe(Point::new(149, 353), Point::new(330, 353), ms(400));
+    until(driver, |phase| matches!(phase, Phase::Done { .. }));
+    driver.wait(ms(2_200));
+
+    say("CALIBRATING, THE RING FILLS WITH THE PERCENTAGE, THEN CLOSES INTO THE DIAL.");
+    driver.stage = Stage::new(PeripheralState::default());
+    driver.stage.show(Screen::Compass);
+    driver.sensors(dublin());
+    driver.motion(calibrating(0));
+    driver.wait(ms(900));
+    driver.motion_over(ms(4_000), |t| calibrating((t * 99.0) as u8));
+    driver.wait(ms(300));
+    driver.motion(facing(212.0));
+    driver.wait(ms(2_000));
+}
+
+/// Waits until the pairing reaches a phase, for at most a minute.
+fn until(driver: &mut Driver, reached: impl Fn(&Phase) -> bool) {
+    let end = driver.now() + ms(60_000);
+    while !mesh(driver)
+        .view()
+        .pairing
+        .as_ref()
+        .is_some_and(|pairing| reached(&pairing.phase))
+    {
+        assert!(driver.now() < end, "the pairing is stuck");
+        driver.wait(script::FRAME);
+    }
 }
 
 fn removal(driver: &mut Driver) {
