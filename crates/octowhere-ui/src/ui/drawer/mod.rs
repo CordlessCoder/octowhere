@@ -548,7 +548,7 @@ impl Drawer {
                 };
                 match event.kind {
                     Kind::Removal(removal) => {
-                        let own = mail.group.map_or(0, |group| group.own);
+                        let own = mail.own();
                         let act = removals::buttons(&removal, own, now)
                             .into_iter()
                             .find(|(area, _)| parts::pressed(*area, point));
@@ -630,7 +630,7 @@ impl Drawer {
         now: Micros,
     ) -> Exit {
         let id = declining.id;
-        let own = mail.group.map_or(0, |group| group.own);
+        let own = mail.own();
         let Some(removal) = self::declining(events, id, own, now) else {
             self.open_child(Child::Event(id));
             return Exit::Stay;
@@ -658,12 +658,9 @@ impl Drawer {
         match draft.keyboard.handle(event, mail.font) {
             Outcome::Cancel => {
                 let to = draft.to;
-                let messages = mail.messages.is_some_and(|messages| {
-                    messages
-                        .thread(to, mail.group.map_or(0, |group| group.own))
-                        .next()
-                        .is_some()
-                });
+                let messages = mail
+                    .messages
+                    .is_some_and(|messages| messages.thread(to, mail.own()).next().is_some());
                 if messages {
                     self.open_child(Child::Thread(to));
                 } else {
@@ -707,7 +704,7 @@ impl Drawer {
                 self.settle = None;
             }
         }
-        let own = mail.group.map_or(0, |group| group.own);
+        let own = mail.own();
         let mut slides = false;
         match self.child {
             Some(Child::Event(id) | Child::Details(id)) if events.get(id).is_none() => {

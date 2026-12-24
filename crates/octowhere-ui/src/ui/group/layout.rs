@@ -502,6 +502,18 @@ fn line(text: &str) -> Line {
     line
 }
 
+/// `text` in capitals, as the faces without lower case set it.
+#[must_use]
+pub fn upper(text: &str) -> Line {
+    let mut line = Line::new();
+    for c in text.chars() {
+        if line.push(c.to_ascii_uppercase()).is_err() {
+            break;
+        }
+    }
+    line
+}
+
 /// Formats into a [`Line`], cut off at its length.
 #[must_use]
 pub fn format(args: core::fmt::Arguments<'_>) -> Line {

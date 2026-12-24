@@ -1450,6 +1450,18 @@ impl Stage {
         }
     }
 
+    fn drawer_context(&self, now: Micros) -> drawer::Context<'_> {
+        drawer::Context {
+            events: &self.events,
+            gnss: &self.peripherals.gnss,
+            mesh: &self.mesh,
+            messages: self.messages.as_deref(),
+            now,
+            breath: self.breath,
+            font: &self.renderer,
+        }
+    }
+
     /// Builds what the drawer shows this step, while it shows or moves, and returns what it
     /// showed the step before.
     fn build_drawer(&mut self, now: Micros) -> Option<alloc::boxed::Box<List>> {
@@ -1458,18 +1470,7 @@ impl Stage {
         };
         let mut list = self.drawer_spare.take().unwrap_or_else(new_list);
         list.clear();
-        drawer.view(
-            &mut list,
-            &drawer::Context {
-                events: &self.events,
-                gnss: &self.peripherals.gnss,
-                mesh: &self.mesh,
-                messages: self.messages.as_deref(),
-                now,
-                breath: self.breath,
-                font: &self.renderer,
-            },
-        );
+        drawer.view(&mut list, &self.drawer_context(now));
         self.breathing |= self.rest == Rest::Awake;
         self.drawer_list.replace(list)
     }
@@ -1593,20 +1594,7 @@ impl Stage {
             && let Some(toast) = self.toast
             && let Some(event) = self.events.get(toast.event)
         {
-            drawer::toast(
-                &mut list,
-                &event,
-                &drawer::Context {
-                    events: &self.events,
-                    gnss: &self.peripherals.gnss,
-                    mesh: &self.mesh,
-                    messages: self.messages.as_deref(),
-                    now,
-                    breath: self.breath,
-                    font: &self.renderer,
-                },
-                self.typing(),
-            );
+            drawer::toast(&mut list, &event, &self.drawer_context(now), self.typing());
         }
         if arc_before != arc {
             self.changed.add(crate::ui::stroke::arc_bounds(

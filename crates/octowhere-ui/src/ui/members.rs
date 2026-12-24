@@ -29,7 +29,7 @@ use super::{
     },
     screens::Gnss,
     stroke,
-    text::style,
+    text::{largest_fitting, style},
 };
 use crate::chrome::{self, Color, CoverageTarget, FontdueRenderer};
 
@@ -973,7 +973,13 @@ fn middle(
         chrome::WHITE,
     );
     let (figure, unit) = distance(metres);
-    let size = fit(&figure, Face::Kh, DISTANCE_SIZES, DISTANCE_WIDTH, font);
+    let size = largest_fitting(
+        font,
+        Face::Kh.index(),
+        &figure,
+        DISTANCE_SIZES,
+        DISTANCE_WIDTH,
+    );
     list.left(&figure, 289, 203, Face::Kh, size, chrome::WHITE);
     list.left(unit, 289, 251, Face::Mono, 12, chrome::GRAY);
 
@@ -1041,27 +1047,6 @@ fn distance(metres: f32) -> (Line, &'static str) {
     }
 }
 
-/// The largest size within `sizes` at which `text`'s ink is at most `width` wide, or the
-/// smallest.
-fn fit(
-    text: &str,
-    face: Face,
-    (largest, smallest): (u8, u8),
-    width: u32,
-    font: &FontdueRenderer<'static, Color>,
-) -> u8 {
-    (smallest..=largest)
-        .rev()
-        .find(|&size| {
-            style(font, chrome::WHITE, u32::from(size), face.index())
-                .baseline_bounds(text, Point::zero())
-                .size
-                .width
-                <= width
-        })
-        .unwrap_or(smallest)
-}
-
 /// A member's name, as large as fits `width` up to the design's 25 px, sitting where a capital
 /// of 25 px would whatever size it takes, and cut short if it fits at none.
 fn name(
@@ -1073,7 +1058,7 @@ fn name(
     width: u32,
     font: &FontdueRenderer<'static, Color>,
 ) {
-    let size = fit(text, Face::Mono, NAME_SIZES, width, font);
+    let size = largest_fitting(font, Face::Mono.index(), text, NAME_SIZES, width);
     let at = |size: u8| style(font, chrome::WHITE, u32::from(size), Face::Mono.index());
     let baseline = top + super::text::cap(&at(NAME_SIZES.0));
     let style = at(size);

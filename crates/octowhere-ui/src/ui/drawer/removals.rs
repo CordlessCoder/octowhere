@@ -18,7 +18,7 @@ use crate::{
     ui::{
         gesture::Micros,
         group::{
-            layout::{Face, Line, List, format, rect},
+            layout::{Face, Line, List, format, rect, upper},
             view::{Decline, Name, RemovalStage, RemovalView},
         },
         slide::{Slide, Track},
@@ -85,18 +85,6 @@ fn fitted(
         text,
         width,
     )
-}
-
-/// `text` in capitals, as the faces without lower case set it.
-#[must_use]
-pub fn upper(text: &str) -> Line {
-    let mut line = Line::new();
-    for c in text.chars() {
-        if line.push(c.to_ascii_uppercase()).is_err() {
-            break;
-        }
-    }
-    line
 }
 
 /// A fingerprint's first four bytes in hex, as the screens abbreviate it.

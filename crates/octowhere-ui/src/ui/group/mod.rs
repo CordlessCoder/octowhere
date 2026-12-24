@@ -998,7 +998,7 @@ impl Flow {
                     l,
                     &["DELETE MEMBERSHIP HERE", "OTHERS KEEP YOUR MEMBER ENTRY"],
                 );
-                action(l, "CONTINUE", false, ACTION, chrome::WHITE, None);
+                action(l, "CONTINUE", ACTION);
                 footer(l, COVER);
             }
             Screen::LeaveSlide { slider, asked, .. } => {
@@ -1048,7 +1048,7 @@ impl Flow {
                     l,
                     &["GROUP COULD NOT BE CLEARED", "MEMBERSHIP IS STILL STORED"],
                 );
-                action(l, "BACK TO GROUP", false, ACTION, chrome::WHITE, None);
+                action(l, "BACK TO GROUP", ACTION);
                 footer(l, COVER);
             }
             Screen::Name { keyboard, .. } => keyboard.draw(font, l),
@@ -1059,7 +1059,7 @@ impl Flow {
                     l,
                     &["LAST SAVED NAME IS KEPT", "YOUR DRAFT IS STILL AVAILABLE"],
                 );
-                action(l, "RETURN TO EDIT", false, ACTION, chrome::WHITE, None);
+                action(l, "RETURN TO EDIT", ACTION);
                 footer(l, COVER);
             }
             Screen::Entry(role) => entry(l, *role, mesh),
@@ -1073,7 +1073,7 @@ impl Flow {
                         "A FAILED JOIN WILL NOT RESTORE IT",
                     ],
                 );
-                action(l, "CONTINUE", false, ACTION, chrome::WHITE, None);
+                action(l, "CONTINUE", ACTION);
                 footer(l, COVER);
             }
             Screen::JoinSlide { slider, asked } => {
@@ -1281,40 +1281,38 @@ fn name(list: &mut List, text: &str, x: i32, top: i32, centred: bool, size: u8) 
     });
 }
 
-fn action(
-    list: &mut List,
-    label: &str,
-    primary: bool,
-    area: Rectangle,
-    color: Color,
-    sub: Option<&str>,
-) {
-    let (ink, on) = if primary {
-        list.fill(area, chrome::WHITE);
-        (chrome::BLACK, chrome::WHITE)
-    } else {
-        list.outline(area, chrome::GRAY);
-        (color, chrome::BLACK)
-    };
-    let x = area.top_left.x + area.size.width as i32 / 2;
-    match sub {
-        // The label and its note sit together as one block.
-        Some(sub) => {
-            list.text(Text::new(label, Face::Kh, 20, ink).at(x, 333).on(on));
-            list.centred(sub, x, 373, Face::Mono, 12, chrome::GRAY);
-        }
-        None => list.text(
-            Text::new(label, Face::Kh, 20, ink)
-                .at(x, area.top_left.y + area.size.height as i32 / 2)
-                .vertical(Vertical::Middle)
-                .on(on),
-        ),
-    }
+/// An outlined action, its label in `ink`.
+fn action_in(list: &mut List, label: &str, area: Rectangle, ink: Color) {
+    list.outline(area, chrome::GRAY);
+    action_label(list, label, area, ink, chrome::BLACK);
+}
+
+fn action(list: &mut List, label: &str, area: Rectangle) {
+    action_in(list, label, area, chrome::WHITE);
+}
+
+/// A screen's main action, filled.
+fn primary(list: &mut List, label: &str, area: Rectangle) {
+    list.fill(area, chrome::WHITE);
+    action_label(list, label, area, chrome::BLACK, chrome::WHITE);
+}
+
+fn action_label(list: &mut List, label: &str, area: Rectangle, ink: Color, on: Color) {
+    let middle = Point::new(
+        area.top_left.x + area.size.width as i32 / 2,
+        area.top_left.y + area.size.height as i32 / 2,
+    );
+    list.text(
+        Text::new(label, Face::Kh, 20, ink)
+            .at(middle.x, middle.y)
+            .vertical(Vertical::Middle)
+            .on(on),
+    );
 }
 
 fn pair(list: &mut List, areas: [Rectangle; 2], labels: [&str; 2]) {
     for (area, label) in areas.into_iter().zip(labels) {
-        action(list, label, false, area, chrome::WHITE, None);
+        action(list, label, area);
     }
 }
 
@@ -1472,7 +1470,7 @@ fn member_detail(
         None => format(format_args!("JOINED TIME UNKNOWN")),
     };
     list.centred(&joined, CENTRE, 280, Face::Mono, 13, chrome::GRAY);
-    action(list, "REMOVE", false, ACTION, chrome::ORANGE, None);
+    action_in(list, "REMOVE", ACTION, chrome::ORANGE);
     footer(list, COVER);
 }
 
@@ -1647,7 +1645,7 @@ fn pending_member(
     removals::target(
         list,
         &member.name,
-        &removals::upper(&format(format_args!("{seen} / {contact}"))),
+        &layout::upper(&format(format_args!("{seen} / {contact}"))),
         font,
     );
     list.text(parts::centred(
@@ -1711,7 +1709,7 @@ fn entry(list: &mut List, role: Role, mesh: &MeshView) {
             );
             big(list, "ADD MEMBER", chrome::WHITE);
             copy(list, &["ON THE OTHER DEVICE", "CHOOSE JOIN GROUP"]);
-            action(list, "START SEARCH", true, ACTION, chrome::WHITE, None);
+            primary(list, "START SEARCH", ACTION);
         }
         (Role::Add, None) => {
             head(
@@ -1727,7 +1725,7 @@ fn entry(list: &mut List, role: Role, mesh: &MeshView) {
                 list,
                 &["SUCCESS CREATES A GROUP OF TWO", "YOU BECOME MEMBER 00"],
             );
-            action(list, "START SEARCH", true, ACTION, chrome::WHITE, None);
+            primary(list, "START SEARCH", ACTION);
         }
         (Role::Join, _) => {
             head(
@@ -1748,7 +1746,7 @@ fn entry(list: &mut List, role: Role, mesh: &MeshView) {
             );
             big(list, "JOIN GROUP", chrome::WHITE);
             copy(list, &["ON THE OTHER DEVICE", "CHOOSE ADD MEMBER"]);
-            action(list, "START JOIN", true, ACTION, chrome::WHITE, None);
+            primary(list, "START JOIN", ACTION);
         }
     }
     footer(list, COVER);
@@ -1773,7 +1771,7 @@ fn outcome(list: &mut List, caption: &str, ending: &Ending, first: Option<&str>)
     head(list, "PAIRING", caption, None, ending.glyph, glyph_color);
     big(list, ending.big, ending.color);
     copy(list, &[first.unwrap_or(ending.copy[0]), ending.copy[1]]);
-    action(list, ending.action, false, ACTION, chrome::WHITE, None);
+    action(list, ending.action, ACTION);
     footer(list, COVER);
 }
 
@@ -1930,7 +1928,7 @@ fn pairing(list: &mut List, session: &Session, mesh: &MeshView, now: Micros) {
         } else {
             chrome::WHITE
         };
-        action(list, "VIEW REQUEST", false, ACTION, ink, None);
+        action_in(list, "VIEW REQUEST", ACTION, ink);
         footer(list, COVER);
         return;
     }
@@ -2325,7 +2323,7 @@ fn finished(
                     &format(format_args!("{id:02} {other} / GROUP {count:02}")),
                 ],
             );
-            action(list, "VIEW GROUP", false, ACTION, chrome::WHITE, None);
+            action(list, "VIEW GROUP", ACTION);
             footer(list, COVER);
         }
         Done::Joined {
@@ -2342,7 +2340,7 @@ fn finished(
                     &format(format_args!("GROUP {count:02} MEMBERS")),
                 ],
             );
-            action(list, "VIEW GROUP", false, ACTION, chrome::WHITE, None);
+            action(list, "VIEW GROUP", ACTION);
             footer(list, COVER);
         }
         Done::Added { id, returning } => {
@@ -2377,7 +2375,7 @@ fn member_done(list: &mut List, caption: &str, word: &str, who: &str, id: u8, co
         14,
         chrome::GRAY,
     );
-    action(list, "VIEW GROUP", false, ACTION, chrome::WHITE, None);
+    action(list, "VIEW GROUP", ACTION);
     footer(list, COVER);
 }
 
@@ -2423,7 +2421,7 @@ fn status(list: &mut List, status: &Status) {
         list.centred(line, CENTRE, 218 + 23 * i as i32, Face::Sans, 15, color);
     }
     if let Some(label) = status.action {
-        action(list, label, false, ACTION, chrome::WHITE, None);
+        action(list, label, ACTION);
     }
     footer(list, COVER);
 }
@@ -2513,7 +2511,7 @@ fn pending_hub(list: &mut List, recovery: &RecoveryView, now: Micros) {
         ),
     };
     list.centred(&line, CENTRE, 310, Face::Mono, 16, color);
-    action(list, "PAIR", false, PENDING_ACTION, chrome::WHITE, None);
+    action(list, "PAIR", PENDING_ACTION);
     footer(list, COVER);
 }
 

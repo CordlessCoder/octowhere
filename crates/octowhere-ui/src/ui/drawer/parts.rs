@@ -6,7 +6,7 @@ use embedded_graphics::{prelude::Point, primitives::Rectangle};
 
 use super::super::{
     group::layout::{Align, Arc, Face, Line, List, Text, Vertical, format, rect},
-    text::style,
+    text::largest_fitting,
 };
 use crate::chrome::{self, Color, FontdueRenderer};
 
@@ -15,8 +15,8 @@ pub const CENTRE: i32 = 233;
 /// may be.
 const TITLE_TOP: i32 = 48;
 const TITLE_SIZE: u8 = 32;
-const TITLE_SMALLEST: u8 = 26;
-const TITLE_WIDTH: u32 = 274;
+pub const TITLE_SMALLEST: u8 = 26;
+pub const TITLE_WIDTH: u32 = 274;
 const META_TOP: i32 = 94;
 /// A root's down chevron, which closes the drawer, and a child's back arrow, in quarter pixels.
 const CHEVRON: [(i16, i16); 3] = [(898, 98), (934, 126), (970, 98)];
@@ -95,15 +95,13 @@ pub fn fitted(style: &FontdueRenderer<'static, Color>, content: &str, width: f32
 
 /// The screen's title: Shapiro at 32 px, smaller as far as 26 px where its ink is too wide.
 pub fn title(list: &mut List, content: &str, font: &FontdueRenderer<'static, Color>) {
-    let mut size = TITLE_SIZE;
-    while size > TITLE_SMALLEST {
-        let ink = style(font, chrome::WHITE, u32::from(size), Face::Title.index())
-            .baseline_bounds(content, Point::zero());
-        if ink.size.width <= TITLE_WIDTH {
-            break;
-        }
-        size -= 1;
-    }
+    let size = largest_fitting(
+        font,
+        Face::Title.index(),
+        content,
+        (TITLE_SIZE, TITLE_SMALLEST),
+        TITLE_WIDTH,
+    );
     list.text(centred(
         content,
         CENTRE,

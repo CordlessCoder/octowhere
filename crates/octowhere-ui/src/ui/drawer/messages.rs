@@ -7,7 +7,7 @@ use heapless::Vec;
 
 use super::{
     FIRST, VIEWPORT, WIDTH, empty,
-    parts::{self, CENTRE, FOOTER, PAIR},
+    parts::{self, CENTRE, FOOTER, PAIR, TITLE_SMALLEST, TITLE_WIDTH},
     rows::{Scaled, age},
 };
 use crate::{
@@ -16,7 +16,7 @@ use crate::{
         events::CONVERSATIONS,
         gesture::Micros,
         group::{
-            layout::{Face, Line, List, format, rect},
+            layout::{Face, Line, List, format, rect, upper},
             view::{
                 Carriage, GroupView, MemberView, MessageView, MessagesView, Name, TEXT_MAX, Thread,
             },
@@ -41,8 +41,6 @@ const PREVIEW_WIDTH: f32 = 270.0;
 const REVIEW_VIEWPORT: Rectangle = rect(80, 140, 386, 284);
 const REVIEW_TOP: i32 = 149;
 const REVIEW_PITCH: i32 = 25;
-/// The widest a title's ink may be at its smallest, past which it is cut short.
-const TITLE_WIDTH: u32 = 274;
 /// The recipient's whole name and what tells it apart: over the keyboard, and under a title.
 const DRAFT_NAME_TOP: i32 = 24;
 const DRAFT_IDENTITY_TOP: i32 = 47;
@@ -63,7 +61,8 @@ pub struct Mail<'a> {
 }
 
 impl Mail<'_> {
-    fn own(&self) -> u8 {
+    /// This device's id in its group.
+    pub fn own(&self) -> u8 {
         self.group.map_or(0, |group| group.own)
     }
 
@@ -158,16 +157,6 @@ impl Mail<'_> {
             }),
         }
     }
-}
-
-fn upper(text: &str) -> Line {
-    let mut line = Line::new();
-    for c in text.chars() {
-        if line.push(c.to_ascii_uppercase()).is_err() {
-            break;
-        }
-    }
-    line
 }
 
 /// What a conversation is labelled with above its name.
@@ -287,7 +276,12 @@ pub fn conversations(mail: &Mail) -> Vec<Conversation, CONVERSATIONS> {
 /// A screen's title, cut short where even its smallest size runs too wide; the caption under
 /// it names the conversation in full by its id.
 fn title(list: &mut List, content: &str, font: &FontdueRenderer<'static, Color>) {
-    let smallest = style(font, chrome::WHITE, 26, Face::Title.index());
+    let smallest = style(
+        font,
+        chrome::WHITE,
+        u32::from(TITLE_SMALLEST),
+        Face::Title.index(),
+    );
     parts::title(
         list,
         &parts::fitted(&smallest, content, TITLE_WIDTH as f32),

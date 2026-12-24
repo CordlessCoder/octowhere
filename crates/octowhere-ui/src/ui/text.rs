@@ -2,7 +2,7 @@
 
 use embedded_graphics::prelude::Point;
 
-use crate::chrome::{Color, FontdueRenderer};
+use crate::chrome::{self, Color, FontdueRenderer};
 
 #[must_use]
 pub fn style(
@@ -22,6 +22,26 @@ pub fn style(
 #[must_use]
 pub fn cap(style: &FontdueRenderer<'static, Color>) -> i32 {
     style.baseline_bounds("H", Point::zero()).size.height as i32
+}
+
+/// The largest size, from `largest` down to `smallest`, whose ink sets `text` within `width`,
+/// or `smallest` where none does.
+#[must_use]
+pub fn largest_fitting(
+    font: &FontdueRenderer<'static, Color>,
+    face: usize,
+    text: &str,
+    (largest, smallest): (u8, u8),
+    width: u32,
+) -> u8 {
+    (smallest..=largest)
+        .rev()
+        .find(|&size| {
+            let ink = style(font, chrome::WHITE, u32::from(size), face)
+                .baseline_bounds(text, Point::zero());
+            ink.size.width <= width
+        })
+        .unwrap_or(smallest)
 }
 
 /// The pen that puts `text`'s ink left edge on column `x`.
