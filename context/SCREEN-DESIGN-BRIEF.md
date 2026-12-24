@@ -98,7 +98,8 @@ Geometry a layout must respect:
 - The panel's centre is the pixel corner at (233, 233). Pixel (x, y) covers x..x+1 and y..y+1, so
   pixels 232 and 233 straddle the centre on each axis. Anything drawn symmetric about the centre
   should be symmetric about that corner.
-- No screen draws a perimeter ring (owner, 2026-09-27): the glass's own edge is the edge.
+- No screen draws a perimeter ring (owner, 2026-09-27): the glass's own edge is the edge. The one
+  exception is the ring that fills as the compass calibrates (`design/DECISIONS.md` 43).
 - A layout must fit the circle. Text and slabs near the top and bottom need the chord width at
   their row, not 466. Every screen keeps its ink inside radius 226, except bands, field
   rules and content passing through the edge during a page drag.
@@ -743,7 +744,8 @@ specifies these, and they are built as it says. In short:
 - **Cuts:** a change into NO DATA is a single frame. On leaving NO DATA, the slab, readout
   and tilt take their new state in the first frame. The dial and readout go in the first frame
   when the heading goes, so no stale bearing shows.
-- The dial sweeps as before when a heading arrives. Back from HOLD LEVEL within 750 ms, the
+- The dial sweeps as before when a heading arrives, except from a calibration, whose ring closes
+  into it ("Motion in cuts, as built"). Back from HOLD LEVEL within 750 ms, the
   dial and icon show at once, and only the state line and slab change.
 - A change that arrives while another runs starts from the state shown.
 
@@ -753,6 +755,50 @@ state.
 A change of state redraws only the parts that changed, a step at a time: the rows of the slab
 the wipe covers, the icon's rows, and the state line's band. None of these frames has been
 measured on the device.
+
+## Motion in cuts, as built
+
+Built 2026-12-24, after the motion of Bungie's Marathon (`design/DECISIONS.md` 43), and run on the
+host only. The style is taken and nothing of Marathon's is copied. Every sequence here is a row of
+hard cuts on one grid: each picture stays for 33.3 ms (`motion::STEP`), two of the device's frames
+at best, with no fade and no easing between them. A picture depends on the step alone, so a late
+frame skips a picture rather than stretching the sequence.
+
+- **A change of page** (`ui/motion/wipe.rs`). The faces no longer slide. A slab in the next page's
+  colour, `DEEP_BLUE` for the compass, `LIME` for the clock and `PURPLE` for the members, crosses
+  the glass with its edge under the finger, and the next page stands behind it. Let go, it finishes
+  in five cuts, or draws back in three. A touch while it finishes takes hold of it again. Both
+  faces keep their accents whole while it crosses, and the scatter holds its breath.
+- **The clock's build** (`ui/motion/build.rs`). On waking to the clock and as the start-up hands
+  over to it, tall bars stand where the big digits will be (0 to 133 ms), hold until 167, and snap
+  down into them, the middle last, by 300. The parts show as outlines at 300 and as themselves at
+  333, and the small text fills in cell by cell until 500. The gauge then builds as before. It does
+  not run on a change of page (owner), nor with the clock stopped, which is a fault. The
+  wake's 250 ms fade up (owner, 25 Sep 2026) still runs over it, so the bars come up from dark. A minute that
+  turns meanwhile shows in one frame. The other faces keep their entries.
+- **A notice arriving** (`ui/motion/notice.rs`). Guide lines at the toast's edges, a solid in its
+  colour at 33 ms, outlines at 67, solid with its text knocked out from 100 to 300, outlines again,
+  and the toast itself from 333. It can be tapped throughout. A `RED` toast shows whole at once.
+- **A notice opening.** A tap on the toast floods the panel from it with its colour, `VIOLET` for a
+  message, then turns the drawer's picture over for a cut, and leaves the drawer showing after
+  167 ms. A `RED` one opens straight away.
+- **A pairing stored on both devices** (`ui/motion/paired.rs`). A `LIME` field with a hatched tick,
+  solid from 100 ms, inverted at 300, larger at 433, back at 567, black at 600, and the result
+  from 667, whole at 833. It does not run for a device that waits for the other's confirmation, or
+  for a pairing that failed. A sound that marks the result still comes with the result's state.
+- **The calibration's ring** (`ui/motion/ring.rs`). Thirty-six blocks round the glass's edge, inside
+  radius 226, over the dim field. As many show as the percentage the calibration reports, and
+  nothing else moves them. They land in clusters, each white for two cuts. On a heading the ring cuts between
+  white blocks and long ticks that shorten into the dial, in five cuts, in place of the dial's
+  sweep. Calibrated without a heading, the blocks flash and go. NO DATA and interference show at
+  once.
+
+The clock's build, a notice's opening and the finished pairing take the whole panel, over a screen
+that is already in place (`ui/stage/cut.rs`). A new contact ends them on that screen, and the
+contact goes to it, except on the pairing's tick, where the first tap only shows the result. They
+redraw the panel in full at each cut; the board's frame time for that has not been measured.
+
+The `ui-sim` scene `motion` plays every one of them (`--record motion <out>`).
 
 ## Start-up as built
 
@@ -878,8 +924,8 @@ interpreted them:
 - **Touch.** A touch during the identity or the card goes to the clock face with its entry
   finished. A touch during the fault screen goes to the clock face, which runs its entry. The
   finger that skipped is not a gesture: the faces ignore it until it lifts.
-- **After the card** the clock runs its entry, and its time and date type in as the spec
-  describes. After the fault screen it runs its entry with the time whole.
+- **After the card** the clock builds in (see "Motion in cuts, as built"). After the fault screen
+  it runs its entry with the time whole.
 - **Timing.** The identity, the card and the fault screen hold 30 fps on the device. Their
   frames are counted by the clock, so a slow frame is skipped rather than stretching the
   sequence. The identity runs 120 frames and the card 19, 4.6 s together.
@@ -936,8 +982,8 @@ show it with a 15 s timeout. Where the build differs from the spec or interprets
 - **A double tap wakes** the always-on face or the dark screen (owner, 30 Sep 2026), rather
   than any contact: its second tap must come within 400 ms of the first. The touch controller
   recognises the taps itself, in its gesture mode, while the screen rests.
-- **A wake from off** runs the page's entry and the fade up after 140 ms, once the panel is
-  out of sleep, so neither plays on a dark panel.
+- **A wake from off** runs the page's entry, or the clock's build, and the fade up after 140 ms,
+  once the panel is out of sleep, so neither plays on a dark panel.
 - **The timer restarts** on a wake, any contact, a cover, the pager, the panel or the grid moving, a
   second-level screen opening or closing, and on the compass a heading more than 10° from the
   heading at the last restart. It does not run during the start-up or a replay, and restarts
@@ -1020,9 +1066,11 @@ velocity. It sees a second contact but no gesture uses one.
 
 Physics:
 
-- **Page and sheet:** follow 1:1. A release commits past a quarter of the width or height, or
-  faster than 600 px/s. The remainder, or the way back, eases out cubically over 160 ms
-  whatever the distance, and the page's entry starts on the frame it lands.
+- **Sheet:** follows 1:1. A release commits past a quarter of the height, or faster than 600 px/s.
+  The remainder, or the way back, eases out cubically over 160 ms whatever the distance.
+- **Page:** a slab's edge follows 1:1 and commits by the same rule, over the width. The remainder
+  takes five cuts, the way back three (see "Motion in cuts, as built"), and the page's entry
+  starts on the frame it lands.
 - **Settings page snap:** a cubic ease-out over 160 ms to one of the two whole pages. A flick
   past 600 px/s moves in its direction.
 - **Picker list:** one row per 40 px of travel. A release faster than 500 px/s keeps stepping,
@@ -1181,9 +1229,10 @@ target that takes antialiased coverage a row at a time and blends it with what i
   scratch per pixel of its bounding box, from the 240 KiB internal heap, so very large shapes
   do not fit.
 - **Motion, all in use:** a colour fade toward black in steps; the icon row build; the cell
-  reveal of text; the rule draw-out; the dial sweep. There are also three kinds of sliding
-  content: the page swipe (horizontal), the sheet (vertical, a face and the panel), and the
-  settings page's travel with its snap. The device page's list scrolls under a fixed edge. There is
+  reveal of text; the rule draw-out; the dial sweep. There are also two kinds of sliding
+  content: the sheet (vertical, a face and the panel), and the settings page's travel with its
+  snap. A change of page is a slab that crosses two still faces, and the build, a notice's
+  opening and a finished pairing are sequences of cuts ("Motion in cuts, as built"). The device page's list scrolls under a fixed edge. There is
   no group alpha and no transparency.
 
 Constraints:
@@ -1258,8 +1307,8 @@ C1's settled states, entry points and a swipe frame were measured in
 - Wording is shortened before it is shrunk.
 - Fades may look stepped. Durations are not stretched to add frames.
 - Digits never animate on a tick. A value that a new fix or zone replaces may type in again.
-  Accents build after the page settles and leave with the swipe, driven by its offset. A fault
-  shows at once.
+  Accents build after the page settles, and stay whole while a swipe covers them. A fault shows
+  at once.
 - Nothing on a face can be changed by an accidental touch. Faces take no taps.
 - A destructive action takes two stages, the second a drag. It is marked `ORANGE`, never `RED`.
 - Cover means "go to the clock face" everywhere, discarding any edit in progress. It is the only

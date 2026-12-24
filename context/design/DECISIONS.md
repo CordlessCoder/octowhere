@@ -238,3 +238,14 @@ Recorded 2026-09-26. These override the hand-off where they differ.
     figures. The panel has no room for another cell.
 42. **Two proposals wait for the owner**: a call for help from the power key, and one member's
     decline stopping a removal for everyone, which would change the rule of 2026-10-03.
+43. **Motion after Marathon's, in all five places proposed** (owner, 2026-12-24, from mock-ups on
+    the real screens). The owner asked for motion that draws on Bungie's Marathon, whose style is
+    taken without its artwork, since the repository is public. A slab carries a change of page, the
+    clock builds in from bars, a notice flickers in and floods the panel when opened, a finished
+    pairing shows a tick, and a ring fills as the compass calibrates. `SCREEN-DESIGN-BRIEF.md`,
+    "Motion in cuts, as built", has the timings. The clock's build runs only on waking and after
+    the start-up, so it never slows a change of page (owner). The ring departs from 4b, for that
+    state alone. These are the agent's own choices, which the owner has not reviewed: every notice
+    but a `RED` one flickers in; the compass and the member face keep their old entries on waking;
+    the first tap on the pairing's tick only ends it. Faults and a stopped clock show at once, as
+    before. The design has not seen it, and it has not run on a board.

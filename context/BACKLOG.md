@@ -10,6 +10,11 @@ until the feature set is complete, because profiling an incomplete firmware pric
   middle's edge, the stored compass calibration after a restart and after a change of case or
   battery, a sensor stopped for real, and the battery's percentage around 20 % and 10 %.
 
+- The motion in cuts (2026-12-24, `SCREEN-DESIGN-BRIEF.md`, "Motion in cuts, as built") has run on
+  the host only. To see on a board: whether each 33 ms cut is drawn, above all in the build, the
+  flood and the slab as it follows a fast finger; whether the full-panel `LIME` and `VIOLET` are too
+  bright at a high level in the dark; and the ring's pace while a real calibration fills it.
+
 - Simulate several boards on the host, the next step (owner, 2026-10-03). The plan is the
   owner's doc "Simulating several boards"
   (https://claude.ai/code/artifact/a4ba14e7-4007-415c-ad9c-e42dd61cc83b); its essentials:

@@ -87,10 +87,12 @@ initialization or peripheral mappings.
   from lists as the group screens are and from the shared parts of the 2026-10-04 hand-off's
   consistency rules (`parts`), `members`, the member face: the members' bearings round a ring
   turned to the true heading over a grid that keeps to true north, `stroke`, antialiased paths,
-  arcs and polygons, and `stage`, which holds the screen state and turns touch and readings
+  arcs and polygons, `motion`, the sequences of 33 ms cuts (a change of page, the clock's build,
+  a notice, a finished pairing and the calibration's ring), each picture worked out from its step
+  alone, and `stage`, which holds the screen state and turns touch and readings
   into redraws and settings to store, with a module
   each for touch routing, resting and the power key, the drawer and toasts, the faces' entries,
-  the start-up and the damage. `src/chrome.rs` is the font and draw-target layer, and
+  the cuts that take the whole panel (`cut`), the start-up and the damage. `src/chrome.rs` is the font and draw-target layer, and
   `src/framebuffer.rs` holds the pixels. The firmware re-exports its `chrome`, `framebuffer`,
   `motion` and `ui` modules. The UI keeps re-exporting the motion modules under `ui::` for
   existing screen and test paths.
@@ -918,6 +920,9 @@ screens. Read it before changing how anything looks. These rules constrain the c
   Synthetic values are for visual exploration and must be recognisable as synthetic.
 - Saturated fills carry black knockout text and black symbols. That pairing is the look, so a
   bright slab with white text on it is a departure rather than a variation.
+- Motion is hard cuts on a 33 ms grid, in flat colour: no fades, blurs or bounces. Compute a picture
+  from its step, never from the last one, and damage what it covered before as well as what it
+  covers now. A fault never waits for a sequence, and a new contact ends one.
 - Symbols are built from primitives on integer geometry, not drawn as bitmaps. A new icon is
   rectangles and lines in code, which keeps it scalable and keeps the framebuffer free of assets.
 - A screen that suggests a new capability is a proposal about behaviour, not a visual change. Add

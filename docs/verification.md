@@ -91,6 +91,9 @@ result can be repeated. `AGENTS.md` [lists them](../AGENTS.md#measurement-code).
   board. How loud and clear the speaker is, whether the amplifier clicks as it switches, whether
   the codec takes the bus's 400 kHz (Waveshare's examples use 100), and what the sound costs in
   power are all unknown. The `sound-demo` feature plays each sound from the BOOT key.
+- **The motion of the same date.** The page change, the clock's build, the notices, the finished
+  pairing and the calibration's ring have run only on the host. They are timed for 30 pictures a
+  second, and several redraw the whole panel; whether the board keeps up has not been measured.
 - **More than two real devices.** Hidden nodes, and two devices starting at the same instant, have
   been tested only in the simulator.
 - **One unexplained failure.** On 5 October 2026 two boards did not hear each other for 20 minutes,
