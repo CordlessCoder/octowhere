@@ -670,6 +670,7 @@ impl Device {
                 (Some(Child::Details(_)), _) => 19,
                 (Some(Child::Decline(_)), _) => 20,
                 (Some(Child::Rivals { .. }), _) => 21,
+                (Some(Child::Phrases(_)), _) => 23,
                 (None, Root::Events) => 11,
                 (None, Root::Messages) => 12,
             }

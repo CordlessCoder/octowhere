@@ -80,8 +80,8 @@ const MIDDLE_RADIUS: i32 = 160;
 const COORDINATES: Rectangle = rect(78, 248, 388, 360);
 /// The control that opens the members or the group while no member is placed.
 const BUTTON: Rectangle = rect(94, 305, 372, 389);
-/// ALL MEMBERS, under the middle and, with no own fix, under the coordinates.
-const ALL_MEMBERS: Rectangle = rect(173, 371, 293, 393);
+/// ALL MEMBERS, under the middle, its corners inside the summaries on the rim, and, with no own fix, under the coordinates.
+const ALL_MEMBERS: Rectangle = rect(184, 371, 282, 391);
 const ALL_MEMBERS_LOW: Rectangle = rect(170, 392, 296, 416);
 /// The selected member's name: its widest ink in the left column, and the sizes it may take.
 const NAME_WIDTH: u32 = 106;

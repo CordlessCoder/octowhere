@@ -100,8 +100,13 @@ impl StoredCalibration {
     pub fn encode(&self) -> [u8; 8] {
         let [x, y, z] = self.offset;
         let mut bytes = [0; 8];
-        for (bytes, value) in bytes.chunks_exact_mut(2).zip([x, y, z, self.radius]) {
-            bytes.copy_from_slice(&(libm::roundf(value * 10.0) as i16).to_le_bytes());
+        for (bytes, value) in bytes
+            .as_chunks_mut()
+            .0
+            .iter_mut()
+            .zip([x, y, z, self.radius])
+        {
+            *bytes = (libm::roundf(value * 10.0) as i16).to_le_bytes();
         }
         bytes
     }

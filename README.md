@@ -29,6 +29,8 @@ them over a simulated radio. Every reading in it is synthetic.
   each device's user can decline.
 - **Tells the time and the way.** A clock that finds its own time zone from the GNSS position,
   offline, and a tilt-compensated compass that calibrates itself.
+- **Says what is wrong.** A stopped sensor, a silent radio, a missing fix or a low battery is named on
+  the screen, never covered by the last good reading.
 
 A group holds up to 32 devices, and none of them is special: any member can add another, and the
 group works with any of them missing.

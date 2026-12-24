@@ -225,3 +225,16 @@ Recorded 2026-09-26. These override the hand-off where they differ.
     list. The panel's two pages are full and its captions are numbered, so SOUND is a box on the
     DEVICE page above REPLAY START-UP, with its value in it, rather than a ninth cell. It opens the
     timeout screen's stepper. The design has not seen it.
+39. **What the user stories asked for** (owner chose all six steps, 2026-12-24; nothing of it has
+    been judged on a board). Use cases were written by one set of reviewers who had not seen the
+    screens, and another judged the screens against them. The steps are the member face's honesty,
+    sensors that stopped, quicker messages, who is here, removals, and starting and lasting a
+    weekend. None changes the protocol. `SCREEN-DESIGN-BRIEF.md` has each under its screen,
+    "Changed since". The design has not seen any of it.
+40. **A member's page finds and writes** (built 2026-12-24). MESSAGE and FIND share the row REMOVE
+    had, and REMOVE is a smaller box under them, still ahead of its slide.
+41. **What the device has to work with is on the DEVICE page** (built 2026-12-24) rather than on a
+    page of its own as proposed: position, compass, radio and battery in words, ahead of the
+    figures. The panel has no room for another cell.
+42. **Two proposals wait for the owner**: a call for help from the power key, and one member's
+    decline stopping a removal for everyone, which would change the rule of 2026-10-03.

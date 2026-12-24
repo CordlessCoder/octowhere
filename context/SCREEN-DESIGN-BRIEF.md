@@ -284,7 +284,8 @@ end at 40 px/s, holds, and runs back, the two lines on one cycle (owner, 2026-09
 widest names, `BAHIA BANDERAS`, `PORT-AU-PRINCE` and `DUMONTDURVILLE`, overhang by about 36
 px, and the 30-character identifiers overhang too. A run redraws only the two lines; `ui-sim
 --record zone-scroll` shows it. A simulated replay failure has an orange field and a DEMO label. The device page shows
-version, battery and GNSS first; power and satellite detail follow as it scrolls, then the
+the state of the position, compass, radio and battery first, in words (user stories, 2026-12-24);
+satellites, power and version follow as it scrolls, then the
 bundled zone-data attribution, SOUND, REPLAY START-UP and CLEAR SETTINGS. The clear confirmation keeps
 its orange drag. The routes, saves, cancel and cover behavior are unchanged. Host stills are
 `panel-rest`, `panel-end`, `settings-brightness`, `settings-timeout`, `picker-offset`,
@@ -309,7 +310,7 @@ the pairing under way and a founder's wait. The screens ask the mesh through
 interpreted the two hand-offs:
 
 - **No names before the code.** Announcements carry only keys and addresses (owner), so a
-  device found shows its 12-digit address and NAME NOT SENT YET, and the code screens name the
+  device found shows its address, its last four digits in 40 px, and the code screens name the
   other device by its address. The adding device learns the joining device's name with its
   confirmation, and the joining device learns the adding device's with the group.
 - **Phases.** Exchanging keys over the air takes up to 30 s and shows PREPARING. The adding
@@ -383,6 +384,22 @@ framebuffers through a pairing, a rename and a cover are in
 `docs/logs/lora/pairing-screens-2026-10-02/`. Typing on the 39 px keys with a finger is
 accurate and responsive (owner, 2026-10-02). Nobody has judged legibility on the panel yet.
 
+Changed since (user stories, 2026-12-24; [`DECISIONS.md`](design/DECISIONS.md) 39 to 42; the design has not seen it):
+
+- **The member list** puts whoever this device had news of least lately first, by a packet or a
+  passed-on position, those never heard from before all, and this device last. The order holds while the
+  list shows, so no row moves from under a finger. Its caption counts who was heard, as the member
+  face does, and each row gives the member's distance and compass point where both positions are known.
+- **A member's page** has MESSAGE, which opens the drawer to write to it, and FIND, which goes to the
+  member face with it selected and is unavailable without a position. REMOVE is smaller, under them.
+- **Four digits.** The joining device shows the last four digits of its address in 50 px, as the
+  adding device lists them.
+- **ADD ANOTHER** over VIEW GROUP, once a member is added and while the group has room.
+- **Removed.** While the node says another member removed this device, the group screen reads
+  REMOVED / BY its name, and its card LEAVE THE OLD GROUP.
+- **Leaving** says that the others are told by radio, since they free the member's entry once they
+  hear its gone record.
+
 ## Events as built
 
 The 2026-10-04 hand-off's Events drawer is `crates/octowhere-ui/src/ui/drawer/`, over the
@@ -431,6 +448,18 @@ every text's ink. Where the build chose what the hand-off left open:
 - **Halftone.** The firmware's scatter keeps its hollow and solid marks, where the renders draw
   4 px solid marks only.
 
+Changed since (user stories, 2026-12-24; [`DECISIONS.md`](design/DECISIONS.md) 39 to 42; the design has not seen it):
+
+- **The arc is orange** while a removal another member asked for waits for its switch, read or not,
+  and while the notice that this device was removed is unread. It is white for anything else unread.
+  The always-on face shows the same.
+- **A member joined or left** is an event of its own. One this device added or that a removal took
+  is not told of, nor are the members that were there before this device joined.
+- **The battery** at 20 % and at 10 % off USB power is one event, told of once a level until it has
+  charged 5 % past it.
+- **A private message whose fate comes late** is an event: that it reached its recipient's device
+  after two minutes or more, or that it was dropped without word of that.
+
 ## Messages as built
 
 The 2026-10-04 hand-off's messages are `crates/octowhere-ui/src/ui/drawer/messages.rs`, the
@@ -447,16 +476,17 @@ open:
   took the message, so a device paired in at the id a removed member freed starts a
   conversation of its own and is never shown as the writer of the removed member's messages
   (owner, 2026-10-04).
-- **How far a message has gone.** QUEUED until a packet of this device's carries it, SENT once
-  one has, HEARD RELAYED once another member's packet has, DELIVERED once its destination
-  acknowledged it, which only a private message is. A message to someone in reach of its
+- **How far a message has gone.** NOT SENT YET until a packet of this device's carries it, SENT, NOT
+  CONFIRMED once one has (SENT, NO CONFIRMATION FOR GROUP for the group's), PASSED ON, NOT CONFIRMED
+  or REACHED AT LEAST ONE MEMBER once another member's packet has, and REACHED its recipient's DEVICE
+  once that acknowledged it, which only a private message is. A message to someone in reach of its
   origin is never relayed, since the origin's own packet reached everyone it would be relayed
-  to, so it can go from SENT to DELIVERED. Another member's message is RECEIVED. Since the mesh
+  to, so it can go from SENT straight to REACHED. Another member's message is RECEIVED. Since the mesh
   contends for the channel (2026-10-05), each step comes within about a second in reach, where
-  each waited for the sender's slot before: QUEUED shows only for a moment.
+  each waited for the sender's slot before: NOT SENT YET shows only for a moment.
 - **After a restart.** Messages that come back from another member are not news: they are
-  never unread and never told of. Another member's shows RECOVERED; this device's own shows how
-  far it had gone, from what came back with it.
+  never told of again. The node stores how far each member's messages had been read, so those not
+  read before the restart come back unread. This device's own say SENT BEFORE THIS DEVICE STARTED.
 - **Order.** Conversations newest first, and a conversation's messages newest first, as the
   fixtures have them. Scrolled down, a conversation keeps the message at the top in place as
   newer ones come.
@@ -468,8 +498,7 @@ open:
   has not shown. Up to 16 such messages are held read in part, 24 bytes each; past that a
   message's lines are not recorded and it stays unread. Reading stops, and each row's and
   line's second starts again, while the screen dims or rests or the power-off covers the
-  drawer. Opening the inbox, an event or a toast reads nothing. The node keeps the read state,
-  and a restart loses it.
+  drawer. Opening the inbox, an event or a toast reads nothing. The node keeps the read state.
 - **Events.** One event a conversation while it has unread messages. A newer message marks it
   unread, moves it to the top and shows a toast; reading the messages reads it. Opening it opens
   the conversation. MARK ALL READ reads events only, and the management page says so: messages
@@ -505,6 +534,16 @@ open:
   and in the group's conversation, reads its name and / REMOVED, in gray, in capitals as every
   sender is, where the hand-off's render keeps the name's case.
 
+Changed since (user stories, 2026-12-24; [`DECISIONS.md`](design/DECISIONS.md) 39 to 42; the design has not seen it):
+
+- **WRITE** opens a list of seven phrases with TYPE A MESSAGE above them. A phrase goes straight to
+  the review, so a message takes three taps from its conversation.
+- **While writing,** a toast is compact and keys do not end it, and the review shows a message that
+  came since the draft was begun.
+- **A conversation opens** at its oldest unread message.
+- **A tap on a member's message** goes to that member on the member face.
+- **Without a radio,** WRITE and SEND are unavailable, with NO RADIO / NOTHING CAN BE SENT.
+
 ## Removal as built
 
 The 2026-10-04 hand-off's removal and rekey screens are `crates/octowhere-ui/src/ui/drawer/removals.rs`,
@@ -531,7 +570,7 @@ open:
   out of the time to its switch.
 - **Events.** One event per request, by its key, from the request to its outcome. Another
   member's request is told of when it comes and when this device switches to it; the countdown
-  changes quietly. This device's own begins read. An event cannot be dismissed or cleared while
+  changes quietly. This device's own begins read, and is told of when its switch comes. An event cannot be dismissed or cleared while
   its request waits for its switch, or while it can be declined. Being removed is an event of its
   own, told once.
 - **Declining.** Before the switch, until it. After it, until a day after this device's switch,
@@ -563,6 +602,13 @@ open:
   at 11 px.
 - **Host.** The scripted mesh (`octowhere_ui_script::sim`) runs a removal with an eight-minute
   switch and a day to decline.
+
+Changed since (user stories, 2026-12-24; [`DECISIONS.md`](design/DECISIONS.md) 39 to 42; the design has not seen it):
+
+- **Declining** is headed YOU MAY LOSE THE OTHERS, before the switch and after it.
+- **REMOVE's confirmation** says that it takes effect in some minutes and cannot be undone.
+- **Having been removed** is stored with the group, so a restart brings the notice back until this
+  device leaves.
 
 ## Member face as built
 
@@ -606,8 +652,8 @@ build chose what the hand-off left open:
   kilometres beyond, the figure shrinking from 39 px to fit 100 px. The name shrinks from 25 px
   to 14 px to fit the left column, and is cut short past that.
 - **Direct contact.** NEVER, in `GRAY`, for a member this device has not heard itself.
-- **Without a group.** The no-positions layout, with NO GROUP and VIEW GROUP, which opens the
-  group screen. VIEW MEMBERS and VIEW GROUP open their screens over the panel, as the drawer's
+- **Without a group.** The no-positions layout, with NO GROUP, whether this device has a fix, and
+  PAIR, which opens the group screen. VIEW MEMBERS and PAIR open their screens over the panel, as the drawer's
   VIEW MEMBERS does.
 - **N.** `LIME` in both orientations, where true north lies on screen.
 - **Motion.** Sampled every 20 ms while the face shows, as for the compass. Turning the device
@@ -616,6 +662,21 @@ build chose what the hand-off left open:
   whole face. A still face redraws only the ages that change. On a board, a still ring stepped
   and drew in about 2 ms; the full redraw while turning has not been measured
   (`docs/logs/display/members-2026-10-04/`).
+
+Changed since (user stories, 2026-12-24; [`DECISIONS.md`](design/DECISIONS.md) 39 to 42; the design has not seen it):
+
+- **The member followed stays** once its position is older than 68 minutes, in orange as LAST KNOWN
+  with its age, until another is chosen. Only the selected member is kept so.
+- **The arrow** in the middle points at the selected member. It is hollow, and the distance gray,
+  once the position is 5 minutes old.
+- **The line under the title** counts the others there was news of in the last 5 minutes, `ALL 7
+  HEARD / 5 MIN` or `5 OF 7 HEARD / 5 MIN`. NO RADIO / NOTHING IS SENT in red takes its place, or
+  REMOVED BY and a name in orange.
+- **Without a heading** the face says why: the calibration's percentage, held upright, interference,
+  no position or date for the declination, or a stopped sensor.
+- **Without a fix** it shows the satellites in use and in view beside MOVE TO OPEN SKY.
+- **ALL MEMBERS,** under the middle, opens the member list. It takes its taps before the middle does.
+- **A cover** goes to the clock face.
 
 ## The compass's states and changes, as built
 
@@ -659,10 +720,13 @@ motion task holds the two conditions that would otherwise flicker, before the sc
   whichever edge or corner is up, at once, and comes back only past 15°. The dial lies in the
   screen's plane, so held upright it no longer matches directions on the ground.
 - **Calibration:** the percentage rises as the device turns through orientations and never
-  falls. Only the panel's COMPASS cell restarts it, and that re-enters the compass page, so the
+  falls. A calibration is stored, at most every 10 minutes and once it has moved by 3 µT. After a
+  restart the stored one is used once eight spaced samples in a row, over about 40° of turn, lie
+  within 10 % of its sphere; until then a new one is worked out beside it, and 12 samples off the
+  sphere drop the stored one. Only the panel's COMPASS cell restarts it, and that re-enters the compass page, so the
   page runs its entry rather than a change of state.
-- **NO DATA:** shows only at start-up, until the first orientation. Nothing returns the compass
-  to it afterwards today, but the screen handles the change as if something could.
+- **NO DATA:** shows at start-up until the first orientation, and again once a sensor has given
+  nothing for 2 s, with MAGNETOMETER STOPPED or MOTION SENSOR STOPPED on the tilt line.
 
 ### Changes on the settled page
 
@@ -1020,15 +1084,15 @@ What rings, from the least to the most important. Of two at once the more import
 | Start-up | the self-test ends with every part answering, in a replay too |
 | Group message | one arrives, unless the group's conversation is open on a lit screen |
 | Private message | one arrives, unless its conversation is open on a lit screen |
-| Notice | another member asks for a removal, or this device switches to one |
+| Notice | another member asks for a removal, this device switches to one, its own included, or a member joins or leaves |
 | Pairing failed | a pairing ends without a group, unless it was cancelled here |
 | Paired | a pairing ends well |
-| Warning | the GNSS receiver has not come back after three resets, or this device was removed |
+| Warning | the GNSS receiver has not come back after three resets, this device was removed, or the battery fell to 20 % or 10 % |
 | Start-up fault | the fault screen shows |
 | Power off | the slide confirms it |
 
 A sound follows its event, not the toast, which does not show over the drawer. Nothing rings for a
-touch, for a message recovered after a restart, for the receiver being reset or answering again, or
+touch, for a message recovered after a restart, for late word of one sent from here, for the receiver being reset or answering again, or
 for an event during the start-up and the power-off confirmation.
 
 ## Settings
@@ -1039,7 +1103,7 @@ for an event during the start-up and the power-off confirmation.
 | Manual zone | yes | the picker |
 | Last zone GNSS found (automatic mode's memory) | yes | shown through ZONE |
 | Brightness | yes | BRIGHTNESS |
-| Compass calibration | no. It is learned at run time and restarted from the COMPASS cell | COMPASS |
+| Compass calibration | yes, kept by CLEAR SETTINGS, and checked before it is used again | COMPASS |
 | Screen timeout | yes | TIMEOUT, then the timeout screen |
 | Always-on face | yes | ALWAYS ON |
 | Sound's volume, or off | yes | DEVICE, then SOUND |
