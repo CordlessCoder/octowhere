@@ -10,6 +10,7 @@ use octowhere_mesh::{
     messages::{MessageId, Store},
 };
 
+use crate::notes::Notes;
 use crate::view::{At, Carriage, MessageView, MessagesView};
 
 /// The other member of a message, by its device's fingerprint and its name.
@@ -27,16 +28,22 @@ pub struct Inbox<A: Allocator> {
     /// Acknowledgements of this device's messages not shown yet, by who sent each and the
     /// sequence number it acknowledges. After a restart one can come back before its message.
     early_acks: heapless::Deque<(u8, u32), 8>,
+    /// How far each device's messages are read, kept across restarts, and whether that changed
+    /// since it was last stored.
+    notes: Box<Notes>,
+    notes_changed: bool,
 }
 
 impl<A: Allocator> Inbox<A> {
-    pub fn new(view: Box<MessagesView, A>) -> Self {
+    pub fn new(view: Box<MessagesView, A>, notes: Box<Notes>) -> Self {
         Self {
             view,
             next: 1,
             since: None,
             changed: true,
             early_acks: heapless::Deque::new(),
+            notes,
+            notes_changed: false,
         }
     }
 
@@ -57,6 +64,27 @@ impl<A: Allocator> Inbox<A> {
     /// Notes the timebase second this node has a timebase at, the first time it does.
     pub fn started(&mut self, second: u32) {
         self.since.get_or_insert(second);
+        self.notes_changed |= self.notes.start(second);
+    }
+
+    pub fn notes(&self) -> &Notes {
+        &self.notes
+    }
+
+    /// The notes to store, if they changed since [`Inbox::notes_stored`].
+    pub fn notes_due(&self) -> Option<Box<Notes>> {
+        self.notes_changed.then(|| self.notes.clone())
+    }
+
+    /// Notes that the notes are stored, or with `false` that they are still to be.
+    pub fn notes_stored(&mut self, stored: bool) {
+        self.notes_changed = !stored;
+    }
+
+    /// Notes who removed this device, for a restart to show it again.
+    pub fn removed(&mut self, by: crate::notes::RemovedBy) {
+        self.notes.removed = Some(by);
+        self.notes_changed = true;
     }
 
     fn number(&mut self) -> u32 {
@@ -147,7 +175,7 @@ impl<A: Allocator> Inbox<A> {
 
     /// Shows a message that arrived: another member's, or after a restart this device's own,
     /// which another member carried. One stamped before this node had a timebase came back
-    /// after a restart, and is not counted unread.
+    /// after a restart, and counts as unread only past what was read of its sender.
     #[expect(clippy::too_many_arguments)]
     pub fn arrived(
         &mut self,
@@ -179,18 +207,36 @@ impl<A: Allocator> Inbox<A> {
             };
         } else {
             message.carriage = Carriage::Received;
-            message.unread = !recovered;
+            message.unread =
+                !recovered || peer.is_some_and(|(device, _)| self.notes.is_new(device, seq, stamp));
         }
         self.view.push(message);
         self.changed = true;
     }
 
     pub fn read(&mut self, id: u32) {
-        if let Some(message) = self.view.get_mut(id)
-            && message.unread
-        {
-            message.unread = false;
-            self.changed = true;
+        let Some(message) = self.view.get_mut(id).filter(|message| message.unread) else {
+            return;
+        };
+        message.unread = false;
+        self.changed = true;
+        let (origin, device) = (message.from, message.peer);
+        if device == [0; 8] {
+            return;
+        }
+        // Read up to the first still unread, so that a restart brings no unread one back as read.
+        let theirs = || {
+            self.view
+                .iter()
+                .filter(|held| held.from == origin && held.peer == device)
+        };
+        let unread = theirs().filter(|held| held.unread).map(|held| held.seq);
+        let read = match unread.min() {
+            Some(first) => first.saturating_sub(1),
+            None => theirs().map(|held| held.seq).max().unwrap_or(0),
+        };
+        if read > 0 {
+            self.notes_changed |= self.notes.read(device, read);
         }
     }
 
@@ -208,6 +254,8 @@ impl<A: Allocator> Inbox<A> {
     pub fn clear(&mut self) {
         self.view.clear();
         self.early_acks.clear();
+        *self.notes = Notes::default();
+        self.notes_changed = false;
         self.changed = true;
     }
 }

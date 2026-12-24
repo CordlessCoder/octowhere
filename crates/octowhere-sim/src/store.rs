@@ -8,7 +8,7 @@ use octowhere_mesh::{
     rekey::Rekey,
     seal::Key,
 };
-use octowhere_node::{GroupWrite, KeptRow, Start};
+use octowhere_node::{GroupWrite, KeptRow, Start, notes::Notes};
 
 #[derive(Clone)]
 pub struct Stored {
@@ -21,6 +21,7 @@ pub struct Stored {
     slots: [Option<Slot>; IDS as usize],
     rekey: Option<Box<Rekey>>,
     kept: [Option<Box<KeptRow>>; IDS as usize],
+    notes: Option<Box<Notes>>,
 }
 
 impl Stored {
@@ -34,6 +35,7 @@ impl Stored {
             slots: [None; IDS as usize],
             rekey: start.rekey.clone(),
             kept: start.kept.clone(),
+            notes: start.notes.clone(),
         };
         if let Some(group) = &start.group {
             stored.take_group(group);
@@ -70,11 +72,13 @@ impl Stored {
                     held.clone_from(row);
                 }
             }
+            GroupWrite::Notes(notes) => self.notes = Some(notes.clone()),
             GroupWrite::Leave => {
                 self.group = None;
                 self.slots = [None; IDS as usize];
                 self.rekey = None;
                 self.kept = Default::default();
+                self.notes = None;
             }
         }
     }
@@ -103,6 +107,7 @@ impl Stored {
             sequence: self.sequence,
             rekey: self.rekey.clone(),
             kept: self.kept.clone(),
+            notes: self.notes.clone(),
         }
     }
 }

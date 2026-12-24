@@ -228,6 +228,7 @@ const SECTIONS: &[(&str, &[(&str, &str)])] = &[
             ("messages-01-inbox", "MESSAGES / INBOX"),
             ("messages-02-group", "MESSAGES / GROUP"),
             ("messages-03-private", "MESSAGES / PRIVATE"),
+            ("messages-15-ready", "MESSAGES / READY MESSAGES"),
             ("messages-04-write", "MESSAGES / WRITE"),
             ("messages-05-review", "MESSAGES / REVIEW"),
             ("messages-sent-queued", "MESSAGES / QUEUED"),

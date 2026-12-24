@@ -1208,8 +1208,10 @@ fn messages(driver: &mut Driver) {
     say("A TAP ON THE TOAST OPENS THE CONVERSATION. A SECOND IN VIEW READS IT.");
     slow_tap(driver, 233, 360);
     driver.wait(ms(2_500));
-    say("WRITE OPENS THE KEYBOARD.");
+    say("WRITE OFFERS READY MESSAGES, AND THE KEYBOARD.");
     slow_tap(driver, 233, 426);
+    driver.wait(ms(1_500));
+    slow_tap(driver, 233, 155);
     driver.wait(ms(800));
     for point in taps("at the bridge", Mode::Lower) {
         driver.tap(point);
@@ -1219,7 +1221,7 @@ fn messages(driver: &mut Driver) {
     say("REVIEW READS IT THROUGH BEFORE SEND.");
     slow_tap(driver, 333, 131);
     driver.wait(ms(1_500));
-    say("SENT, IT GOES FROM QUEUED TO DELIVERED ONCE RIDGE ACKNOWLEDGES IT.");
+    say("SENT, IT SAYS WHEN IT HAS REACHED RIDGE'S DEVICE.");
     slow_tap(driver, 306, 391);
     driver.wait(ms(12_000));
 }

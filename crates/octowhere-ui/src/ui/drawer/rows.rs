@@ -109,6 +109,43 @@ pub fn look(event: &Event, context: &Context) -> Look {
             )),
             hint: "VIEW RECEIVER",
         },
+        Kind::Delivery {
+            thread,
+            reached,
+            sent,
+        } => {
+            let name = context.mail().name(thread);
+            let after = age((event.at as i64 - sent).max(0) as Micros);
+            if reached {
+                Look {
+                    state: "DELIVERED",
+                    state_color: chrome::GRAY,
+                    title: format(format_args!("REACHED {name}")),
+                    color: chrome::WHITE,
+                    symbol: Symbol::Done,
+                    lines: [
+                        format(format_args!("Your message reached their")),
+                        format(format_args!("device after {after}.")),
+                    ],
+                    toast: format(format_args!("Your message arrived after {after}.")),
+                    hint: "OPEN CONVERSATION",
+                }
+            } else {
+                Look {
+                    state: "NOT CONFIRMED",
+                    state_color: chrome::ORANGE,
+                    title: name,
+                    color: chrome::ORANGE,
+                    symbol: Symbol::Alert,
+                    lines: [
+                        format(format_args!("Your message may not have")),
+                        format(format_args!("arrived. Retries stopped.")),
+                    ],
+                    toast: format(format_args!("Your message may not have arrived.")),
+                    hint: "OPEN CONVERSATION",
+                }
+            }
+        }
         Kind::Removal(removal) => removals::look(&removal, context.own(), context.now),
         Kind::Removed { by, name, .. } => removals::removed_look(by, &name),
         Kind::Messages {
@@ -492,7 +529,7 @@ fn message_toast(list: &mut List, look: &Look) {
 pub fn dismiss_button(event: &Event) -> Option<Rectangle> {
     match event.kind {
         Kind::Gnss(_) if event.protected().is_some() => Some(FOOTER_HIGH),
-        Kind::Gnss(_) | Kind::Messages { .. } => Some(FOOTER),
+        Kind::Gnss(_) | Kind::Messages { .. } | Kind::Delivery { .. } => Some(FOOTER),
         Kind::Removal(_) | Kind::Removed { .. } => None,
     }
 }
@@ -508,7 +545,7 @@ pub fn detail(list: &mut List, event: &Event, context: &Context) {
         Kind::Gnss(Gnss::Recovering { .. }) => ("GNSS", "EVENT / RECOVERING"),
         Kind::Gnss(Gnss::Fault { .. }) => ("GNSS", "EVENT / ACTIVE"),
         Kind::Gnss(Gnss::Responding) => ("GNSS", "EVENT / RESOLVED"),
-        Kind::Messages { .. } => ("MESSAGES", "EVENT / NEW"),
+        Kind::Messages { .. } | Kind::Delivery { .. } => ("MESSAGES", "EVENT / NEW"),
     };
     let look = look(event, context);
     let now = context.now;
@@ -593,7 +630,7 @@ pub fn detail(list: &mut List, event: &Event, context: &Context) {
         }
         // Opening a messages event opens its conversation instead; this stands in only should
         // a detail ever be asked of one.
-        Kind::Messages { .. } => {
+        Kind::Messages { .. } | Kind::Delivery { .. } => {
             parts::prose(list, &[&look.lines[0], &look.lines[1]], 199);
             parts::button(list, FOOTER, "DISMISS", true);
         }

@@ -332,6 +332,12 @@ impl Sim {
         core::mem::take(&mut self.messages_changed)
     }
 
+    /// Changes the messages directly, for a fixture the script does not reach.
+    pub fn change_messages(&mut self, change: impl FnOnce(&mut MessagesView)) {
+        change(&mut self.messages);
+        self.messages_changed = true;
+    }
+
     /// Adds a message as though it had come, at `now`.
     pub fn arrive(&mut self, arrival: Arrival, now: Micros) -> u32 {
         let id = self.next_message;

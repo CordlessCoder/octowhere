@@ -2,6 +2,7 @@
 
 use alloc::boxed::Box;
 
+use crate::notes::Notes;
 use octowhere_mesh::{
     members::{Group, Name, Slot},
     rekey::{KEPT_ROW_MAX, Rekey},
@@ -31,7 +32,10 @@ pub enum GroupWrite {
         id: u8,
         row: Option<Box<KeptRow>>,
     },
-    /// Forget the group: its key, the members and this device's id, and the key messages kept.
+    /// What the screens need of the group after a restart.
+    Notes(Box<Notes>),
+    /// Forget the group: its key, the members and this device's id, the key messages kept and the
+    /// notes.
     Leave,
 }
 
@@ -69,6 +73,7 @@ impl defmt::Format for GroupWrite {
                     row.as_ref().map_or(0, |row| row.len())
                 )
             }
+            Self::Notes(notes) => defmt::write!(f, "Notes(removed={})", notes.removed.is_some()),
             Self::Leave => defmt::write!(f, "Leave"),
         }
     }

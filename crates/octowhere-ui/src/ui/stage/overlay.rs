@@ -55,9 +55,13 @@ pub(super) fn new_list() -> alloc::boxed::Box<List> {
 impl Stage {
     /// Tells the user of event `id`: a toast over whatever shows, which wakes a resting screen.
     /// A finger already down keeps the screen as it is until it lifts. Nothing shows during the
-    /// start-up or the power-off, or over the drawer, whose list shows the event itself.
+    /// start-up or the power-off, or over the drawer, whose list shows the event itself, unless
+    /// a message is being written there.
     pub(super) fn announce(&mut self, id: events::Id, now: Micros, update: &mut Update) {
-        if self.startup.is_some() || self.power_off.is_some() || self.drawer.is_some() {
+        if self.startup.is_some() || self.power_off.is_some() {
+            return;
+        }
+        if self.drawer.is_some() && !self.writing() {
             return;
         }
         if self.raw_touch[0].is_some() || self.gesture.in_contact() {
@@ -92,7 +96,10 @@ impl Stage {
             return;
         };
         if matches!(event, GestureEvent::Down(_)) {
-            if !matches!(event, GestureEvent::Down(point) if self.toast_area().contains(*point)) {
+            // The next key would end it unread.
+            if !self.typing()
+                && !matches!(event, GestureEvent::Down(point) if self.toast_area().contains(*point))
+            {
                 self.toast = None;
             }
             return;
@@ -116,7 +123,12 @@ impl Stage {
     }
 
     pub(super) fn typing(&self) -> bool {
-        matches!(&self.page, Some((Page::Group(flow), _)) if flow.typing())
+        self.writing() || matches!(&self.page, Some((Page::Group(flow), _)) if flow.typing())
+    }
+
+    /// Whether the drawer is where a message is chosen, typed or reviewed.
+    fn writing(&self) -> bool {
+        self.drawer.as_ref().is_some_and(Drawer::writing)
     }
 
     /// Opens the drawer at the toast's event when a tap lands on the toast.
@@ -130,7 +142,11 @@ impl Stage {
         self.toast = None;
         self.events.read(toast.event);
         let mut drawer = Drawer::at_event(toast.event, &self.events);
-        drawer.keep_draft(self.kept_draft.take());
+        let draft = match &mut self.drawer {
+            Some(open) => open.take_draft(),
+            None => self.kept_draft.take(),
+        };
+        drawer.keep_draft(draft);
         self.drawer = Some(drawer);
         self.drawer_sheet.go(true, now);
         true
@@ -177,6 +193,13 @@ impl Stage {
                     self.route = Some(Route::Drawer);
                     self.drawer_sheet.grab(&mirrored(drag));
                 }
+            }
+            drawer::Exit::Find(device) => {
+                self.page = None;
+                self.sheet.set(false);
+                self.face(Screen::Members);
+                self.member = Some(device);
+                self.drawer_sheet.go(false, now);
             }
             drawer::Exit::Members => self.open_group(Flow::members(), now, effects),
             drawer::Exit::Leave => self.open_group(Flow::leave(), now, effects),
@@ -339,7 +362,9 @@ impl Stage {
     /// Works out what lies over the screen this step, the toast and the unread arc, and damages
     /// where that changed.
     pub(super) fn track_overlay(&mut self, now: Micros) {
-        let covered = self.startup.is_some() || self.power_off.is_some() || self.drawer_covers();
+        let covered = self.startup.is_some()
+            || self.power_off.is_some()
+            || (self.drawer_covers() && !self.writing());
         let (before, arc_before) = match self.overlay.take() {
             Some((list, arc)) => (Some(list), arc),
             None => (None, false),
@@ -348,6 +373,7 @@ impl Stage {
         list.clear();
         list.set_backdrop(Backdrop::None);
         let arc = !covered
+            && !self.drawer_covers()
             && (self.events.unread() > 0
                 || self
                     .messages

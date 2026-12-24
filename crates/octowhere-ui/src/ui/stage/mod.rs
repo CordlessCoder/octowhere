@@ -876,7 +876,7 @@ impl Stage {
             && let Some(messages) = self.messages.as_deref()
             && let Some(id) = self.events.messages(
                 messages,
-                self.mesh.group.as_ref().map_or(0, |group| group.own),
+                self.mesh.group.as_ref().map(|group| group.own),
                 now,
             )
         {
@@ -1176,6 +1176,11 @@ impl Stage {
             screens::clear(target).expect("clearing the panel failed");
             list.draw(&self.renderer, target)
                 .expect("drawing the drawer failed");
+            if let Some((toast, _)) = &self.overlay {
+                toast
+                    .draw(&self.renderer, target)
+                    .expect("drawing the toast failed");
+            }
             return;
         }
         self.draw_under(target);

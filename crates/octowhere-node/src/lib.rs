@@ -23,6 +23,7 @@ mod access;
 mod inbox;
 #[cfg(feature = "run")]
 mod node;
+pub mod notes;
 #[cfg(feature = "run")]
 mod removals;
 #[cfg(feature = "run")]

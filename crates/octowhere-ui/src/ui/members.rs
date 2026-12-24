@@ -23,7 +23,8 @@ use super::{
     gesture::Micros,
     group::{
         layout::{
-            Align, Arc, Backdrop, Face, Line, List, Shape, Text, Turned, Vertical, format, rect,
+            Align, Arc, Backdrop, Face, Line, List, Shape, Text, Turned, Vertical, format, line,
+            rect,
         },
         view::{GroupView, IDS, Position},
     },
@@ -1323,10 +1324,6 @@ fn outline(list: &mut List, area: Rectangle) {
     ] {
         list.fill(side, chrome::GRAY);
     }
-}
-
-fn line(text: &str) -> Line {
-    format(format_args!("{text}"))
 }
 
 #[cfg(test)]

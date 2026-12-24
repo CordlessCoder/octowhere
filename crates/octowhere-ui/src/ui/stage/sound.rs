@@ -44,7 +44,7 @@ impl Stage {
                 Thread::Group => Cue::GroupMessage,
                 Thread::Member(..) => Cue::PrivateMessage,
             },
-            Some(Kind::Gnss(_) | Kind::Messages { .. }) | None => return,
+            Some(Kind::Gnss(_) | Kind::Messages { .. } | Kind::Delivery { .. }) | None => return,
         };
         self.ring(cue, now, update);
     }

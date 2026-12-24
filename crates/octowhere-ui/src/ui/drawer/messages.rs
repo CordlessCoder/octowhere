@@ -16,9 +16,10 @@ use crate::{
         events::CONVERSATIONS,
         gesture::Micros,
         group::{
-            layout::{Face, Line, List, format, rect, upper},
+            layout::{Face, Line, List, format, line, rect, upper},
             view::{
-                Carriage, GroupView, MemberView, MessageView, MessagesView, Name, TEXT_MAX, Thread,
+                Carriage, GroupView, MemberView, MessageView, MessagesView, Name, TEXT_MAX, Text,
+                Thread,
             },
         },
         text::{self, style, wrap},
@@ -28,6 +29,17 @@ use crate::{
 /// Rows of the inbox and of the choice of whom to write to.
 const INBOX_ROW: i32 = 95;
 const PICKER_ROW: i32 = 81;
+const PHRASE_ROW: i32 = 57;
+/// The ready messages, for a hand that cannot type.
+const PHRASES: [&str; 7] = [
+    "On my way",
+    "Yes",
+    "No",
+    "Wait for me",
+    "Stopping here",
+    "Come to me",
+    "Where are you?",
+];
 /// A message's body: its column, how wide its lines run, its size and their pitch.
 const BODY_X: i32 = 88;
 const BODY_WIDTH: f32 = 250.0;
@@ -41,6 +53,8 @@ const PREVIEW_WIDTH: f32 = 270.0;
 const REVIEW_VIEWPORT: Rectangle = rect(80, 140, 386, 284);
 const REVIEW_TOP: i32 = 149;
 const REVIEW_PITCH: i32 = 25;
+/// How wide a newer message's line under REVIEW's buttons may run.
+const NEWER_WIDTH: f32 = 200.0;
 /// The recipient's whole name and what tells it apart: over the keyboard, and under a title.
 const DRAFT_NAME_TOP: i32 = 24;
 const DRAFT_IDENTITY_TOP: i32 = 47;
@@ -671,16 +685,76 @@ pub fn conversation(list: &mut List, thread: Thread, scroll: i32, mail: &Mail, n
     parts::action(list, FOOTER, "WRITE", mail.writable(thread));
 }
 
-/// What a message's row says of how far it has gone.
-fn carriage(message: &MessageView) -> &'static str {
-    match message.carriage {
-        Carriage::Queued => "QUEUED",
-        Carriage::Sent => "SENT",
-        Carriage::Relayed => "HEARD RELAYED",
-        Carriage::Delivered => "DELIVERED",
-        Carriage::Received if message.recovered => "RECOVERED",
+/// What a message's row says of how far it has gone, no surer than this device can be: only a
+/// private message is ever confirmed, and another member's relay says that one member has it.
+fn carriage(message: &MessageView, mail: &Mail) -> Line {
+    let private = message.to.is_some();
+    line(match message.carriage {
+        Carriage::Queued => "NOT SENT YET",
+        Carriage::Sent if private => "SENT, NOT CONFIRMED",
+        Carriage::Sent => "SENT, NO CONFIRMATION FOR GROUP",
+        Carriage::Relayed if private => "PASSED ON, NOT CONFIRMED",
+        Carriage::Relayed => "REACHED AT LEAST ONE MEMBER",
+        Carriage::Delivered => {
+            return match mail.device_name(message.peer) {
+                Some(name) => format(format_args!("REACHED {}'S DEVICE", upper(name.as_str()))),
+                None => line("REACHED THEIR DEVICE"),
+            };
+        }
+        Carriage::Received if message.recovered => "SENT BEFORE THIS DEVICE STARTED",
         Carriage::Received => "RECEIVED",
+    })
+}
+
+/// The number of the newest message of `thread` that came from another member, or 0.
+#[must_use]
+pub fn newest_received(thread: Thread, mail: &Mail) -> u32 {
+    received(thread, mail).map_or(0, |message| message.id)
+}
+
+fn received<'m>(thread: Thread, mail: &'m Mail) -> Option<&'m MessageView> {
+    let own = mail.own();
+    mail.newest_first(thread)
+        .filter(|message| message.from != own)
+        .max_by_key(|message| message.id)
+}
+
+/// How far `thread`'s list, shown `height` high, scrolls to show its oldest unread message: at
+/// the bottom, with the newer ones above it, or from its top if it is taller.
+#[must_use]
+pub fn unread_scroll(thread: Thread, height: i32, mail: &Mail) -> i32 {
+    thread_rows(thread, mail)
+        .filter(|(message, ..)| message.unread)
+        .last()
+        .map_or(0, |(_, top, tall)| {
+            if tall > height {
+                top
+            } else {
+                (top + tall - height).max(0)
+            }
+        })
+}
+
+/// The device of the member who sent `message`, while the member face can show them.
+fn findable(message: &MessageView, mail: &Mail) -> Option<[u8; 8]> {
+    if message.from == mail.own() {
+        return None;
     }
+    let member = mail.member_with(message.peer)?;
+    member.coordinates.is_some().then_some(member.device)
+}
+
+/// The sender the member face can show whose message `point` falls on.
+#[must_use]
+pub fn sender_at(point: Point, thread: Thread, scroll: i32, mail: &Mail) -> Option<[u8; 8]> {
+    let viewport = viewport(thread, mail);
+    if !viewport.contains(point) {
+        return None;
+    }
+    let y = point.y - viewport.top_left.y + scroll;
+    let (message, ..) =
+        thread_rows(thread, mail).find(|&(_, top, height)| (top..top + height).contains(&y))?;
+    findable(message, mail)
 }
 
 fn message_row(
@@ -699,6 +773,11 @@ fn message_row(
         scaled.text(list, "YOU", (88, top + 3), Face::Mono, 12, chrome::GRAY);
     } else {
         let (sender, color) = mail.sender(message);
+        let sender = if findable(message, mail).is_some() {
+            format(format_args!("{sender}  >"))
+        } else {
+            sender
+        };
         scaled.text(list, &sender, (88, top + 3), Face::Mono, 12, color);
     }
     let elapsed = (now as i64 - message.at).max(0) as Micros;
@@ -725,7 +804,7 @@ fn message_row(
     let extra = below(lines.len());
     scaled.text(
         list,
-        carriage(message),
+        &carriage(message, mail),
         (88, top + 80 + extra),
         Face::Mono,
         10,
@@ -809,6 +888,51 @@ pub fn picker_row_at(point: Point, scroll: i32, mail: &Mail) -> Option<Thread> {
         .flatten()
 }
 
+#[must_use]
+pub fn phrases_height() -> i32 {
+    FIRST + (1 + PHRASES.len() as i32) * PHRASE_ROW
+}
+
+/// WRITE: a message to type, then the ready ones, each a tap from REVIEW, and BACK.
+pub fn phrases(list: &mut List, to: Thread, scroll: i32, mail: &Mail) {
+    parts::back(list);
+    parts::title(list, "WRITE", mail.font);
+    parts::meta(list, &format(format_args!("TO {}", mail.name(to))));
+    list.clip(Some(VIEWPORT));
+    let rows = core::iter::once(("TYPE A MESSAGE", Face::Heavy, 20, chrome::VIOLET)).chain(
+        PHRASES
+            .iter()
+            .map(|&phrase| (phrase, Face::Sans, 24, chrome::WHITE)),
+    );
+    for (i, (label, face, size, color)) in rows.enumerate() {
+        let top = VIEWPORT.top_left.y + FIRST + i as i32 * PHRASE_ROW - scroll;
+        if visible(VIEWPORT, top, PHRASE_ROW) {
+            let scaled = Scaled::new(top, PHRASE_ROW);
+            scaled.text(list, label, (94, top + 17), face, size, color);
+            list.fill(
+                scaled.rect(rect(82, top + 55, 384, top + 56)),
+                chrome::TRACK,
+            );
+        }
+    }
+    list.clip(None);
+    parts::scroll_arc(list, phrases_height(), VIEWPORT.size.height as i32, scroll);
+    parts::button(list, FOOTER, "BACK", true);
+}
+
+/// What the row `point` falls on writes: nothing yet, for a message to type, or a ready one.
+#[must_use]
+pub fn phrase_at(point: Point, scroll: i32) -> Option<Option<Text>> {
+    if !VIEWPORT.contains(point) {
+        return None;
+    }
+    let y = point.y - VIEWPORT.top_left.y - FIRST + scroll;
+    match usize::try_from(y).ok()? / PHRASE_ROW as usize {
+        0 => Some(None),
+        row => Some(Some(Text::new(PHRASES.get(row - 1)?.as_bytes())?)),
+    }
+}
+
 /// Whom the draft goes to, over the keyboard: the member's whole name and what tells it apart,
 /// or GROUP.
 pub fn draft_header(list: &mut List, thread: Thread, mail: &Mail) {
@@ -860,8 +984,10 @@ pub fn review_scroll(text: &str, mail: &Mail) -> i32 {
 }
 
 /// The draft to read through before it is sent: whom it goes to, its whole text, scrolled,
-/// EDIT and SEND. SEND waits on the recipient still being a member, and says so.
-pub fn review(list: &mut List, thread: Thread, text: &str, scroll: i32, mail: &Mail) {
+/// EDIT and SEND. SEND waits on the recipient still being a member, and says so. A message that
+/// came from them past the number `since`, and is still unread, shows, as it may change what to
+/// say.
+pub fn review(list: &mut List, thread: Thread, text: &str, scroll: i32, since: u32, mail: &Mail) {
     parts::back(list);
     parts::title(list, "REVIEW", mail.font);
     recipient(list, thread, mail);
@@ -891,6 +1017,19 @@ pub fn review(list: &mut List, thread: Thread, text: &str, scroll: i32, mail: &M
         parts::reason(list, GONE);
     } else if !mail.radio {
         parts::reason(list, NO_RADIO);
+    } else if let Some(newer) =
+        received(thread, mail).filter(|message| message.id > since && message.unread)
+    {
+        let newer_style = style(mail.font, chrome::ORANGE, 14, Face::Sans.index());
+        let newer = format(format_args!("New: {}", newer.text()));
+        list.text(parts::centred(
+            &parts::fitted(&newer_style, &newer, NEWER_WIDTH),
+            CENTRE,
+            428,
+            Face::Sans,
+            14,
+            chrome::ORANGE,
+        ));
     } else {
         let caption = match thread {
             Thread::Group => "TO ALL MEMBERS",

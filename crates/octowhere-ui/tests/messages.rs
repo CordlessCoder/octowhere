@@ -70,6 +70,13 @@ fn type_text(driver: &mut Driver, text: &str) {
     }
 }
 
+/// From WRITE to the keyboard, past the ready messages.
+fn type_message(driver: &mut Driver) {
+    assert!(matches!(child(driver), Some(Child::Phrases(_))));
+    tap(driver, 233, 155);
+    assert_eq!(child(driver), Some(Child::Draft));
+}
+
 fn mesh<'d>(driver: &'d Driver) -> &'d Sim {
     driver.mesh.as_ref().expect("a scripted mesh")
 }
@@ -193,7 +200,7 @@ fn a_draft_is_reviewed_then_sent_once() {
     assert_eq!(child(&driver), Some(Child::Recipients));
     // RIDGE, the second row.
     tap(&mut driver, 233, 245);
-    assert_eq!(child(&driver), Some(Child::Draft));
+    type_message(&mut driver);
     // REVIEW does nothing with an empty draft.
     tap(&mut driver, 333, 131);
     assert_eq!(child(&driver), Some(Child::Draft));
@@ -230,6 +237,7 @@ fn a_cancelled_draft_comes_back_to_the_same_conversation() {
     open_messages(&mut driver);
     tap(&mut driver, 233, 265);
     tap(&mut driver, 233, 426);
+    type_message(&mut driver);
     type_text(&mut driver, "half a thought");
     tap(&mut driver, 133, 131);
     assert_eq!(child(&driver), Some(Child::Thread(member(&driver, 1))));
@@ -408,6 +416,7 @@ fn a_draft_names_its_recipient_by_name_id_and_device() {
     open_messages(&mut driver);
     tap(&mut driver, 233, 265);
     tap(&mut driver, 233, 426);
+    type_message(&mut driver);
     type_text(&mut driver, "on my way");
     assert!(texts(&driver).contains(&identity), "{:?}", texts(&driver));
     change_member(&mut driver, 1, "Ridge_Walker07!?", None);
@@ -442,6 +451,7 @@ fn a_draft_to_a_removed_member_keeps_its_text_and_cannot_be_sent() {
     open_messages(&mut driver);
     tap(&mut driver, 233, 265);
     tap(&mut driver, 233, 426);
+    type_message(&mut driver);
     type_text(&mut driver, "on my way");
     tap(&mut driver, 333, 131);
     change_member(&mut driver, 1, "Newcomer", Some([0xAB; 8]));
@@ -583,4 +593,166 @@ fn without_a_radio_nothing_can_be_written() {
     tap(&mut driver, 233, 170);
     tap(&mut driver, 233, 426);
     assert_eq!(child(&driver), Some(Child::Thread(Thread::Group)));
+}
+
+/// On the group's conversation, which has an unread message.
+fn in_group_thread() -> Driver<'static> {
+    let mut driver = start(true);
+    open_messages(&mut driver);
+    tap(&mut driver, 233, 170);
+    driver
+}
+
+#[test]
+fn a_ready_message_goes_in_three_taps() {
+    let mut driver = in_group_thread();
+    let before = mesh(&driver).messages().len();
+    tap(&mut driver, 233, 426);
+    // ON MY WAY, the row under TYPE A MESSAGE.
+    tap(&mut driver, 233, 212);
+    assert_eq!(child(&driver), Some(Child::Review));
+    // Back from it leads to the others, and it is forgotten.
+    tap(&mut driver, 233, 26);
+    assert_eq!(child(&driver), Some(Child::Phrases(Thread::Group)));
+    tap(&mut driver, 233, 269);
+    tap(&mut driver, 306, 391);
+    assert_eq!(child(&driver), Some(Child::Thread(Thread::Group)));
+    let messages = mesh(&driver).messages();
+    assert_eq!(messages.len(), before + 1);
+    let sent = *messages.iter().last().unwrap();
+    assert_eq!((sent.text(), sent.to), ("Yes", None));
+    driver.wait(12 * SECOND);
+    assert!(
+        texts(&driver).contains(&"REACHED AT LEAST ONE MEMBER".into()),
+        "{:?}",
+        texts(&driver)
+    );
+}
+
+#[test]
+fn a_message_that_comes_while_one_is_written_shows() {
+    let mut driver = in_group_thread();
+    driver.wait(2 * SECOND);
+    tap(&mut driver, 233, 426);
+    tap(&mut driver, 233, 212);
+    let now = driver.now();
+    driver.mesh.as_mut().unwrap().arrive(
+        Arrival {
+            from: 2,
+            to: None,
+            text: "Do not come, go home.",
+            ago: 0,
+            carriage: Carriage::Received,
+            unread: true,
+        },
+        now,
+    );
+    driver.wait(100_000);
+    assert!(driver.stage.toast().is_some());
+    let newer = "New: Do not come, go home.";
+    assert!(
+        texts(&driver).contains(&newer.into()),
+        "{:?}",
+        texts(&driver)
+    );
+    // A key pressed leaves the toast up; a tap on it opens the conversation, and the draft waits.
+    tap(&mut driver, 160, 391);
+    assert_eq!(child(&driver), Some(Child::Draft));
+    assert!(driver.stage.toast().is_some());
+    tap(&mut driver, 233, 40);
+    assert_eq!(child(&driver), Some(Child::Thread(Thread::Group)));
+    tap(&mut driver, 233, 426);
+    assert_eq!(child(&driver), Some(Child::Draft));
+    assert!(texts(&driver).contains(&"On my way".into()));
+}
+
+#[test]
+fn a_tap_on_a_message_finds_its_sender() {
+    let mut driver = in_group_thread();
+    assert!(texts(&driver).iter().any(|text| text.ends_with("  >")));
+    tap(&mut driver, 233, 170);
+    driver.settle();
+    assert_eq!(child(&driver), None);
+    assert_eq!(driver.stage.screen(), Screen::Members);
+    assert_eq!(driver.stage.member(), Some(2));
+}
+
+#[test]
+fn a_conversation_opens_at_its_oldest_unread_message() {
+    let mut driver = start(false);
+    let now = driver.now();
+    for i in 0..6 {
+        driver.mesh.as_mut().unwrap().arrive(
+            Arrival {
+                from: 2,
+                to: None,
+                text: &format!("Number {i}."),
+                ago: (60 - i) * SECOND,
+                carriage: Carriage::Received,
+                unread: i > 0,
+            },
+            now,
+        );
+    }
+    driver.wait(100_000);
+    open_messages(&mut driver);
+    tap(&mut driver, 233, 170);
+    let shown = texts(&driver);
+    assert!(shown.contains(&"Number 1.".into()), "{shown:?}");
+    assert!(!shown.contains(&"Number 5.".into()), "{shown:?}");
+}
+
+/// Private messages the scripted mesh does not carry on, whose fate the test decides.
+#[test]
+fn a_private_messages_late_fate_is_told() {
+    let mut driver = start(false);
+    let own = own(&driver);
+    let send = |driver: &mut Driver, text: &str| {
+        let now = driver.now();
+        let id = driver.mesh.as_mut().unwrap().arrive(
+            Arrival {
+                from: own,
+                to: Some(1),
+                text,
+                ago: 0,
+                carriage: Carriage::Sent,
+                unread: false,
+            },
+            now,
+        );
+        driver.wait(100_000);
+        id
+    };
+    let told = |driver: &Driver| {
+        driver
+            .stage
+            .events()
+            .ordered()
+            .filter_map(|event| match event.kind {
+                Kind::Delivery { reached, .. } => Some(reached),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let deliver = |driver: &mut Driver, id: u32| {
+        driver.mesh.as_mut().unwrap().change_messages(|messages| {
+            messages.get_mut(id).unwrap().carriage = Carriage::Delivered;
+        });
+        driver.wait(100_000);
+    };
+    let soon = send(&mut driver, "One.");
+    deliver(&mut driver, soon);
+    assert_eq!(told(&driver), [], "one that arrives at once is no news");
+    let late = send(&mut driver, "Two.");
+    let dropped = send(&mut driver, "Three.");
+    driver.wait(200 * SECOND);
+    deliver(&mut driver, late);
+    assert_eq!(told(&driver), [true]);
+    driver
+        .mesh
+        .as_mut()
+        .unwrap()
+        .change_messages(|messages| messages.retain(|message| message.id != dropped));
+    driver.wait(100_000);
+    assert_eq!(told(&driver), [false, true]);
 }

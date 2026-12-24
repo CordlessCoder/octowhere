@@ -33,6 +33,7 @@ use crate::{
     access::{Access, BUSY_STEPS, Holding, REPAIR_SPREAD_US, SPREAD_US, STEP_US, STEPS},
     fmt::{Ascii, Mac},
     inbox::Inbox,
+    notes::{Notes, RemovedBy},
     removals::Removals,
     unsaved::{Due, Unsaved},
     view::{
@@ -245,6 +246,7 @@ pub struct Start {
     pub rekey: Option<Box<Rekey>>,
     /// The key messages stored for each member that missed a switch.
     pub kept: [Option<Box<KeptRow>>; IDS as usize],
+    pub notes: Option<Box<Notes>>,
 }
 
 /// A view to fill, on the heap. A view is a couple of kilobytes, and the radio's task runs on
@@ -736,7 +738,7 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
             fingerprints: Box::default(),
             view: blank_view(),
             messages: zeroed_in(alloc.clone()),
-            inbox: Inbox::new(zeroed_in(alloc.clone())),
+            inbox: Inbox::new(zeroed_in(alloc.clone()), start.notes.unwrap_or_default()),
             summaries: Summaries::default(),
             settle: None,
             relays: Box::default(),
@@ -752,6 +754,13 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
                 mesh.removals.restore_kept(id, row);
             }
         }
+        mesh.shown.removals.removed_by = mesh.inbox.notes().removed.map(|removed| {
+            // When it was, where both times are known, and else from the restart.
+            let ago = utc_seconds(&mesh.device, now)
+                .filter(|_| removed.utc != 0)
+                .map_or(0, |utc| i64::from(utc) - i64::from(removed.utc));
+            (removed.by, removed.name, now - ago.max(0) * 1_000_000)
+        });
         // A switch just before a restart may not have told the others yet, who wait for it.
         if let Some(group) = mesh.group.as_ref().filter(|group| group.generation() > 0) {
             mesh.removals.carry_on_key(group, &mesh.me, now);
@@ -1111,6 +1120,7 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
             warn!("[MESH] a write to the flash failed; the group is stored again");
             self.unsaved.everything();
             self.removals.kept_lost();
+            self.inbox.notes_stored(false);
         }
         if let Some(group) = &mut self.group {
             for id in group.take_moved().without(group.own()).iter() {
@@ -1158,6 +1168,12 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
                 return;
             }
             self.removals.kept_queued(id, stores);
+        }
+        if self.group.is_some()
+            && let Some(notes) = self.inbox.notes_due()
+        {
+            let queued = self.queue_write(GroupWrite::Notes(notes));
+            self.inbox.notes_stored(queued);
         }
     }
 
@@ -2699,7 +2715,13 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
                                 || Name::from_mac(&[0, 0, 0, 0, 0, origin]),
                                 |member| member.name,
                             );
-                        self.shown.removals.removed_by = Some((origin, name, self.time.now()));
+                        let now = self.time.now();
+                        self.shown.removals.removed_by = Some((origin, name, now));
+                        self.inbox.removed(RemovedBy {
+                            by: origin,
+                            name,
+                            utc: self.utc_seconds(now).unwrap_or(0),
+                        });
                     }
                     Some((&kind, _)) => {
                         warn!("[MSG] from {}, kind {} unknown", origin, kind);

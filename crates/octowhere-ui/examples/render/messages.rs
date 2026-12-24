@@ -76,6 +76,11 @@ fn type_text(driver: &mut Driver, text: &str) {
     }
 }
 
+/// TYPE A MESSAGE, on the ready messages WRITE opens.
+fn type_message(driver: &mut Driver) {
+    tap(driver, 233, 155);
+}
+
 fn snap(frames: &mut Vec<(String, Box<FB>)>, name: &str, driver: &Driver) {
     let mut fb = FB::boxed();
     driver.stage.draw(&mut *fb);
@@ -94,6 +99,8 @@ pub fn frames() -> Vec<(String, Box<FB>)> {
     tap(&mut private, 233, 265);
     snap(&mut frames, "messages-03-private", &private);
     tap(&mut private, 233, 426);
+    snap(&mut frames, "messages-15-ready", &private);
+    type_message(&mut private);
     type_text(&mut private, DRAFT);
     snap(&mut frames, "messages-04-write", &private);
     tap(&mut private, 333, 131);
@@ -111,6 +118,7 @@ pub fn frames() -> Vec<(String, Box<FB>)> {
     snap(&mut frames, "messages-empty", &empty);
     tap(&mut empty, 233, 426);
     tap(&mut empty, 233, 170);
+    type_message(&mut empty);
     snap(&mut frames, "messages-write-empty", &empty);
 
     // A private message arriving over the clock face.
@@ -137,6 +145,7 @@ pub fn frames() -> Vec<(String, Box<FB>)> {
     let mut long = inbox(true);
     tap(&mut long, 233, 265);
     tap(&mut long, 233, 426);
+    type_message(&mut long);
     type_text(
         &mut long,
         "Meet at the north gate at 14:30; bring water, the spare cells & both radios. If the ridge path is closed, take the river trail (east side) instead!",
@@ -156,6 +165,7 @@ pub fn frames() -> Vec<(String, Box<FB>)> {
     let mut ridge = identity();
     tap(&mut ridge, 233, 265);
     tap(&mut ridge, 233, 426);
+    type_message(&mut ridge);
     type_text(&mut ridge, DRAFT);
     snap(&mut frames, "messages-08-long-recipient-draft", &ridge);
     tap(&mut ridge, 333, 131);
@@ -168,11 +178,13 @@ pub fn frames() -> Vec<(String, Box<FB>)> {
     let mut other = identity();
     tap(&mut other, 233, 426);
     tap(&mut other, 233, 390);
+    type_message(&mut other);
     type_text(&mut other, DRAFT);
     snap(&mut frames, "messages-12-same-name-other-device", &other);
     let mut group = identity();
     tap(&mut group, 233, 426);
     tap(&mut group, 233, 170);
+    type_message(&mut group);
     type_text(&mut group, DRAFT);
     snap(&mut frames, "messages-13-group-draft", &group);
     let mut removed = identity();

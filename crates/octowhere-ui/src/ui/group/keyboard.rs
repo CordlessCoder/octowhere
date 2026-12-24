@@ -308,6 +308,23 @@ impl Keyboard {
         }
     }
 
+    /// A message that begins as `text`, with the caret at its end.
+    #[must_use]
+    pub fn editing(text: &Message) -> Self {
+        let draft = Vec::from_slice(text.as_bytes()).unwrap_or_default();
+        Self {
+            cursor: draft.len(),
+            draft,
+            ..Self::message()
+        }
+    }
+
+    /// Whether the draft says nothing.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.draft.iter().all(|&c| c == b' ')
+    }
+
     /// Shows that the draft is being saved, and holds the keys until [`Keyboard::resume`].
     pub fn saving(&mut self) {
         self.note = Some(Note::Saving);

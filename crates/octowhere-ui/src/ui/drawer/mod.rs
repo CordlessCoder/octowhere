@@ -66,6 +66,8 @@ pub enum Child {
     Thread(Thread),
     /// SEND TO: the group or one member.
     Recipients,
+    /// The ready messages to a recipient, or a message to type.
+    Phrases(Thread),
     /// The draft, on the keyboard.
     Draft,
     /// The draft, read through before it is sent.
@@ -110,6 +112,8 @@ impl Declining {
 pub struct Draft {
     pub to: Thread,
     pub keyboard: Keyboard,
+    /// The newest message here when it was begun, past which a newer one may change it.
+    since: u32,
 }
 
 /// What a gesture asks of the stage.
@@ -120,6 +124,8 @@ pub enum Exit {
     /// A downward pull that began at the top of a root's list: the stage takes the drag on, to
     /// close the drawer with it.
     Pull,
+    /// A message's sender: the member with this device, on the member face.
+    Find([u8; 8]),
     /// VIEW GROUP: the group's members, over the faces.
     Members,
     /// SEND: the draft goes to the mesh, once.
@@ -165,10 +171,14 @@ pub struct Drawer {
     /// messages come: its id and its top below the viewport's.
     child_scroll: i32,
     thread_anchor: Option<(u32, i32)>,
+    /// A conversation just opened, to scroll to its oldest unread message.
+    seeks_unread: bool,
     grab: Grab,
     draft: Option<Draft>,
     /// What REVIEW took from the draft, to send.
     reviewing: Option<Text>,
+    /// REVIEW shows a ready message, so going back from it leads to them.
+    phrase: bool,
     /// The unread rows, and lines of rows too tall to show whole, that show whole, and since
     /// when.
     reading: Vec<(messages::Showing, Micros), { messages::SHOWING }>,
@@ -249,9 +259,11 @@ impl Drawer {
             child: None,
             child_scroll: 0,
             thread_anchor: None,
+            seeks_unread: false,
             grab: Grab::None,
             draft: None,
             reviewing: None,
+            phrase: false,
             reading: Vec::new(),
         }
     }
@@ -261,7 +273,9 @@ impl Drawer {
     #[must_use]
     pub fn at_event(id: Id, events: &Events) -> Self {
         match events.get(id).map(|event| event.kind) {
-            Some(Kind::Messages { thread, .. }) => Self::at_thread(thread),
+            Some(Kind::Messages { thread, .. } | Kind::Delivery { thread, .. }) => {
+                Self::at_thread(thread)
+            }
             _ => Self {
                 child: Some(match events.rivals_of(id) {
                     Some((ids, selected)) => Child::Rivals { ids, selected },
@@ -278,6 +292,7 @@ impl Drawer {
         Self {
             slide: WIDTH,
             child: Some(Child::Thread(thread)),
+            seeks_unread: true,
             ..Self::new()
         }
     }
@@ -305,6 +320,15 @@ impl Drawer {
     #[must_use]
     pub fn child(&self) -> Option<Child> {
         self.child
+    }
+
+    /// Whether a message is being chosen, typed or reviewed.
+    #[must_use]
+    pub fn writing(&self) -> bool {
+        matches!(
+            self.child,
+            Some(Child::Phrases(_) | Child::Draft | Child::Review)
+        )
     }
 
     #[must_use]
@@ -424,6 +448,7 @@ impl Drawer {
         self.child = Some(child);
         self.child_scroll = 0;
         self.thread_anchor = None;
+        self.seeks_unread = matches!(child, Child::Thread(_));
         self.reading.clear();
     }
 
@@ -435,15 +460,43 @@ impl Drawer {
         }
     }
 
-    /// The draft to `to`: the one kept, if it goes there, or a new one.
+    /// Writes to `to`: on with the draft kept, if it goes there and says anything, or else from
+    /// the ready messages.
     fn write(&mut self, to: Thread) {
-        if self.draft.as_ref().is_none_or(|draft| draft.to != to) {
-            self.draft = Some(Draft {
-                to,
-                keyboard: Keyboard::message(),
-            });
+        let kept = self
+            .draft
+            .as_ref()
+            .is_some_and(|draft| draft.to == to && !draft.keyboard.is_empty());
+        self.open_child(if kept {
+            Child::Draft
+        } else {
+            Child::Phrases(to)
+        });
+    }
+
+    /// Begins a message to `to` with `text`: nothing, to type it, or a ready one, to review.
+    fn begin(&mut self, to: Thread, text: Option<Text>, mail: &Mail) {
+        self.draft = Some(Draft {
+            to,
+            keyboard: text.map_or_else(Keyboard::message, |text| Keyboard::editing(&text)),
+            since: messages::newest_received(to, mail),
+        });
+        self.reviewing = text;
+        self.phrase = text.is_some();
+        self.open_child(if text.is_some() {
+            Child::Review
+        } else {
+            Child::Draft
+        });
+    }
+
+    /// Goes back from writing to `to`: to its conversation, or to the root without one.
+    fn leave_writing(&mut self, to: Thread, mail: &Mail) {
+        if messages::thread_height(to, mail) > 0 {
+            self.open_child(Child::Thread(to));
+        } else {
+            self.child = None;
         }
-        self.open_child(Child::Draft);
     }
 
     fn release_slide(&mut self, from: i32, drag: &Drag, now: Micros) {
@@ -492,6 +545,7 @@ impl Drawer {
                 messages::viewport(thread, mail).size.height as i32,
             )),
             Child::Recipients => Some((messages::picker_height(mail), VIEWPORT_HEIGHT)),
+            Child::Phrases(_) => Some((messages::phrases_height(), VIEWPORT_HEIGHT)),
             Child::Review => self
                 .reviewing
                 .map(|text| (messages::review_scroll(text.as_str(), mail), 0)),
@@ -524,7 +578,13 @@ impl Drawer {
         };
         if TOP_HIT.contains(point) {
             match child {
+                Child::Review if self.phrase => {
+                    if let Some(draft) = self.draft.take() {
+                        self.open_child(Child::Phrases(draft.to));
+                    }
+                }
                 Child::Review => self.open_child(Child::Draft),
+                Child::Phrases(to) => self.leave_writing(to, mail),
                 Child::Details(id) => self.open_child(Child::Event(id)),
                 _ => self.child = None,
             }
@@ -590,6 +650,17 @@ impl Drawer {
             Child::Thread(thread) => {
                 if parts::pressed(FOOTER, point) && mail.writable(thread) {
                     self.write(thread);
+                } else if let Some(device) =
+                    messages::sender_at(point, thread, self.child_scroll, mail)
+                {
+                    return Exit::Find(device);
+                }
+            }
+            Child::Phrases(to) => {
+                if parts::pressed(FOOTER, point) {
+                    self.leave_writing(to, mail);
+                } else if let Some(phrase) = messages::phrase_at(point, self.child_scroll) {
+                    self.begin(to, phrase, mail);
                 }
             }
             Child::Recipients => {
@@ -602,6 +673,7 @@ impl Drawer {
             }
             Child::Review => {
                 if parts::pressed(PAIR[0], point) {
+                    self.phrase = false;
                     self.open_child(Child::Draft);
                 } else if parts::pressed(PAIR[1], point)
                     && let (Some(text), Some(draft)) = (self.reviewing, &self.draft)
@@ -612,6 +684,8 @@ impl Drawer {
                     self.draft = None;
                     self.reviewing = None;
                     self.open_child(Child::Thread(to));
+                    // It shows at the top.
+                    self.seeks_unread = false;
                     return Exit::Send { to, text };
                 }
             }
@@ -659,17 +733,11 @@ impl Drawer {
         match draft.keyboard.handle(event, mail.font) {
             Outcome::Cancel => {
                 let to = draft.to;
-                let messages = mail
-                    .messages
-                    .is_some_and(|messages| messages.thread(to, mail.own()).next().is_some());
-                if messages {
-                    self.open_child(Child::Thread(to));
-                } else {
-                    self.child = None;
-                }
+                self.leave_writing(to, mail);
             }
             Outcome::Review(text) => {
                 self.reviewing = Some(text);
+                self.phrase = false;
                 self.open_child(Child::Review);
             }
             Outcome::Stay | Outcome::Save(_) | Outcome::Unchanged => {}
@@ -688,6 +756,9 @@ impl Drawer {
                 self.child_scroll = top - below;
             }
             let height = messages::viewport(thread, mail).size.height as i32;
+            if core::mem::take(&mut self.seeks_unread) {
+                self.child_scroll = messages::unread_scroll(thread, height, mail);
+            }
             let max = (messages::thread_height(thread, mail) - height).max(0);
             self.child_scroll = self.child_scroll.clamp(0, max);
             self.thread_anchor = (self.child_scroll > 0)
@@ -843,6 +914,7 @@ impl Drawer {
             Some(Child::Thread(thread)) => {
                 messages::conversation(list, thread, self.child_scroll, &mail, context.now);
             }
+            Some(Child::Phrases(to)) => messages::phrases(list, to, self.child_scroll, &mail),
             Some(Child::Recipients) => messages::picker(list, self.child_scroll, &mail),
             Some(Child::Draft) => {
                 if let Some(draft) = &self.draft {
@@ -852,7 +924,14 @@ impl Drawer {
             }
             Some(Child::Review) => {
                 if let (Some(text), Some(draft)) = (self.reviewing, &self.draft) {
-                    messages::review(list, draft.to, text.as_str(), self.child_scroll, &mail);
+                    messages::review(
+                        list,
+                        draft.to,
+                        text.as_str(),
+                        self.child_scroll,
+                        draft.since,
+                        &mail,
+                    );
                 }
             }
             None => {

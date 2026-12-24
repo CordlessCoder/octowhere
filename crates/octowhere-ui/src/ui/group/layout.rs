@@ -492,7 +492,7 @@ impl List {
     }
 }
 
-fn line(text: &str) -> Line {
+pub fn line(text: &str) -> Line {
     let mut line = Line::new();
     for c in text.chars() {
         if line.push(c).is_err() {

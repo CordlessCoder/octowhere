@@ -136,7 +136,7 @@ fn reading_a_message_clears_it_unread() {
 }
 
 #[test]
-fn messages_come_back_after_a_restart_neither_new_nor_unread() {
+fn messages_read_before_a_restart_come_back_read() {
     let mut sim = group(2, 14);
     send(&sim, 0, None, "North path is clear.");
     send(&sim, 1, Some(0), "See you there.");
@@ -145,6 +145,9 @@ fn messages_come_back_after_a_restart_neither_new_nor_unread() {
             && carriage(sim, 1, "See you there.") == Some(Carriage::Delivered)
     });
     assert!(exchanged, "after {} s", sim.now_s());
+    let id = message(&sim, 1, "North path is clear.").unwrap().id;
+    sim.command(1, Command::Read(id));
+    sim.run_for(60);
     sim.restart(1);
     let back = sim.run_while_not(60 * 60, |sim| {
         message(sim, 1, "North path is clear.").is_some()
@@ -160,6 +163,39 @@ fn messages_come_back_after_a_restart_neither_new_nor_unread() {
         Carriage::Delivered,
         "its acknowledgement came back too"
     );
+}
+
+/// What was not read before a restart, and what came while the device was off, is still to read
+/// after it.
+#[test]
+fn messages_not_read_come_back_unread_after_a_restart() {
+    let mut sim = group(2, 15);
+    for text in ["North path is clear.", "Meet at the bridge."] {
+        send(&sim, 0, None, text);
+        let arrived = sim.run_while_not(20 * 60, |sim| message(sim, 1, text).is_some());
+        assert!(arrived, "after {} s", sim.now_s());
+    }
+    let first = message(&sim, 1, "North path is clear.").unwrap().id;
+    sim.command(1, Command::Read(first));
+    sim.run_for(60);
+    sim.power_off(1);
+    send(&sim, 0, None, "Stopping here.");
+    sim.run_for(5 * 60);
+    sim.restart(1);
+    let unread = |sim: &Sim, text: &str| message(sim, 1, text).map(|message| message.unread);
+    let back = sim.run_while_not(60 * 60, |sim| {
+        [
+            "North path is clear.",
+            "Meet at the bridge.",
+            "Stopping here.",
+        ]
+        .iter()
+        .all(|text| unread(sim, text).is_some())
+    });
+    assert!(back, "after {} s", sim.now_s());
+    assert_eq!(unread(&sim, "North path is clear."), Some(false));
+    assert_eq!(unread(&sim, "Meet at the bridge."), Some(true));
+    assert_eq!(unread(&sim, "Stopping here."), Some(true));
 }
 
 /// A private message from the screens names its recipient's device as well as its id, and goes

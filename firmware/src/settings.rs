@@ -20,7 +20,10 @@ use octowhere_mesh::{
     members::{Group, Name, RECORD_MAX_LEN, STORED_HEADER_LEN, Slot, decode_stored_header},
     rekey::{self, KEPT_ROW_MAX, Rekey},
 };
-use octowhere_node::KeptRow;
+use octowhere_node::{
+    KeptRow,
+    notes::{self, Notes},
+};
 use octowhere_sound::Volume;
 use octowhere_ui::{
     tz::DATABASE,
@@ -58,6 +61,9 @@ const SETTINGS_KEYS: [&[u8]; 7] = [
 ];
 /// The group's header, as `Group::encode_stored_header` writes it.
 const KEY_GROUP: &[u8] = b"group";
+/// What the screens need of the group after a restart, as `Notes::encode` writes it. It sorts
+/// after every member's key and before the removals'.
+const KEY_NOTES: &[u8] = b"group.notes";
 /// A removal under way, the old keys kept and those declined, as `Rekey::encode` writes them.
 /// It sorts after every member's key.
 const KEY_REKEY: &[u8] = b"group.rekey";
@@ -77,8 +83,13 @@ const MODE_AUTOMATIC: u8 = 0;
 const MODE_MANUAL: u8 = 1;
 /// Long enough for the longest zone name.
 const VALUE_BUFFER: usize = 64;
-/// Long enough for the longest mesh value, a removal's state, behind its version byte.
-const MESH_BUFFER: usize = 1 + rekey::STORED_MAX;
+/// Long enough for the longest mesh value, a removal's state or the notes, behind its version
+/// byte.
+const MESH_BUFFER: usize = 1 + if rekey::STORED_MAX > notes::STORED_MAX {
+    rekey::STORED_MAX
+} else {
+    notes::STORED_MAX
+};
 
 /// What the settings held when the firmware started.
 #[derive(Clone, Copy, Debug, Default)]
@@ -105,6 +116,7 @@ pub struct MeshSaved {
     pub sequence: Option<u32>,
     pub rekey: Option<Box<Rekey>>,
     pub kept: [Option<Box<KeptRow>>; IDS as usize],
+    pub notes: Option<Box<Notes>>,
 }
 
 pub use octowhere_node::GroupWrite;
@@ -448,6 +460,12 @@ impl Store {
                 }),
                 None => None,
             };
+            let notes = match &group {
+                Some(_) => value(KEY_NOTES)
+                    .await
+                    .and_then(|bytes| Notes::decode(&bytes).map(Box::new)),
+                None => None,
+            };
             // A row is longer than the other values, so it is read on the heap.
             let mut kept: [Option<Box<KeptRow>>; IDS as usize] = Default::default();
             if group.is_some() {
@@ -465,6 +483,7 @@ impl Store {
                 sequence,
                 rekey,
                 kept,
+                notes,
             }
         })
     }
@@ -532,6 +551,12 @@ impl Store {
                     transaction.write(&kept_key(*id), &value).await
                 }
                 GroupWrite::Kept { id, row: None } => transaction.delete(&kept_key(*id)).await,
+                GroupWrite::Notes(notes) => {
+                    let mut bytes = [0; notes::STORED_MAX];
+                    let len = notes.encode(&mut bytes);
+                    value[1..1 + len].copy_from_slice(&bytes[..len]);
+                    transaction.write(KEY_NOTES, &value[..1 + len]).await
+                }
                 GroupWrite::Leave => {
                     let mut written = transaction.delete(KEY_GROUP).await;
                     for id in 0..IDS {
@@ -543,6 +568,9 @@ impl Store {
                         if written.is_ok() {
                             written = write_member(&mut transaction, &mut stored, id, None).await;
                         }
+                    }
+                    if written.is_ok() {
+                        written = transaction.delete(KEY_NOTES).await;
                     }
                     if written.is_ok() {
                         written = transaction.delete(KEY_REKEY).await;

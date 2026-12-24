@@ -483,6 +483,7 @@ pub fn alone(n: u8) -> Start {
         sequence: None,
         rekey: None,
         kept: Default::default(),
+        notes: None,
     }
 }
 
@@ -517,6 +518,7 @@ pub fn grouped(count: u8, utc: u32) -> Vec<Start> {
             sequence: None,
             rekey: None,
             kept: Default::default(),
+            notes: None,
         })
         .collect()
 }

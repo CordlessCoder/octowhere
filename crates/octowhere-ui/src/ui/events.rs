@@ -14,7 +14,8 @@ use heapless::Vec;
 use super::{
     gesture::Micros,
     group::view::{
-        Decline, IDS, MessagesView, Name, RemovalStage, RemovalView, RemovalsView, Thread,
+        At, Carriage, Decline, IDS, MessagesView, Name, RemovalStage, RemovalView, RemovalsView,
+        Thread,
     },
     screens::GnssHealth,
 };
@@ -46,6 +47,13 @@ pub enum Kind {
         unread: u16,
         newest: u32,
         from: u8,
+    },
+    /// A private message of this device's, sent at `sent`, whose fate came late: its
+    /// recipient's device `reached` after [`LATE`], or the message dropped without word of it.
+    Delivery {
+        thread: Thread,
+        reached: bool,
+        sent: At,
     },
     /// A removal, by its new key, as last seen.
     Removal(RemovalView),
@@ -103,7 +111,10 @@ impl Event {
                 } => Some(Protected::Declinable),
                 _ => None,
             },
-            Kind::Gnss(Gnss::Responding) | Kind::Messages { .. } | Kind::Removed { .. } => None,
+            Kind::Gnss(Gnss::Responding)
+            | Kind::Messages { .. }
+            | Kind::Delivery { .. }
+            | Kind::Removed { .. } => None,
         }
     }
 
@@ -172,10 +183,22 @@ impl Sources {
             Kind::Gnss(_) => self.incident == Some(event.id),
             Kind::Removal(removal) => self.shown.contains(&Some(removal.key)),
             Kind::Removed { at, .. } => self.removed == Some(at),
-            Kind::Messages { .. } => false,
+            Kind::Messages { .. } | Kind::Delivery { .. } => false,
         }
     }
 }
+
+/// A private message sent from here that its recipient's device has not acknowledged, by its
+/// number.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct Waiting {
+    id: u32,
+    thread: Thread,
+    sent: At,
+}
+
+/// How long after a message was sent word that it arrived is worth telling.
+pub const LATE: Micros = 120_000_000;
 
 /// Where an event is held.
 #[derive(Clone, Copy, Debug)]
@@ -194,6 +217,8 @@ pub struct Events {
     sources: Sources,
     /// The events of two removals that compete, the winner first, while the mesh shows both.
     rivals: Option<[Id; 2]>,
+    /// The latest messages waiting for their recipients, a few at most.
+    waiting: Vec<Waiting, 8>,
 }
 
 impl Events {
@@ -459,9 +484,67 @@ impl Events {
 impl Events {
     /// Follows the messages of member `own`'s device: a conversation with unread messages has an
     /// event, told of when a newer message arrives than it was last, unread until the user opens
-    /// it or reads its messages, and history once they are read. A message taken back after a
-    /// restart is never news. Returns an event the user should be told of.
-    pub fn messages(&mut self, messages: &MessagesView, own: u8, now: Micros) -> Option<Id> {
+    /// it or reads its messages, and history once they are read. Returns an event the user should be told of.
+    pub fn messages(
+        &mut self,
+        messages: &MessagesView,
+        own: Option<u8>,
+        now: Micros,
+    ) -> Option<Id> {
+        let delivery = self.deliveries(messages, own, now);
+        self.conversations(messages, own.unwrap_or(0), now)
+            .or(delivery)
+    }
+
+    /// Follows this device's private messages until each is known to have arrived or is dropped.
+    /// Leaving the group drops them all, which is no news.
+    fn deliveries(&mut self, messages: &MessagesView, own: Option<u8>, now: Micros) -> Option<Id> {
+        let Some(own) = own else {
+            self.waiting.clear();
+            return None;
+        };
+        for message in messages.iter() {
+            let private = message.from == own && message.to.is_some();
+            if !private
+                || message.carriage == Carriage::Delivered
+                || self.waiting.iter().any(|held| held.id == message.id)
+            {
+                continue;
+            }
+            if self.waiting.is_full() {
+                self.waiting.remove(0);
+            }
+            _ = self.waiting.push(Waiting {
+                id: message.id,
+                thread: message.thread(own),
+                sent: message.at,
+            });
+        }
+        let mut told = None;
+        let mut i = 0;
+        while let Some(&Waiting { id, thread, sent }) = self.waiting.get(i) {
+            let reached = match messages.get(id) {
+                Some(message) if message.carriage == Carriage::Delivered => true,
+                Some(_) => {
+                    i += 1;
+                    continue;
+                }
+                None => false,
+            };
+            self.waiting.remove(i);
+            if !reached || now as At - sent >= LATE as At {
+                let kind = Kind::Delivery {
+                    thread,
+                    reached,
+                    sent,
+                };
+                told = self.add(kind, true, now).or(told);
+            }
+        }
+        told
+    }
+
+    fn conversations(&mut self, messages: &MessagesView, own: u8, now: Micros) -> Option<Id> {
         // The conversations with unread messages, newest first, as many as there is room for.
         let mut threads: Vec<Thread, CONVERSATIONS> = Vec::new();
         for message in messages.iter().rev().filter(|message| message.unread) {
@@ -500,7 +583,7 @@ impl Events {
                 .count() as u16;
             let newest = messages
                 .thread(thread, own)
-                .rfind(|message| message.unread && !message.recovered)
+                .rfind(|message| message.unread)
                 .map(|message| (message.id, message.from));
             if let Some(held) = self
                 .conversations
@@ -516,8 +599,7 @@ impl Events {
                 }
                 continue;
             }
-            // Only messages taken back after a restart make no event. Past the bound one waits
-            // for room, untold; the inbox and the unread arc still have it.
+            // Past the bound one waits for room, untold; the inbox and the unread arc still have it.
             let Some((newest, from)) = newest else {
                 continue;
             };
@@ -824,7 +906,7 @@ mod tests {
         };
         events.removals(&views, Some(0), 1_001);
         let store = store(1..IDS, true);
-        events.messages(&store, 0, 1_002);
+        events.messages(&store, Some(0), 1_002);
         assert_eq!(events.history(), HISTORY);
         assert_eq!(events.len(), HISTORY + 4 + usize::from(IDS) - 1);
         assert!(events.get(fault).is_some());
@@ -836,7 +918,7 @@ mod tests {
         assert_eq!(conversations, usize::from(IDS) - 1);
         // Nothing comes again, or is told again, on the next pass.
         assert_eq!(events.removals(&views, Some(0), 1_003), None);
-        assert_eq!(events.messages(&store, 0, 1_004), None);
+        assert_eq!(events.messages(&store, Some(0), 1_004), None);
         assert_eq!(events.len(), HISTORY + 4 + usize::from(IDS) - 1);
         // Neither clearing nor dismissing drops what is live.
         events.mark_all_read();
@@ -854,14 +936,14 @@ mod tests {
     fn a_conversation_read_settles_into_the_history_and_comes_back_when_written_to() {
         let mut events = Events::default();
         let mut store = store(1..2, true);
-        let id = events.messages(&store, 0, 10).expect("told");
+        let id = events.messages(&store, Some(0), 10).expect("told");
         assert_eq!(
             events.dismiss(id),
             Err(Kept::Live),
             "it has unread messages"
         );
         store.get_mut(1).unwrap().unread = false;
-        assert_eq!(events.messages(&store, 0, 20), None);
+        assert_eq!(events.messages(&store, Some(0), 20), None);
         assert_eq!(events.history(), 1);
         let settled = events.get(id).unwrap();
         assert!(!settled.unread);
@@ -871,7 +953,7 @@ mod tests {
         again.unread = true;
         store.push(again);
         assert_eq!(
-            events.messages(&store, 0, 30),
+            events.messages(&store, Some(0), 30),
             Some(id),
             "the same event, told"
         );

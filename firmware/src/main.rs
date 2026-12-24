@@ -383,6 +383,7 @@ fn mesh_start(saved: settings::MeshSaved) -> mesh::Start {
         sequence: saved.sequence,
         rekey: saved.rekey,
         kept: saved.kept,
+        notes: saved.notes,
     }
 }
 
