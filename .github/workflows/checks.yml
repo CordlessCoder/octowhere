@@ -1,0 +1,67 @@
+# Runs the checks `AGENTS.md` lists under "Build and test".
+name: Checks
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the toolchain the host side asks for
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - run: cargo nextest run --workspace --locked
+      - run: cargo test --workspace --doc --locked
+      - run: cargo nextest run -p octowhere-node --locked --no-tests=pass
+      - run: cargo nextest run -p octowhere-node --locked --features phantom
+      - run: cargo nextest run -p octowhere-tz --locked --no-default-features
+      - run: cargo nextest run -p sx127xlora --locked --features sync
+      - run: cargo nextest run -p sx127xlora --locked --features sync,half_duplex
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the toolchain the host side asks for
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo clippy -p octowhere-node --all-targets --locked -- -D warnings
+      - run: cargo clippy -p octowhere-tz --all-targets --locked --no-default-features -- -D warnings
+      - run: cargo clippy -p ui-web --target wasm32-unknown-unknown --locked -- -D warnings
+      - run: cargo clippy -p sx127xlora --all-targets --locked --features sync -- -D warnings
+
+  firmware:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: firmware
+    steps:
+      - uses: actions/checkout@v7
+      - uses: esp-rs/xtensa-toolchain@v1.7
+        with:
+          buildtargets: esp32s3
+          ldproxy: false
+          override: false
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: firmware
+      - run: cargo fmt --check
+      - run: cargo build --release --locked
+      - run: cargo clippy --release --locked -- -D warnings
