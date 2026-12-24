@@ -51,12 +51,15 @@ const IDENTITY_TOP: i32 = 117;
 const ENDED_VIEWPORT: Rectangle = rect(0, 142, WIDTH, 370);
 const ENDED_REASON_TOP: i32 = 381;
 const GONE: &str = "Recipient is no longer a member.";
+const NO_RADIO: &str = "This device's radio does not work.";
 
 /// What the messages screens show: the messages and the group they come from.
 #[derive(Clone, Copy)]
 pub struct Mail<'a> {
     pub messages: Option<&'a MessagesView>,
     pub group: Option<&'a GroupView>,
+    /// The radio answered at boot, without which nothing can be sent.
+    pub radio: bool,
     pub font: &'a FontdueRenderer<'static, Color>,
 }
 
@@ -106,7 +109,7 @@ impl Mail<'_> {
     /// or leaving the group ends. A device given the id later has a conversation of its own.
     #[must_use]
     pub fn ended(&self, thread: Thread) -> bool {
-        matches!(thread, Thread::Member(..)) && !self.writable(thread)
+        matches!(thread, Thread::Member(..)) && !self.reaches(thread)
     }
 
     /// `device`'s name: the member's now, or the name it had when its newest message here was
@@ -143,10 +146,15 @@ impl Mail<'_> {
         }
     }
 
-    /// Who may be written to in `thread`: the group while there is one, a member while its
-    /// device holds its id.
+    /// Whether a message can be sent to `thread`.
     #[must_use]
     pub fn writable(&self, thread: Thread) -> bool {
+        self.radio && self.reaches(thread)
+    }
+
+    /// Whether `thread` is with someone still: the group while there is one, a member while its
+    /// device holds its id.
+    fn reaches(&self, thread: Thread) -> bool {
         match thread {
             Thread::Group => self.group.is_some(),
             Thread::Member(id, device) => self.group.is_some_and(|group| {
@@ -294,10 +302,14 @@ pub fn inbox(list: &mut List, scroll: i32, mail: &Mail, now: Micros) {
     parts::root_top(list, 1);
     parts::title(list, "MESSAGES", mail.font);
     let unread = mail.messages.map_or(0, MessagesView::unread);
-    parts::meta(
-        list,
-        &format(format_args!("{unread:02} UNREAD / GROUP + PRIVATE")),
-    );
+    if mail.radio {
+        parts::meta(
+            list,
+            &format(format_args!("{unread:02} UNREAD / GROUP + PRIVATE")),
+        );
+    } else {
+        parts::meta(list, "NO RADIO / NOTHING CAN BE SENT");
+    }
     let conversations = conversations(mail);
     if conversations.is_empty() {
         empty(list, "NO MESSAGES", "Messages will appear here.");
@@ -317,7 +329,7 @@ pub fn inbox(list: &mut List, scroll: i32, mail: &Mail, now: Micros) {
             scroll,
         );
     }
-    parts::action(list, FOOTER, "NEW MESSAGE", mail.group.is_some());
+    parts::action(list, FOOTER, "NEW MESSAGE", mail.writable(Thread::Group));
 }
 
 /// Whether a row at `top`, `height` high, shows in `viewport`.
@@ -877,6 +889,8 @@ pub fn review(list: &mut List, thread: Thread, text: &str, scroll: i32, mail: &M
     parts::action(list, PAIR[1], "SEND", mail.writable(thread));
     if mail.ended(thread) {
         parts::reason(list, GONE);
+    } else if !mail.radio {
+        parts::reason(list, NO_RADIO);
     } else {
         let caption = match thread {
             Thread::Group => "TO ALL MEMBERS",

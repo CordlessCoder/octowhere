@@ -56,6 +56,7 @@ fn main() {
         pitch_deg: 5,
         roll_deg: -12,
         disturbed: false,
+        stopped: None,
     };
     // The member face's states are drawn in `members`.
     let mut frames: Vec<(String, Stage)> = vec![
@@ -294,6 +295,7 @@ fn settings_frames() -> Vec<(String, Stage)> {
         pitch_deg: 5,
         roll_deg: -12,
         disturbed: false,
+        stopped: None,
     };
     let start = || {
         let mut driver = Driver::on(Screen::Clock);

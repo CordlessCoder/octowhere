@@ -222,6 +222,7 @@ impl Readings {
             pitch_deg: self.pitch.clamp(-90, 90) as i8,
             roll_deg: self.roll.clamp(-128, 127) as i8,
             disturbed: self.disturbed,
+            stopped: None,
         }
     }
 

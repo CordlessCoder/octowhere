@@ -11,13 +11,14 @@ use heapless::String;
 use octowhere_sound::Volume;
 
 use super::{
+    compass::CompassSensor,
     gesture::{GestureEvent, Micros},
     icon::{Glyph, Tile},
     panel,
     picker::Picker,
     rest::{AlwaysOn, Timeout},
     reveal::{Reveal, draw_revealed},
-    screens::PeripheralState,
+    screens::{PeripheralState, Radio},
     startup::Replay,
     text::{self, style},
 };
@@ -553,9 +554,13 @@ const LIST_TOP: i32 = 150;
 const LIST_BOTTOM: i32 = 370;
 const FIRST_ROW: i32 = 161;
 const ROW_PITCH: i32 = 55;
+/// At this many percent and below, off USB, the battery is low.
+pub const BATTERY_LOW: u8 = 20;
 const ROW_KEY_LEFT: i32 = 89;
 const ROW_VALUE_RIGHT: i32 = 377;
-const ROWS: usize = 5;
+const ROWS: usize = 7;
+/// The rows that say what works, which fill the page before it scrolls.
+const HEALTH: usize = 4;
 const ATTRIBUTION: usize = 5;
 const LINE_PITCH: i32 = 23;
 const CLEAR_LEFT: i32 = 83;
@@ -568,7 +573,7 @@ const LIST_END: i32 = 370;
 
 impl Device {
     fn row_top(index: usize) -> i32 {
-        FIRST_ROW + ROW_PITCH * index as i32 + if index >= 3 { 56 } else { 0 }
+        FIRST_ROW + ROW_PITCH * index as i32 + if index >= HEALTH { 36 } else { 0 }
     }
 
     fn attribution_top() -> i32 {
@@ -656,7 +661,8 @@ impl Device {
         Next::Stay
     }
 
-    fn rows(peripherals: &PeripheralState) -> [(&'static str, String<16>); ROWS] {
+    /// Each row's name, value and the value's colour: first what works and what does not.
+    fn rows(peripherals: &PeripheralState) -> [(&'static str, String<20>, Color); ROWS] {
         let text = |value: core::fmt::Arguments<'_>| {
             let mut text = String::new();
             _ = text.write_fmt(value);
@@ -697,21 +703,62 @@ impl Device {
             None => text(format_args!("--")),
         };
         let gnss = &peripherals.gnss;
-        [
-            ("VERSION", text(format_args!("{}", peripherals.firmware))),
-            ("BATTERY", battery),
-            (
-                "GNSS",
-                text(format_args!(
-                    "{} {}",
-                    if gnss.fix { "FIX" } else { "NO FIX" },
-                    gnss.in_use
-                )),
+        let position = if gnss.health.recovering {
+            (text(format_args!("NOT ANSWERING")), chrome::RED)
+        } else if gnss.fix {
+            (text(format_args!("FIX")), chrome::BLUE)
+        } else {
+            (text(format_args!("NO FIX YET")), chrome::ORANGE)
+        };
+        let view = &peripherals.compass;
+        let compass = match (view.live, view.stopped) {
+            (_, Some(CompassSensor::Magnetometer)) => {
+                (text(format_args!("NO MAGNETOMETER")), chrome::RED)
+            }
+            (_, Some(CompassSensor::Motion)) => {
+                (text(format_args!("NO MOTION SENSOR")), chrome::RED)
+            }
+            (false, None) => (text(format_args!("NO DATA")), chrome::RED),
+            (true, None) if view.calibration_percent < 100 => (
+                text(format_args!("CAL {}%", view.calibration_percent)),
+                chrome::ORANGE,
             ),
-            ("POWER", power),
+            (true, None) if view.disturbed => (text(format_args!("INTERFERENCE")), chrome::ORANGE),
+            (true, None) => (text(format_args!("READY")), chrome::WHITE),
+        };
+        let radio = match peripherals.radio {
+            Radio::Fault => (text(format_args!("NO RADIO")), chrome::RED),
+            Radio::NoGroup => (text(format_args!("READY / NO GROUP")), chrome::WHITE),
+            Radio::Unheard => (text(format_args!("NOBODY HEARD YET")), chrome::ORANGE),
+            Radio::Heard(seconds) => (
+                text(format_args!(
+                    "HEARD {} AGO",
+                    super::drawer::age(u64::from(seconds) * 1_000_000)
+                )),
+                chrome::WHITE,
+            ),
+        };
+        let battery_color = match peripherals.battery {
+            Some(battery) if battery.present && !battery.usb && battery.percent <= BATTERY_LOW => {
+                chrome::ORANGE
+            }
+            _ => chrome::WHITE,
+        };
+        [
+            ("POSITION", position.0, position.1),
+            ("COMPASS", compass.0, compass.1),
+            ("RADIO", radio.0, radio.1),
+            ("BATTERY", battery, battery_color),
             (
                 "SATELLITES",
                 text(format_args!("{} OF {}", gnss.in_use, gnss.in_view)),
+                chrome::WHITE,
+            ),
+            ("POWER", power, chrome::WHITE),
+            (
+                "VERSION",
+                text(format_args!("{}", peripherals.firmware)),
+                chrome::WHITE,
             ),
         ]
     }
@@ -759,7 +806,7 @@ impl Device {
             let list = &mut Window::new(&mut *target, Point::zero(), clip);
             let key_style = style(font, chrome::GRAY, 14, MONO_BOLD);
             let rule = chrome::shade(chrome::GRAY, 145);
-            for (i, (key, value)) in Self::rows(peripherals).into_iter().enumerate() {
+            for (i, (key, value, color)) in Self::rows(peripherals).into_iter().enumerate() {
                 let top = Self::row_top(i) - self.scroll;
                 let field = &mut OnBackground::new(&mut *list, chrome::BLACK);
                 let pen = Point::new(
@@ -767,11 +814,6 @@ impl Device {
                     text::baseline_for_ink_top(&key_style, key, top),
                 );
                 key_style.draw_on_baseline(key, pen, field)?;
-                let color = if key == "GNSS" && peripherals.gnss.fix {
-                    chrome::BLUE
-                } else {
-                    chrome::WHITE
-                };
                 let value_style = style(font, color, 16, MONO_BOLD);
                 let pen = Point::new(
                     text::pen_x_for_ink_right(&value_style, &value, ROW_VALUE_RIGHT - 1),

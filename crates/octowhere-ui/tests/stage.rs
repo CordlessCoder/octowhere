@@ -290,6 +290,7 @@ fn stages() -> Vec<(String, Stage)> {
                 pitch_deg: -90,
                 roll_deg: i8::MIN,
                 disturbed: true,
+                stopped: None,
             },
         ),
     ] {

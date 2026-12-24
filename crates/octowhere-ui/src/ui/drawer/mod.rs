@@ -206,6 +206,7 @@ impl Context<'_> {
         Mail {
             messages: self.messages,
             group: self.mesh.group.as_ref(),
+            radio: self.mesh.radio,
             font: self.font,
         }
     }
@@ -385,7 +386,7 @@ impl Drawer {
                         }
                     }
                     Root::Messages => {
-                        if parts::pressed(FOOTER, point) && mail.group.is_some() {
+                        if parts::pressed(FOOTER, point) && mail.writable(Thread::Group) {
                             self.open_child(Child::Recipients);
                         } else if let Some(thread) =
                             messages::inbox_row_at(point, self.scroll[1].offset, mail)

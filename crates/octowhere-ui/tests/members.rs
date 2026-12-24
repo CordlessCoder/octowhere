@@ -117,6 +117,7 @@ fn compass(heading: Option<u16>) -> CompassView {
         pitch_deg: 2,
         roll_deg: -3,
         disturbed: false,
+        stopped: None,
     }
 }
 

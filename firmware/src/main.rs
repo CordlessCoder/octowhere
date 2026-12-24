@@ -36,6 +36,7 @@ use esp_println as _;
 use lc76g::{Lc76g, NmeaParser};
 use octowhere::{
     board, chrome,
+    motion::compass::{CompassSensor, CompassView},
     peripherals::{
         magnetometer::{Bmm350, MagnetometerError},
         power::{Axp2101Error, Axp2101Power},
@@ -47,7 +48,7 @@ use octowhere::{
     ui::{
         screens::{DEFAULT_BRIGHTNESS, PeripheralState},
         second::choice_label,
-        stage::Stage,
+        stage::{Motion, Stage},
         startup::{self, Outcome, Part, Report},
     },
 };
@@ -78,7 +79,7 @@ use crate::{
     frame_loop::frame_loop,
     gnss::{GNSS_SETTLE, GnssTask, answer_gnss, gnss_task, restart_gnss},
     lora::{LoraPath, RadioTask, radio_task, reset_lora, start_lora},
-    motion::{MotionTask, motion_task},
+    motion::{MOTION_STATE, MotionTask, motion_task},
     saves::settings_task,
     sensors::{SensorSnapshot, SensorTask, sensor_task},
     sound::{Speaker, sound_task},
@@ -657,7 +658,7 @@ async fn bring_up(bring_up_with: BringUp) {
         })
         .unwrap(),
     );
-    // The compass needs the IMU for its tilt. Without it, it shows NO DATA.
+    // The compass needs the IMU for its tilt. Without it, it shows NO DATA and says why.
     if imu_ok {
         bus.spawn(
             motion_task(MotionTask {
@@ -668,6 +669,10 @@ async fn bring_up(bring_up_with: BringUp) {
             })
             .unwrap(),
         );
+    } else {
+        MOTION_STATE.signal(Motion {
+            compass: CompassView::without(CompassSensor::Motion),
+        });
     }
     if touch_ok {
         bus.spawn(touch_task(touch).unwrap());

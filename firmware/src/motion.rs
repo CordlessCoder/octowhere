@@ -2,13 +2,16 @@
 
 use core::sync::atomic::{AtomicBool, Ordering};
 
-use defmt::{debug, info};
+use defmt::{debug, info, warn};
 use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, signal::Signal};
 use embassy_time::{Duration, Instant, Timer};
 use esp_hal::gpio::Input;
 use octowhere::{
     motion::{
-        compass::{AxisMap, Calibration, CalibrationEvent, CompassView, Holds, Vec3},
+        compass::{
+            AxisMap, Calibration, CalibrationEvent, CompassSensor, CompassView, Holds, LastSamples,
+            Vec3,
+        },
         fusion::Fusion,
         imu::{accel_micro_ms2, gyro_micro_rad_s},
     },
@@ -61,6 +64,8 @@ pub async fn motion_task(task: MotionTask) {
     let mut field: Option<Vec3> = None;
     let mut holds = Holds::default();
     let mut last_update: Option<Instant> = None;
+    let mut last_samples = LastSamples::new(Instant::now().as_micros());
+    let mut stopped = None;
     let mut last_log = Instant::now();
 
     loop {
@@ -117,6 +122,7 @@ pub async fn motion_task(task: MotionTask) {
                     calibration.radius()
                 );
             }
+            last_samples.magnetometer(Instant::now().as_micros());
             raw_field = Some(sample);
             new_field = Some(core::array::from_fn(|axis| sample[axis] - offset[axis]));
             field = new_field;
@@ -146,6 +152,11 @@ pub async fn motion_task(task: MotionTask) {
         });
         last_update = Some(now);
         if let Some(gyro) = gyro {
+            if stopped == Some(CompassSensor::Motion) {
+                // It turned unseen, so the orientation is set afresh rather than carried on.
+                calibrated = false;
+            }
+            last_samples.motion(now.as_micros());
             let trusted = calibration.progress() >= 1.0;
             let trusted_field = new_field.filter(|field| trusted && !calibration.disturbed(*field));
             if trusted && !calibrated {
@@ -156,13 +167,21 @@ pub async fn motion_task(task: MotionTask) {
             }
             fusion.update(gyro, accel, raw_field, trusted_field, dt);
         }
-        let compass = CompassView::new(
-            fusion.attitude(),
-            field,
-            &calibration,
-            &mut holds,
-            now.as_micros(),
-        );
+        let was = stopped;
+        stopped = last_samples.stopped(now.as_micros());
+        if stopped != was {
+            warn!("[COMPASS] stopped sensor: {}", stopped);
+        }
+        let compass = match stopped {
+            Some(sensor) => CompassView::without(sensor),
+            None => CompassView::new(
+                fusion.attitude(),
+                field,
+                &calibration,
+                &mut holds,
+                now.as_micros(),
+            ),
+        };
         if log && compass_active {
             debug!(
                 "[COMPASS] screen accel={} field={}uT offset={}uT gyro_offset={} candidate={} view={}",

@@ -196,6 +196,7 @@ fn compass_at(heading: Option<f64>) -> CompassView {
         pitch_deg: 3,
         roll_deg: -4,
         disturbed: false,
+        stopped: None,
     }
 }
 

@@ -34,7 +34,7 @@ use super::{
     power_off::{self, PowerOff},
     rest::{self, Fade, Rest},
     scatter,
-    screens::{self, Battery, Gnss, PeripheralState, Screen},
+    screens::{self, Battery, Gnss, PeripheralState, Radio, Screen},
     second::{self, Effects, Page},
     sheet::Sheet,
     shift::Shift,
@@ -301,6 +301,8 @@ pub struct Stage {
     /// The last pairing whose end rang, and whether the start-up showing has.
     pairing_rung: u32,
     startup_rung: bool,
+    /// When what the DEVICE page says of the radio next changes on its own, while it shows.
+    radio_due: Option<Micros>,
 }
 
 impl Stage {
@@ -405,6 +407,7 @@ impl Stage {
             rung: None,
             pairing_rung: 0,
             startup_rung: false,
+            radio_due: None,
             peripherals,
         }
     }
@@ -532,6 +535,7 @@ impl Stage {
             });
         let silent_lift = self.raw_touch[0].map(|_| self.touched_at + SILENT_LIFT);
         let page = self.page.as_ref().and_then(|(page, _)| page.next_change());
+        let radio = self.radio_due.filter(|_| self.page.is_some());
         let group = self.page.as_ref().and(self.group_due);
         let toast = self.toast.map(|toast| toast.since + TOAST_FOR);
         let drawer = self
@@ -551,6 +555,7 @@ impl Stage {
             self.gesture.lift_due(),
             silent_lift,
             page,
+            radio,
             group,
             toast,
             drawer,
@@ -967,6 +972,7 @@ impl Stage {
             let mail = drawer::Mail {
                 messages: self.messages.as_deref(),
                 group: self.mesh.group.as_ref(),
+                radio: self.mesh.radio,
                 font: &self.renderer,
             };
             drawer.step(&self.events, &mail, now);
@@ -1001,6 +1007,7 @@ impl Stage {
         let (was_open, was_closed) = (self.sheet.is_open(), self.sheet.is_closed());
         self.sheet.step(now);
         self.grid.step(now);
+        self.follow_radio(now);
         if let Some((page, _)) = &mut self.page {
             self.fading |= page.step(now, &self.peripherals, &self.renderer);
         }
@@ -1114,6 +1121,31 @@ impl Stage {
             self.enter(Rest::Dimmed { since: now }, now, &mut update);
         }
         update
+    }
+
+    /// Works out what the DEVICE page says of the radio, while it shows.
+    fn follow_radio(&mut self, now: Micros) {
+        self.radio_due = None;
+        if !matches!(self.page, Some((Page::Device(_), _))) {
+            return;
+        }
+        let heard = self.mesh.group.as_ref().map(|group| {
+            group
+                .members()
+                .filter(|&(id, _)| id != group.own)
+                .filter_map(|(_, member)| member.heard)
+                .max()
+        });
+        self.peripherals.radio = match heard {
+            _ if !self.mesh.radio => Radio::Fault,
+            None => Radio::NoGroup,
+            Some(None) => Radio::Unheard,
+            Some(Some(at)) => {
+                let elapsed = (now as i64 - at).max(0) as Micros;
+                self.radio_due = Some(now + drawer::age_due(elapsed));
+                Radio::Heard((elapsed / 1_000_000) as u32)
+            }
+        };
     }
 
     /// Draws the current state into `target`.

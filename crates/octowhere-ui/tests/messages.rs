@@ -561,3 +561,26 @@ fn nothing_is_read_while_the_power_off_covers_the_conversation() {
     driver.wait(SECOND);
     assert_eq!(unread(&driver), 0);
 }
+
+#[test]
+fn without_a_radio_nothing_can_be_written() {
+    let mut driver = start(true);
+    driver
+        .mesh
+        .as_mut()
+        .expect("a scripted mesh")
+        .view_mut()
+        .radio = false;
+    driver.wait(100_000);
+    open_messages(&mut driver);
+    let texts = texts(&driver);
+    assert!(
+        texts.contains(&"NO RADIO / NOTHING CAN BE SENT".into()),
+        "{texts:?}"
+    );
+    tap(&mut driver, 233, 426);
+    assert_eq!(child(&driver), None, "NEW MESSAGE does nothing");
+    tap(&mut driver, 233, 170);
+    tap(&mut driver, 233, 426);
+    assert_eq!(child(&driver), Some(Child::Thread(Thread::Group)));
+}

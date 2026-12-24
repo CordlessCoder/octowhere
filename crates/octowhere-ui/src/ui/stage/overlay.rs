@@ -166,6 +166,7 @@ impl Stage {
         let mail = drawer::Mail {
             messages: self.messages.as_deref(),
             group: self.mesh.group.as_ref(),
+            radio: self.mesh.radio,
             font: &self.renderer,
         };
         match drawer.handle(event, &mut self.events, &mail, now) {

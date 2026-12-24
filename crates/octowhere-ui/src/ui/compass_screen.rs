@@ -11,7 +11,7 @@ use embedded_graphics::{
 use embedded_layout::align::{horizontal, vertical};
 
 use super::{
-    compass::CompassView,
+    compass::{CompassSensor, CompassView},
     icon::{self, Glyph, Tile},
     reveal::{Reveal, draw_revealed, revealed_bounds},
     text::style,
@@ -688,7 +688,8 @@ struct Parts {
     readout: Readout,
     /// The line leaving and the line arriving, each with how much of it shows.
     status: [Option<(Status, Reveal)>; 2],
-    tilt: Option<heapless::String<24>>,
+    /// The tilt, or with no data the sensor that stopped.
+    foot: Option<heapless::String<24>>,
 }
 
 /// The slab's colour, or its two while a wipe runs: the new one down to `split` rows from the
@@ -747,11 +748,16 @@ impl Parts {
             }
             Mode::Calibrating(percent) => Readout::Digits(three_digits(percent.into()), "%"),
         };
-        let tilt = (mode != Mode::NoData).then(|| {
-            let mut tilt = heapless::String::new();
-            _ = write!(tilt, "P {:+03}  R {:+03}", view.pitch_deg, view.roll_deg);
-            tilt
-        });
+        let mut foot = heapless::String::new();
+        _ = match (mode, view.stopped) {
+            (Mode::NoData, None) => Ok(()),
+            (Mode::NoData, Some(CompassSensor::Motion)) => foot.write_str("MOTION SENSOR STOPPED"),
+            (Mode::NoData, Some(CompassSensor::Magnetometer)) => {
+                foot.write_str("MAGNETOMETER STOPPED")
+            }
+            _ => write!(foot, "P {:+03}  R {:+03}", view.pitch_deg, view.roll_deg),
+        };
+        let foot = (!foot.is_empty()).then_some(foot);
         let (caption, caption_color) = caption(mode);
         let marks = swept(accents.dial);
         let change = accents.change;
@@ -788,7 +794,7 @@ impl Parts {
                 line(status(from), change.old_line).filter(|_| change.from.is_some()),
                 line(status(mode), change.new_line),
             ],
-            tilt,
+            foot,
         }
     }
 }
@@ -890,8 +896,8 @@ where
             field,
         )?;
     }
-    if let Some(tilt) = &parts.tilt {
-        centred(&tilt_style(font), tilt, CENTER.x, TILT_BASELINE, field)?;
+    if let Some(foot) = &parts.foot {
+        centred(&tilt_style(font), foot, CENTER.x, TILT_BASELINE, field)?;
     }
     Ok(())
 }
@@ -960,9 +966,9 @@ pub fn damage(
             ));
         }
     }
-    if old.tilt != new.tilt {
+    if old.foot != new.foot {
         let style = tilt_style(font);
-        match (&old.tilt, &new.tilt) {
+        match (&old.foot, &new.foot) {
             (Some(was), Some(now)) => style.glyph_damage(
                 (
                     was,
@@ -975,8 +981,8 @@ pub fn damage(
                 damage,
             ),
             (was, now) => {
-                for tilt in [was, now].into_iter().flatten() {
-                    damage.add(centred_bounds(&style, tilt, CENTER.x, TILT_BASELINE));
+                for foot in [was, now].into_iter().flatten() {
+                    damage.add(centred_bounds(&style, foot, CENTER.x, TILT_BASELINE));
                 }
             }
         }

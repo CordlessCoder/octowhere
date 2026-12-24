@@ -494,6 +494,59 @@ pub struct CompassView {
     pub roll_deg: i8,
     /// The field's strength does not match the calibration's, so the heading is unreliable.
     pub disturbed: bool,
+    /// The sensor that stopped giving samples, which leaves the view not live.
+    pub stopped: Option<CompassSensor>,
+}
+
+/// A sensor the compass is made from.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "defmt", derive(defmt::Format))]
+pub enum CompassSensor {
+    /// The accelerometer and gyro, which every reading of the compass needs.
+    Motion,
+    Magnetometer,
+}
+
+/// How long a sensor may give no sample before it counts as stopped: several of the slowest
+/// periods the compass samples at.
+pub const STOPPED_AFTER_US: u64 = 2_000_000;
+
+/// When each of the compass's sensors last gave a sample, or when the wait for one began.
+#[derive(Clone, Copy, Debug)]
+pub struct LastSamples {
+    motion_us: u64,
+    magnetometer_us: u64,
+}
+
+impl LastSamples {
+    #[must_use]
+    pub const fn new(now_us: u64) -> Self {
+        Self {
+            motion_us: now_us,
+            magnetometer_us: now_us,
+        }
+    }
+
+    pub fn motion(&mut self, now_us: u64) {
+        self.motion_us = now_us;
+    }
+
+    pub fn magnetometer(&mut self, now_us: u64) {
+        self.magnetometer_us = now_us;
+    }
+
+    /// The sensor that has stopped, the motion sensor before the magnetometer.
+    #[must_use]
+    pub fn stopped(&self, now_us: u64) -> Option<CompassSensor> {
+        let stopped = |last: u64| now_us.saturating_sub(last) >= STOPPED_AFTER_US;
+        if stopped(self.motion_us) {
+            Some(CompassSensor::Motion)
+        } else if stopped(self.magnetometer_us) {
+            Some(CompassSensor::Magnetometer)
+        } else {
+            None
+        }
+    }
 }
 
 /// What the screen has shown of the two conditions that would otherwise flicker: interference,
@@ -554,6 +607,15 @@ impl Holds {
 }
 
 impl CompassView {
+    /// The view while `sensor` gives no samples: no reading, rather than the last one held.
+    #[must_use]
+    pub fn without(sensor: CompassSensor) -> Self {
+        Self {
+            stopped: Some(sensor),
+            ..Self::default()
+        }
+    }
+
     /// The view of a reading at `now_us`, advancing `holds` by it. `field` is the latest
     /// calibrated field, which may be from an earlier reading.
     #[must_use]
@@ -582,6 +644,7 @@ impl CompassView {
             pitch_deg: libm::roundf(attitude.pitch_deg) as i8,
             roll_deg: libm::roundf(attitude.roll_deg) as i8,
             disturbed: calibration_percent >= 100 && holds.interference,
+            stopped: None,
         }
     }
 }
@@ -601,6 +664,24 @@ mod tests {
     fn close(a: f32, b: f32) -> bool {
         let difference = (a - b).rem_euclid(360.0);
         difference.min(360.0 - difference) < 0.01
+    }
+
+    #[test]
+    fn a_sensor_that_goes_quiet_counts_as_stopped() {
+        let mut last = LastSamples::new(0);
+        assert_eq!(last.stopped(STOPPED_AFTER_US - 1), None);
+        last.motion(STOPPED_AFTER_US - 1);
+        assert_eq!(
+            last.stopped(STOPPED_AFTER_US),
+            Some(CompassSensor::Magnetometer)
+        );
+        last.magnetometer(STOPPED_AFTER_US);
+        assert_eq!(last.stopped(STOPPED_AFTER_US), None);
+        assert_eq!(
+            last.stopped(3 * STOPPED_AFTER_US),
+            Some(CompassSensor::Motion),
+            "with both stopped, the one every reading needs"
+        );
     }
 
     #[test]
