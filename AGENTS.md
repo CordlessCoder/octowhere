@@ -253,6 +253,10 @@ blocking `sync` feature, which no member asks for, so only the last three lines 
 the second runs them in the FIFO layout the firmware uses. A plain `cargo build` in
 `tools/ui-web` builds the page's module for WebAssembly, from its own `.cargo/config.toml`.
 
+`.github/workflows/checks.yml` runs all of these on each push to master and each pull request,
+and lints the firmware under each of its features. It pins the `esp` toolchain at 1.98.1.0:
+1.100.0.0 fails to link the firmware (2026-12-24).
+
 The firmware's clippy lints the firmware alone, because the crates it builds by path are not
 members of its workspace. The root's clippy lints those, and its nightly flags more than the
 `esp` toolchain's.

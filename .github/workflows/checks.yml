@@ -57,6 +57,9 @@ jobs:
       - uses: esp-rs/xtensa-toolchain@v1.7
         with:
           buildtargets: esp32s3
+          # Pinned as the host's nightly is. 1.100.0.0 fails to link this firmware: "dangerous
+          # relocation: l32r: literal placed after use", in `__pre_init`.
+          version: 1.98.1.0
           ldproxy: false
           override: false
       - uses: Swatinem/rust-cache@v2
@@ -65,3 +68,12 @@ jobs:
       - run: cargo fmt --check
       - run: cargo build --release --locked
       - run: cargo clippy --release --locked -- -D warnings
+      # The features no normal build turns on. The link test's ends exclude each other.
+      - run: |
+          for features in \
+            timing-log,damage-debug,gnss-raw-log,gnss-full-power \
+            rtc-inject,fix-inject,pair-inject,touch-inject \
+            fontdue-target-bench lora-link-tx lora-link-rx
+          do
+            cargo clippy --release --locked --features "$features" -- -D warnings
+          done
