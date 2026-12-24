@@ -1,6 +1,7 @@
 //! The settings changes waiting to be saved, each setting's latest, so that the queue cannot
 //! overflow and a clear is never dropped. It has no board dependency, and `host-tests` tests it.
 
+use octowhere_sound::Volume;
 use octowhere_ui::ui::{
     clock::ZoneId,
     rest::{AlwaysOn, Timeout},
@@ -18,6 +19,7 @@ pub enum Write {
     Brightness(u8),
     Timeout(Timeout),
     AlwaysOn(AlwaysOn),
+    Sound(Volume),
     /// Forget every setting.
     Clear,
 }
@@ -34,6 +36,7 @@ pub struct SettingsQueue {
     brightness: Option<u8>,
     timeout: Option<Timeout>,
     always_on: Option<AlwaysOn>,
+    sound: Option<Volume>,
 }
 
 impl SettingsQueue {
@@ -46,6 +49,7 @@ impl SettingsQueue {
             brightness: None,
             timeout: None,
             always_on: None,
+            sound: None,
         }
     }
 
@@ -68,6 +72,7 @@ impl SettingsQueue {
             Write::Brightness(level) => self.brightness = Some(level),
             Write::Timeout(timeout) => self.timeout = Some(timeout),
             Write::AlwaysOn(choice) => self.always_on = Some(choice),
+            Write::Sound(volume) => self.sound = Some(volume),
         }
     }
 
@@ -91,6 +96,7 @@ impl SettingsQueue {
             .map(Write::Brightness)
             .or_else(|| self.timeout.take().map(Write::Timeout))
             .or_else(|| self.always_on.take().map(Write::AlwaysOn))
+            .or_else(|| self.sound.take().map(Write::Sound))
     }
 
     #[must_use]

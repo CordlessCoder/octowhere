@@ -198,6 +198,7 @@ fn setting_write(choice: Choice) -> settings::Write {
         Choice::Brightness(level) => settings::Write::Brightness(level),
         Choice::Timeout(timeout) => settings::Write::Timeout(timeout),
         Choice::AlwaysOn(on) => settings::Write::AlwaysOn(on),
+        Choice::Sound(volume) => settings::Write::Sound(volume),
         Choice::ManualZone(zone) => {
             ZONE_CHOICE.signal(ZoneChoice::Manual(zone));
             settings::Write::ManualZone(zone)

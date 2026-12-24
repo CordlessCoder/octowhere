@@ -1787,6 +1787,7 @@ dependencies = [
  "octowhere-mesh",
  "octowhere-node",
  "octowhere-peripherals",
+ "octowhere-sound",
  "octowhere-ui",
  "ph-qmi8658",
  "static_cell",
@@ -1842,6 +1843,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "octowhere-sound"
+version = "0.1.0"
+dependencies = [
+ "defmt 1.1.1",
+ "libm",
+]
+
+[[package]]
 name = "octowhere-tz"
 version = "0.1.0"
 
@@ -1861,6 +1870,7 @@ dependencies = [
  "octowhere-mesh",
  "octowhere-motion",
  "octowhere-node",
+ "octowhere-sound",
  "octowhere-tz",
 ]
 

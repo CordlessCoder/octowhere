@@ -1,3 +1,4 @@
+use octowhere_sound::Volume;
 use octowhere_ui::{
     tz::DATABASE,
     ui::{clock::ZoneId, rest::Timeout},
@@ -20,9 +21,15 @@ fn a_later_change_of_a_setting_replaces_the_one_waiting() {
         queue.push(Write::Brightness(level));
     }
     queue.push(Write::Timeout(Timeout::default()));
+    queue.push(Write::Sound(Volume::High));
+    queue.push(Write::Sound(Volume::Off));
     assert_eq!(
         drained(&mut queue),
-        [Write::Brightness(19), Write::Timeout(Timeout::default())]
+        [
+            Write::Brightness(19),
+            Write::Timeout(Timeout::default()),
+            Write::Sound(Volume::Off)
+        ]
     );
     assert!(queue.is_empty());
 }

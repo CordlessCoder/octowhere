@@ -1,6 +1,8 @@
 //! The screen timeout and the levels it steps through, the power key, waking, and powering off.
 
 use super::{Key, MINUTE, Stage, Touch, TouchGesture, Update};
+use octowhere_sound::Cue;
+
 use crate::ui::{
     always_on,
     gesture::Micros,
@@ -208,6 +210,7 @@ impl Stage {
             }
             Answer::Confirm => {
                 self.fade_to(0, power_off::FADE, now);
+                self.ring(Cue::PowerOff, now, update);
                 self.changed.make_full();
             }
         }

@@ -11,7 +11,7 @@ default = ["boundaries"]
 boundaries = ["octowhere-tz/boundaries"]
 # `Framebuffer::alloc` into a caller's allocator. Needs a nightly compiler.
 allocator-api = []
-defmt = ["dep:defmt", "octowhere-motion/defmt", "octowhere-mesh/defmt", "octowhere-node/defmt"]
+defmt = ["dep:defmt", "octowhere-motion/defmt", "octowhere-mesh/defmt", "octowhere-node/defmt", "octowhere-sound/defmt"]
 
 [dependencies]
 defmt = { version = "1.1.1", optional = true }
@@ -27,6 +27,7 @@ octowhere-tz = { path = "../tz", default-features = false }
 octowhere-motion = { path = "../octowhere-motion" }
 octowhere-mesh = { path = "../octowhere-mesh" }
 octowhere-node = { path = "../octowhere-node" }
+octowhere-sound = { path = "../octowhere-sound" }
 
 [dev-dependencies]
 critical-section = { version = "1.2.0", features = ["std"] }

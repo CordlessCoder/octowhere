@@ -1,6 +1,7 @@
 //! Where each touch goes: the pager, the panel and its grid, the drawer, or the page that is open.
 
 use embedded_graphics::prelude::Point;
+use octowhere_sound::{Cue, Sound, Volume};
 
 use super::{Stage, Touch, Update};
 use crate::{
@@ -331,6 +332,7 @@ impl Stage {
             Store::AutomaticZone => zone.mode == ZoneMode::Automatic,
             Store::Timeout(timeout) => timeout == self.peripherals.timeout,
             Store::AlwaysOn(choice) => choice == self.peripherals.always_on,
+            Store::Sound(volume) => volume == self.peripherals.volume,
             Store::Clear => false,
         };
         if !unchanged {
@@ -351,6 +353,14 @@ impl Stage {
             Store::AutomaticZone => zone.mode = ZoneMode::Automatic,
             Store::Timeout(timeout) => self.peripherals.timeout = timeout,
             Store::AlwaysOn(choice) => self.peripherals.always_on = choice,
+            Store::Sound(volume) => {
+                self.peripherals.volume = volume;
+                // How loud it is, even when it was that already.
+                update.sound = volume.decibels().map(|_| Sound {
+                    cue: Cue::GroupMessage,
+                    volume,
+                });
+            }
             Store::Clear => {
                 zone = ZoneState {
                     mode: ZoneMode::Automatic,
@@ -358,6 +368,7 @@ impl Stage {
                 };
                 self.peripherals.timeout = Timeout::default();
                 self.peripherals.always_on = AlwaysOn::Off;
+                self.peripherals.volume = Volume::default();
                 self.peripherals.brightness = DEFAULT_BRIGHTNESS;
                 self.level = DEFAULT_BRIGHTNESS;
                 update.brightness = Some(DEFAULT_BRIGHTNESS);

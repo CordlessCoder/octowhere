@@ -34,7 +34,8 @@ impl Stage {
             startup.touch(now);
         }
         let level = self.peripherals.brightness;
-        let brightness = match startup.phase(now) {
+        let phase = startup.phase(now);
+        let brightness = match phase {
             Phase::Done { entry, after_card } => {
                 // A replay or a demonstration leaves the boot's own record.
                 if let Some(finished) = self.startup.take().filter(Startup::is_boot) {
@@ -60,6 +61,7 @@ impl Stage {
             self.startup_level = Some(brightness);
             update.brightness = Some(brightness);
         }
+        self.ring_startup(phase, now, update);
         let Some(startup) = &self.startup else {
             return false;
         };

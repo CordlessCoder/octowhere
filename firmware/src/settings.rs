@@ -21,6 +21,7 @@ use octowhere_mesh::{
     rekey::{self, KEPT_ROW_MAX, Rekey},
 };
 use octowhere_node::KeptRow;
+use octowhere_sound::Volume;
 use octowhere_ui::{
     tz::DATABASE,
     ui::{
@@ -40,15 +41,18 @@ const KEY_ALWAYS_ON: &[u8] = b"always_on";
 const KEY_AUTOMATIC_ZONE: &[u8] = b"automatic_zone";
 const KEY_BRIGHTNESS: &[u8] = b"brightness";
 const KEY_MANUAL_ZONE: &[u8] = b"manual_zone";
+/// The volume, as `Volume::byte` gives it.
+const KEY_SOUND: &[u8] = b"sound";
 /// The screen timeout in seconds, little-endian, 0 for never.
 const KEY_TIMEOUT: &[u8] = b"timeout";
 const KEY_ZONE_MODE: &[u8] = b"zone_mode";
 /// Every settings key, ascending, which clearing deletes.
-const SETTINGS_KEYS: [&[u8]; 6] = [
+const SETTINGS_KEYS: [&[u8]; 7] = [
     KEY_ALWAYS_ON,
     KEY_AUTOMATIC_ZONE,
     KEY_BRIGHTNESS,
     KEY_MANUAL_ZONE,
+    KEY_SOUND,
     KEY_TIMEOUT,
     KEY_ZONE_MODE,
 ];
@@ -87,6 +91,7 @@ pub struct Saved {
     pub brightness: Option<u8>,
     pub timeout: Option<Timeout>,
     pub always_on: Option<AlwaysOn>,
+    pub volume: Option<Volume>,
 }
 
 pub use crate::settings_queue::Write;
@@ -207,6 +212,7 @@ impl defmt::Format for Write {
             Self::Brightness(level) => defmt::write!(f, "Brightness({})", level),
             Self::Timeout(timeout) => defmt::write!(f, "Timeout({=str})", timeout.label()),
             Self::AlwaysOn(choice) => defmt::write!(f, "AlwaysOn({=str})", &*choice_label(*choice)),
+            Self::Sound(volume) => defmt::write!(f, "Sound({=str})", volume.label()),
             Self::Clear => defmt::write!(f, "Clear"),
         }
     }
@@ -351,6 +357,9 @@ impl Store {
                 .await
                 .and_then(|level| level.first().copied());
             let manual_zone = zone(value(KEY_MANUAL_ZONE).await);
+            let volume = value(KEY_SOUND)
+                .await
+                .and_then(|byte| Volume::from_byte(*byte.first()?));
             let timeout = value(KEY_TIMEOUT)
                 .await
                 .and_then(|seconds| Some(u16::from_le_bytes(seconds.as_slice().try_into().ok()?)))
@@ -369,6 +378,7 @@ impl Store {
                 brightness,
                 timeout,
                 always_on,
+                volume,
             }
         })
     }
@@ -587,6 +597,7 @@ impl Store {
                 Write::AlwaysOn(choice) => {
                     transaction.write(KEY_ALWAYS_ON, &[choice.to_byte()]).await
                 }
+                Write::Sound(volume) => transaction.write(KEY_SOUND, &[volume.byte()]).await,
                 Write::Clear => unreachable!("handled above"),
             };
             written.is_ok() && transaction.commit().await.is_ok()

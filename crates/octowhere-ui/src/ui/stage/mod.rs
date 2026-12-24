@@ -8,8 +8,10 @@ mod opening;
 mod overlay;
 mod resting;
 mod routing;
+mod sound;
 
 use embedded_graphics::prelude::Point;
+use octowhere_sound::{Cue, Sound};
 
 use super::{
     always_on,
@@ -134,6 +136,8 @@ pub struct Update {
     pub power_off: bool,
     /// Ask the mesh this.
     pub mesh: Option<Request>,
+    /// Play this, over any sound still playing.
+    pub sound: Option<Sound>,
 }
 
 /// What the settled screen showed after a step, for the next step's damage. The screens settle
@@ -292,6 +296,11 @@ pub struct Stage {
     messages_changed: bool,
     /// A draft kept while the drawer is closed.
     kept_draft: Option<drawer::Draft>,
+    /// The last sound, and when it rang.
+    rung: Option<(Cue, Micros)>,
+    /// The last pairing whose end rang, and whether the start-up showing has.
+    pairing_rung: u32,
+    startup_rung: bool,
 }
 
 impl Stage {
@@ -393,6 +402,9 @@ impl Stage {
             messages: None,
             messages_changed: false,
             kept_draft: None,
+            rung: None,
+            pairing_rung: 0,
+            startup_rung: false,
             peripherals,
         }
     }
@@ -847,6 +859,7 @@ impl Stage {
             self.declination = members::declination(&sensors.gnss, &self.peripherals.clock.clock());
             full |= self.screen == Screen::Clock;
             if let Some(id) = self.events.gnss(&sensors.gnss.health, now) {
+                self.ring_event(id, now, &mut update);
                 self.announce(id, now, &mut update);
             }
         }
@@ -858,6 +871,7 @@ impl Stage {
                 now,
             )
         {
+            self.ring_event(id, now, &mut update);
             self.announce(id, now, &mut update);
         }
         if let Some(id) = self.events.removals(
@@ -865,8 +879,10 @@ impl Stage {
             self.mesh.group.as_ref().map(|group| group.own),
             now,
         ) {
+            self.ring_event(id, now, &mut update);
             self.announce(id, now, &mut update);
         }
+        self.ring_pairing(now, &mut update);
 
         // A finger that has gone quiet stands in for the lift report the controller never sent.
         let touch = touch.or_else(|| {

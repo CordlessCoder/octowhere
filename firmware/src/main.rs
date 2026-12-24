@@ -254,13 +254,14 @@ async fn async_main(spawner: Spawner) {
     ));
     let mesh_saved = store.load_mesh();
     info!(
-        "[SETTINGS] zone mode={} manual={} automatic={} brightness={} timeout={} always_on={}",
+        "[SETTINGS] zone mode={} manual={} automatic={} brightness={} timeout={} always_on={} sound={}",
         saved.zone_mode,
         saved.manual_zone.map(|zone| DATABASE.zone(zone).name),
         saved.automatic_zone.map(|zone| DATABASE.zone(zone).name),
         saved.brightness,
         saved.timeout.map(|timeout| timeout.label()),
         saved.always_on.map(choice_label),
+        saved.volume.map(|volume| volume.label()),
     );
     spawner.spawn(settings_task(store).unwrap());
     #[cfg(feature = "pair-inject")]
@@ -298,6 +299,7 @@ async fn async_main(spawner: Spawner) {
         brightness: saved.brightness.unwrap_or(DEFAULT_BRIGHTNESS),
         timeout: saved.timeout.unwrap_or_default(),
         always_on: saved.always_on.unwrap_or_default(),
+        volume: saved.volume.unwrap_or_default(),
         firmware: env!("CARGO_PKG_VERSION"),
         ..PeripheralState::default()
     });

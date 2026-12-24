@@ -8,6 +8,7 @@ use embedded_graphics::{
     primitives::Rectangle,
 };
 use heapless::String;
+use octowhere_sound::Volume;
 
 use super::{
     gesture::{GestureEvent, Micros},
@@ -41,6 +42,8 @@ const ICON_ROW: Micros = 30_000;
 const HINT_REVEAL: Micros = 160_000;
 
 const CLEAR: Glyph = [0b10001, 0b01010, 0b00100, 0b01010, 0b10001];
+/// A loudspeaker, and what comes out of it.
+const SPEAKER: Glyph = [0b00100, 0b01101, 0b11101, 0b01101, 0b00100];
 
 /// A setting to store, and what it takes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -50,6 +53,7 @@ pub enum Store {
     AutomaticZone,
     Timeout(Timeout),
     AlwaysOn(AlwaysOn),
+    Sound(Volume),
     /// Erase every stored setting and go back to the defaults.
     Clear,
 }
@@ -70,6 +74,7 @@ impl defmt::Format for Store {
             Self::AutomaticZone => defmt::write!(f, "AutomaticZone"),
             Self::Timeout(timeout) => defmt::write!(f, "Timeout({=str})", timeout.label()),
             Self::AlwaysOn(choice) => defmt::write!(f, "AlwaysOn({=str})", &*choice_label(*choice)),
+            Self::Sound(volume) => defmt::write!(f, "Sound({=str})", volume.label()),
             Self::Clear => defmt::write!(f, "Clear"),
         }
     }
@@ -103,6 +108,7 @@ pub enum Page {
     Replay(ReplayChooser),
     Timeout(TimeoutChooser),
     AlwaysOn(AlwaysOnChooser),
+    Sound(SoundChooser),
     /// The group screens, which the stage steps and draws itself, since they need the mesh.
     Group(super::group::Flow),
 }
@@ -145,6 +151,7 @@ impl Page {
             Self::Replay(chooser) => chooser.handle(event),
             Self::Timeout(chooser) => chooser.handle(event, effects),
             Self::AlwaysOn(chooser) => chooser.handle(event, effects),
+            Self::Sound(chooser) => chooser.handle(event, effects),
             Self::Picker(picker) => picker.handle(event, peripherals, effects),
             Self::Group(_) => Next::Stay,
         }
@@ -202,6 +209,7 @@ impl Page {
             Self::Replay(chooser) => chooser.draw(accents, font, target),
             Self::Timeout(chooser) => chooser.draw(accents, font, target),
             Self::AlwaysOn(chooser) => chooser.draw(accents, font, target),
+            Self::Sound(chooser) => chooser.draw(accents, font, target),
             Self::Picker(picker) => picker.draw(peripherals, accents, font, target),
             Self::Group(_) => Ok(()),
         }
@@ -532,8 +540,8 @@ impl Brightness {
     }
 }
 
-/// The device page: what the device reports, the data's attribution, and the ways to clear
-/// settings and to replay the start-up, in a list that scrolls under the top cap.
+/// The device page: what the device reports, the data's attribution, and the ways to set
+/// the sound, replay the start-up and clear settings, in a list that scrolls under the top cap.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Device {
     scroll: i32,
@@ -553,7 +561,9 @@ const LINE_PITCH: i32 = 23;
 const CLEAR_LEFT: i32 = 83;
 const CLEAR_WIDTH: u32 = 300;
 const CLEAR_HEIGHT: u32 = 42;
-const REPLAY_GAP: i32 = 12;
+const BOX_GAP: i32 = 12;
+/// The boxes that end the list: SOUND, REPLAY START-UP and CLEAR SETTINGS.
+const BOXES: i32 = 3;
 const LIST_END: i32 = 370;
 
 impl Device {
@@ -565,32 +575,45 @@ impl Device {
         Self::row_top(ROWS) + 10
     }
 
-    fn replay_box(&self) -> Rectangle {
-        let top = Self::attribution_top() + LINE_PITCH * ATTRIBUTION as i32 + 5 - self.scroll;
+    /// The page scrolled to its boxes, as a screen opened from one goes back to it.
+    fn at_end() -> Self {
+        Self {
+            scroll: Self::max_scroll(),
+            grabbed: None,
+        }
+    }
+
+    fn boxes_top() -> i32 {
+        Self::attribution_top() + LINE_PITCH * ATTRIBUTION as i32 + 5
+    }
+
+    /// Box `index` of the [`BOXES`].
+    fn action_box(&self, index: i32) -> Rectangle {
+        let top = Self::boxes_top() + index * (CLEAR_HEIGHT as i32 + BOX_GAP) - self.scroll;
         Rectangle::new(
             Point::new(CLEAR_LEFT, top),
             Size::new(CLEAR_WIDTH, CLEAR_HEIGHT),
         )
     }
 
+    fn sound_box(&self) -> Rectangle {
+        self.action_box(0)
+    }
+
+    fn replay_box(&self) -> Rectangle {
+        self.action_box(1)
+    }
+
     fn clear_box(&self) -> Rectangle {
-        let replay = self.replay_box();
-        Rectangle::new(
-            replay.top_left + Point::new(0, CLEAR_HEIGHT as i32 + REPLAY_GAP),
-            replay.size,
-        )
+        self.action_box(2)
     }
 
     fn max_scroll() -> i32 {
-        let end = Self::attribution_top()
-            + LINE_PITCH * ATTRIBUTION as i32
-            + 5
-            + 2 * CLEAR_HEIGHT as i32
-            + REPLAY_GAP;
+        let end = Self::boxes_top() + BOXES * CLEAR_HEIGHT as i32 + (BOXES - 1) * BOX_GAP;
         (end - LIST_END).max(0)
     }
 
-    fn handle(&mut self, event: &GestureEvent, _: &PeripheralState) -> Next {
+    fn handle(&mut self, event: &GestureEvent, peripherals: &PeripheralState) -> Next {
         match *event {
             GestureEvent::DragStart(drag) if !drag.is_horizontal() => {
                 self.grabbed = Some(self.scroll);
@@ -619,6 +642,14 @@ impl Device {
                 return Next::Open(alloc::boxed::Box::new(Page::Replay(
                     ReplayChooser::default(),
                 )));
+            }
+            GestureEvent::Tap(point)
+                if (LIST_TOP..=LIST_BOTTOM).contains(&point.y)
+                    && self.sound_box().contains(point) =>
+            {
+                return Next::Open(alloc::boxed::Box::new(Page::Sound(SoundChooser::new(
+                    peripherals.volume,
+                ))));
             }
             _ => {}
         }
@@ -764,6 +795,9 @@ impl Device {
                 )?;
                 top += LINE_PITCH;
             }
+            let mut sound = String::<16>::new();
+            _ = write!(sound, "SOUND / {}", peripherals.volume.label());
+            draw_action_button(&sound, self.sound_box(), chrome::VIOLET, font, list)?;
             draw_action_button(
                 "REPLAY START-UP",
                 self.replay_box(),
@@ -1164,6 +1198,56 @@ impl AlwaysOnChooser {
     }
 }
 
+/// The sound screen: how loud the device is, kept by a tap below the top cap, which plays a sound
+/// at that volume.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SoundChooser {
+    stepper: Stepper,
+}
+
+impl SoundChooser {
+    #[must_use]
+    pub fn new(volume: Volume) -> Self {
+        Self {
+            stepper: Stepper::at(usize::from(volume.byte())),
+        }
+    }
+
+    fn handle(&mut self, event: &GestureEvent, effects: &mut Effects) -> Next {
+        match self.stepper.handle(event, Volume::ALL.len()) {
+            Step::Stay => return Next::Stay,
+            Step::Cancel => {}
+            Step::Choose(index) => effects.store = Some(Store::Sound(Volume::ALL[index])),
+        }
+        Next::Open(alloc::boxed::Box::new(Page::Device(Device::at_end())))
+    }
+
+    fn draw<D: CoverageTarget<Color = Color>>(
+        &self,
+        accents: Accents,
+        font: &FontdueRenderer<'static, Color>,
+        target: &mut D,
+    ) -> Result<(), D::Error> {
+        draw_cap(
+            "SOUND / 08",
+            "CANCEL",
+            &SPEAKER,
+            chrome::VIOLET,
+            accents,
+            font,
+            target,
+        )?;
+        self.stepper.draw(
+            Volume::ALL.len(),
+            |index| fixed(Volume::ALL[index].label()),
+            StepperKind::Keep,
+            accents,
+            font,
+            target,
+        )
+    }
+}
+
 /// A handle dragged along a rail to a target at its far end, which confirms what a screen asks.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Slide {
@@ -1292,8 +1376,8 @@ pub struct Clear {
 
 const WARNING: [&str; 3] = [
     "ERASES ZONE, LAST FIX ZONE,",
-    "BRIGHTNESS, TIMEOUT",
-    "AND ALWAYS ON",
+    "BRIGHTNESS, TIMEOUT,",
+    "ALWAYS ON AND SOUND",
 ];
 
 impl Clear {
@@ -1382,14 +1466,12 @@ mod tests {
 
     #[test]
     fn the_device_list_scrolls_to_its_end() {
-        let end = Device {
-            scroll: Device::max_scroll(),
-            grabbed: None,
-        };
+        let end = Device::at_end();
         assert_eq!(
             end.clear_box().bottom_right().map(|corner| corner.y),
             Some(LIST_END - 1)
         );
         assert_eq!(end.replay_box().top_left.y, 274);
+        assert_eq!(end.sound_box().top_left.y, 220);
     }
 }

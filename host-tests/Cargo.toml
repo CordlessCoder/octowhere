@@ -7,6 +7,7 @@ edition = "2024"
 critical-section = { version = "1.2.0", features = ["std"] }
 embassy-sync = "0.8.0"
 heapless = "0.9.3"
+octowhere-sound = { path = "../crates/octowhere-sound" }
 octowhere-ui = { path = "../crates/octowhere-ui" }
 
 [dev-dependencies]

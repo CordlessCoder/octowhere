@@ -1037,6 +1037,7 @@ dependencies = [
  "futures",
  "heapless",
  "lc76g",
+ "octowhere-sound",
  "octowhere-ui",
 ]
 
@@ -1130,6 +1131,7 @@ dependencies = [
  "octowhere-mesh",
  "octowhere-motion",
  "octowhere-node",
+ "octowhere-sound",
  "octowhere-tz",
  "octowhere-ui-script",
  "png",

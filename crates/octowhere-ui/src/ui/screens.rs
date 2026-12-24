@@ -7,6 +7,8 @@ use embedded_graphics::{
     primitives::Rectangle,
 };
 
+use octowhere_sound::Volume;
+
 use super::{
     clock::ClockView,
     clock_screen,
@@ -101,6 +103,7 @@ pub struct PeripheralState {
     pub timeout: Timeout,
     /// Whether the screen rests on the always-on face rather than going dark, and its level.
     pub always_on: AlwaysOn,
+    pub volume: Volume,
     /// The firmware's version.
     pub firmware: &'static str,
     /// The stored group's size, while there is one.
@@ -119,6 +122,7 @@ impl Default for PeripheralState {
             brightness: DEFAULT_BRIGHTNESS,
             timeout: Timeout::default(),
             always_on: AlwaysOn::Off,
+            volume: Volume::default(),
             firmware: "",
             members: None,
             name: super::group::view::MeshView::default().name,

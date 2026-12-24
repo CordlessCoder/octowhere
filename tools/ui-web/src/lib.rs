@@ -679,6 +679,7 @@ impl Device {
                 Page::Timeout(_) => 7,
                 Page::AlwaysOn(_) => 8,
                 Page::Group(_) => 10,
+                Page::Sound(_) => 22,
             }
         } else {
             u32::from(self.stage.panel_offset() > 0)

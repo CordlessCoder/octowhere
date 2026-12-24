@@ -400,7 +400,7 @@ function showReadings() {
 const VIEW_NAMES = [
   null, "SETTINGS", "BRIGHTNESS", "DEVICE", "CLEAR", "TIME ZONE", "REPLAY", "TIMEOUT", "ALWAYS ON",
   "POWER OFF", "GROUP", "EVENTS", "MESSAGES", "EVENT", "MANAGE HISTORY", "CONVERSATION",
-  "SEND TO", "DRAFT", "REVIEW", "REQUEST DETAILS", "DECLINE", "TWO REQUESTS",
+  "SEND TO", "DRAFT", "REVIEW", "REQUEST DETAILS", "DECLINE", "TWO REQUESTS", "SOUND",
 ];
 const RESTS = ["AWAKE", "DIMMING", "ALWAYS ON", "DARK"];
 const FACES = ["CLOCK", "COMPASS", "MEMBERS"];
@@ -832,7 +832,7 @@ const VIEWS = [
   null,
   "Settings. Tap a cell to change it, swipe sideways for the second page, or drag up to close.",
   "Brightness. Drag to try a level, then tap to keep it, or tap CANCEL.",
-  "Device. Drag up for the details, the start-up replay and clearing the settings, or tap BACK.",
+  "Device. Drag up for the details, the sound, the start-up replay and clearing the settings, or tap BACK.",
   "Clear settings. Slide the handle into the target to erase them, or tap CANCEL.",
   "Time zone. Drag to an offset and tap for its zones, then drag to a zone and tap to choose it.",
   "Replay. Drag to the start-up or a part's failure, then tap to play it, or tap BACK.",
@@ -851,6 +851,7 @@ const VIEWS = [
   "A removal's request in full: the device it removes and the key that names it.",
   "Declining a removal. Slide the handle into the target to keep the member on this device, or tap CANCEL.",
   "Two removals that compete. Tap one to select it, then VIEW REQUEST.",
+  "Sound. Drag to choose how loud the device is, then tap to keep it and hear it.",
 ];
 const GROUP_SEVERAL =
   "Group and name. The other devices run real nodes: ADD on one and JOIN on another, then confirm the same code on both.";

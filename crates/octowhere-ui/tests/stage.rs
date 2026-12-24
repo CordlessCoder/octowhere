@@ -1741,7 +1741,9 @@ fn a_failure_shows_the_fault_screen_then_the_clock() {
 
 /// Scrolls the device page to its action boxes.
 fn scroll_device_to_end(driver: &mut Driver) {
-    driver.swipe(Point::new(233, 440), Point::new(233, 80), 300_000);
+    for _ in 0..2 {
+        driver.swipe(Point::new(233, 440), Point::new(233, 80), 300_000);
+    }
 }
 
 fn open_device_page() -> Driver<'static> {
