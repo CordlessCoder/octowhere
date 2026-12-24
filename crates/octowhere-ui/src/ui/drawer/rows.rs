@@ -15,7 +15,7 @@ use crate::{
         events::{Event, FAULT_RESETS, Gnss, Kind},
         gesture::Micros,
         group::{
-            layout::{Align, Face, Line, List, format, rect},
+            layout::{Align, Face, Line, List, format, rect, upper},
             view::Thread,
         },
         text,
@@ -109,6 +109,26 @@ pub fn look(event: &Event, context: &Context) -> Look {
             )),
             hint: "VIEW RECEIVER",
         },
+        Kind::Member { id, name, joined } => {
+            let (state, now) = if joined {
+                ("JOINED", "is in the group now.")
+            } else {
+                ("LEFT", "left the group.")
+            };
+            Look {
+                state,
+                state_color: chrome::GRAY,
+                title: upper(name.as_str()),
+                color: chrome::WHITE,
+                symbol: if joined { Symbol::Done } else { Symbol::Remove },
+                lines: [
+                    format(format_args!("{} {now}", name.as_str())),
+                    format(format_args!("Member [{id:02}].")),
+                ],
+                toast: format(format_args!("{} {now}", name.as_str())),
+                hint: "VIEW EVENT",
+            }
+        }
         Kind::Delivery {
             thread,
             reached,
@@ -529,7 +549,9 @@ fn message_toast(list: &mut List, look: &Look) {
 pub fn dismiss_button(event: &Event) -> Option<Rectangle> {
     match event.kind {
         Kind::Gnss(_) if event.protected().is_some() => Some(FOOTER_HIGH),
-        Kind::Gnss(_) | Kind::Messages { .. } | Kind::Delivery { .. } => Some(FOOTER),
+        Kind::Gnss(_) | Kind::Messages { .. } | Kind::Delivery { .. } | Kind::Member { .. } => {
+            Some(FOOTER)
+        }
         Kind::Removal(_) | Kind::Removed { .. } => None,
     }
 }
@@ -545,6 +567,7 @@ pub fn detail(list: &mut List, event: &Event, context: &Context) {
         Kind::Gnss(Gnss::Recovering { .. }) => ("GNSS", "EVENT / RECOVERING"),
         Kind::Gnss(Gnss::Fault { .. }) => ("GNSS", "EVENT / ACTIVE"),
         Kind::Gnss(Gnss::Responding) => ("GNSS", "EVENT / RESOLVED"),
+        Kind::Member { .. } => ("GROUP", "EVENT / MEMBERS"),
         Kind::Messages { .. } | Kind::Delivery { .. } => ("MESSAGES", "EVENT / NEW"),
     };
     let look = look(event, context);
@@ -630,7 +653,7 @@ pub fn detail(list: &mut List, event: &Event, context: &Context) {
         }
         // Opening a messages event opens its conversation instead; this stands in only should
         // a detail ever be asked of one.
-        Kind::Messages { .. } | Kind::Delivery { .. } => {
+        Kind::Messages { .. } | Kind::Delivery { .. } | Kind::Member { .. } => {
             parts::prose(list, &[&look.lines[0], &look.lines[1]], 199);
             parts::button(list, FOOTER, "DISMISS", true);
         }

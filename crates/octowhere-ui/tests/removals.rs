@@ -11,7 +11,7 @@ use octowhere_ui::{
     ui::{
         drawer::Child,
         events::Kind,
-        group::view::{Decline, Name, RemovalStage, RemovalView, Request},
+        group::view::{Decline, Name, Position, RemovalStage, RemovalView, Request},
         rest::Timeout,
         screens::{PeripheralState, Screen},
         stage::Stage,
@@ -49,6 +49,12 @@ fn start() -> Driver<'static> {
         if let Some(member) = &mut group.members[id] {
             member.name = Name::new(name.as_bytes()).unwrap();
         }
+    }
+    // Last heard an hour ago, which puts it second in the member list, after one never heard.
+    if let Some(ridge) = &mut group.members[1] {
+        ridge.heard = Some(now as i64 - 3_600 * SECOND as i64);
+        ridge.position = Position::Never;
+        ridge.coordinates = None;
     }
     driver.mesh = Some(Sim::new(Some(group)));
     driver.wait(100_000);
@@ -227,7 +233,7 @@ fn a_request_is_told_and_declined_before_its_switch() {
     tap(&mut driver, BACK);
     tap(&mut driver, RIGHT);
     assert!(
-        drawer_shows(&driver, "STAY IN THE OLD GROUP"),
+        drawer_shows(&driver, "YOU MAY LOSE THE OTHERS"),
         "{:?}",
         drawer_shown(&driver)
     );
@@ -256,7 +262,7 @@ fn a_switch_under_the_confirmation_needs_a_fresh_slide() {
     incoming(&mut driver, 3 * SECOND);
     tap(&mut driver, RIGHT);
     assert!(
-        drawer_shows(&driver, "STAY IN THE OLD GROUP"),
+        drawer_shows(&driver, "YOU MAY LOSE THE OTHERS"),
         "{:?}",
         drawer_shown(&driver)
     );
@@ -271,7 +277,7 @@ fn a_switch_under_the_confirmation_needs_a_fresh_slide() {
         Some(RemovalStage::Switched { .. })
     ));
     assert!(
-        drawer_shows(&driver, "RETURN TO THE OLD GROUP"),
+        drawer_shows(&driver, "This device returns to the old group."),
         "{:?}",
         drawer_shown(&driver)
     );

@@ -24,9 +24,9 @@ use super::{
     group::{
         layout::{
             Align, Arc, Backdrop, Face, Line, List, Shape, Text, Turned, Vertical, format, line,
-            rect,
+            rect, upper,
         },
-        view::{At, GroupView, IDS, MemberView, Position},
+        view::{At, GroupView, IDS, MemberView, Name, Position},
     },
     screens::Gnss,
     stroke,
@@ -101,6 +101,8 @@ pub struct Context<'a> {
     pub without: Option<NoHeading>,
     /// The radio answered at boot.
     pub radio: bool,
+    /// Who removed this device from the group, while it stays in the old one.
+    pub removed_by: Option<Name>,
     /// The member chosen last, by its device, which the face keeps until another is chosen or
     /// it leaves the group.
     pub selected: Option<[u8; 8]>,
@@ -284,6 +286,12 @@ pub fn bearing_distance(from: (i32, i32), to: (i32, i32)) -> (f32, f32) {
     (bearing, distance)
 }
 
+/// Whether the face can place `member`, however old its position.
+#[must_use]
+pub fn placeable(member: &MemberView) -> bool {
+    member.position != Position::Never && member.coordinates.is_some()
+}
+
 /// The members other than this device with coordinates, however old.
 fn placed(group: &GroupView, now: Micros) -> Placements {
     let elapsed = |at: i64| (now as i64 - at).max(0) as Micros;
@@ -443,6 +451,10 @@ fn status(list: &mut List, context: &Context) -> (Line, Color) {
     let Some(group) = context.group else {
         return (line("NO GROUP"), chrome::GRAY);
     };
+    if let Some(name) = context.removed_by {
+        let by = format(format_args!("REMOVED BY {}", upper(name.as_str())));
+        return (by, chrome::ORANGE);
+    }
     heard_lately(list, group, context.now)
 }
 

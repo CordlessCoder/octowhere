@@ -509,6 +509,9 @@ impl Flow {
                         _ if tapped(NAV_HIT) => return Exit::Panel,
                         None if tapped(ACTIONS[0]) => Some(Screen::Entry(Role::Add)),
                         None if tapped(ACTIONS[1]) => Some(Screen::Entry(Role::Join)),
+                        Some(_) if tapped(OWN_CARD) && mesh.removals.removed_by.is_some() => {
+                            Some(Screen::Leave { from: From::Hub })
+                        }
                         Some(group) if tapped(OWN_CARD) => Some(Screen::Member {
                             id: group.own,
                             from: From::Hub,
@@ -596,7 +599,7 @@ impl Flow {
                     if tapped(CONTACT[0]) && mesh.radio {
                         return Exit::Write(Thread::Member(id, member.device));
                     }
-                    if tapped(CONTACT[1]) && member.coordinates.is_some() {
+                    if tapped(CONTACT[1]) && face::placeable(member) {
                         return Exit::Find(member.device);
                     }
                     None
@@ -925,14 +928,22 @@ impl Flow {
                         GROUP,
                         chrome::GRAY,
                     );
-                    l.centred(
-                        &format(format_args!("{:02} MEMBERS", group.count())),
-                        CENTRE,
-                        159,
-                        Face::Heavy,
-                        29,
-                        chrome::WHITE,
-                    );
+                    let removed = mesh.removals.removed_by.map(|(_, name, _)| {
+                        format(format_args!("BY {}", layout::upper(name.as_str())))
+                    });
+                    if let Some(by) = &removed {
+                        l.centred("REMOVED", CENTRE, 146, Face::Heavy, 29, chrome::ORANGE);
+                        l.centred(by, CENTRE, 180, Face::Mono, 13, chrome::ORANGE);
+                    } else {
+                        l.centred(
+                            &format(format_args!("{:02} MEMBERS", group.count())),
+                            CENTRE,
+                            159,
+                            Face::Heavy,
+                            29,
+                            chrome::WHITE,
+                        );
+                    }
                     l.outline(OWN_CARD, chrome::GRAY);
                     l.left(
                         &format(format_args!("{:02}", group.own)),
@@ -943,7 +954,12 @@ impl Flow {
                         chrome::GRAY,
                     );
                     name(l, mesh.name.as_str(), 147, 213, false, 22);
-                    l.centred("THIS DEVICE  >", CENTRE, 255, Face::Mono, 14, chrome::GRAY);
+                    let (card, color) = if removed.is_some() {
+                        ("LEAVE THE OLD GROUP  >", chrome::ORANGE)
+                    } else {
+                        ("THIS DEVICE  >", chrome::GRAY)
+                    };
+                    l.centred(card, CENTRE, 255, Face::Mono, 14, color);
                     pair(l, HUB_ACTIONS, ["MEMBERS", "PAIR"]);
                     footer(l, COVER);
                 }
@@ -1041,10 +1057,7 @@ impl Flow {
                     chrome::ORANGE,
                 );
                 big(l, "LEAVE GROUP?", chrome::ORANGE);
-                copy(
-                    l,
-                    &["DELETE MEMBERSHIP HERE", "OTHERS KEEP YOUR MEMBER ENTRY"],
-                );
+                copy(l, &["DELETE MEMBERSHIP HERE", "OTHERS ARE TOLD BY RADIO"]);
                 action(l, "CONTINUE", ACTION);
                 footer(l, COVER);
             }
@@ -1075,7 +1088,7 @@ impl Flow {
                     l,
                     &[
                         "THIS DEVICE IS NO LONGER A MEMBER",
-                        "OTHERS MAY STILL LIST IT",
+                        "OTHERS DROP IT ONCE THEY HEAR",
                     ],
                 );
                 pair(l, ACTIONS, ["ADD", "JOIN"]);
@@ -1544,12 +1557,7 @@ fn member_detail(
     list.centred(&joined, CENTRE, 280, Face::Mono, 13, chrome::GRAY);
     let enabled = |on: bool| if on { chrome::WHITE } else { chrome::DISABLED };
     action_in(list, "MESSAGE", CONTACT[0], enabled(radio));
-    action_in(
-        list,
-        "FIND",
-        CONTACT[1],
-        enabled(member.coordinates.is_some()),
-    );
+    action_in(list, "FIND", CONTACT[1], enabled(face::placeable(member)));
     action_in(list, "REMOVE", REMOVE, chrome::ORANGE);
     footer(list, COVER);
 }
@@ -1629,9 +1637,9 @@ fn remove_confirm(
         format(format_args!("The member can still read the group"))
     };
     for (i, line) in [
-        "A group change will be scheduled.",
+        "This takes effect in some minutes.",
         &reads,
-        "until the switch.",
+        "until then. It cannot be undone.",
     ]
     .iter()
     .enumerate()

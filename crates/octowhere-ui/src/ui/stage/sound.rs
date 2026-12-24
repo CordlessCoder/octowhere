@@ -39,7 +39,7 @@ impl Stage {
         }
         let cue = match self.events.get(id).map(|event| event.kind) {
             Some(Kind::Gnss(Gnss::Fault { .. }) | Kind::Removed { .. }) => Cue::Warning,
-            Some(Kind::Removal(_)) => Cue::Notice,
+            Some(Kind::Removal(_) | Kind::Member { .. }) => Cue::Notice,
             Some(Kind::Messages { thread, .. }) if !self.reading(thread) => match thread {
                 Thread::Group => Cue::GroupMessage,
                 Thread::Member(..) => Cue::PrivateMessage,

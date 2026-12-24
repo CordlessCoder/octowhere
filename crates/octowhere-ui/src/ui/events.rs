@@ -14,8 +14,8 @@ use heapless::Vec;
 use super::{
     gesture::Micros,
     group::view::{
-        At, Carriage, Decline, IDS, MessagesView, Name, RemovalStage, RemovalView, RemovalsView,
-        Thread,
+        At, Carriage, Decline, IDS, MeshView, MessagesView, Name, RemovalStage, RemovalView,
+        RemovalsView, Role, Thread,
     },
     screens::GnssHealth,
 };
@@ -57,6 +57,12 @@ pub enum Kind {
     },
     /// A removal, by its new key, as last seen.
     Removal(RemovalView),
+    /// A member joined the group or left it, other than one added or removed from here.
+    Member {
+        id: u8,
+        name: Name,
+        joined: bool,
+    },
     /// Another member removed this device: who, and when this device was told.
     Removed {
         by: u8,
@@ -114,6 +120,7 @@ impl Event {
             Kind::Gnss(Gnss::Responding)
             | Kind::Messages { .. }
             | Kind::Delivery { .. }
+            | Kind::Member { .. }
             | Kind::Removed { .. } => None,
         }
     }
@@ -183,7 +190,7 @@ impl Sources {
             Kind::Gnss(_) => self.incident == Some(event.id),
             Kind::Removal(removal) => self.shown.contains(&Some(removal.key)),
             Kind::Removed { at, .. } => self.removed == Some(at),
-            Kind::Messages { .. } | Kind::Delivery { .. } => false,
+            Kind::Messages { .. } | Kind::Delivery { .. } | Kind::Member { .. } => false,
         }
     }
 }
@@ -219,6 +226,8 @@ pub struct Events {
     rivals: Option<[Id; 2]>,
     /// The latest messages waiting for their recipients, a few at most.
     waiting: Vec<Waiting, 8>,
+    /// The group's members when it was last looked at, by their devices: none in no group.
+    members: Vec<(u8, [u8; 8], Name), { IDS as usize }>,
 }
 
 impl Events {
@@ -636,7 +645,8 @@ impl Events {
     /// Follows the group's removals as member `own`'s device knows them, `None` in no group.
     /// Each request has an event by its new key: another member's is told of when it comes and
     /// when this device switches to it, and a rival whenever one is learned. This device's own
-    /// begins read, as does one first seen switched, which a restart brought back. Being
+    /// begins read, and is told of once it takes effect. One first seen switched, which a restart
+    /// brought back, begins read too. Being
     /// removed is an event of its own. Returns an event the user should be told of.
     pub fn removals(
         &mut self,
@@ -674,7 +684,7 @@ impl Events {
                             })
                         );
                     told = self
-                        .change(id, Kind::Removal(removal), theirs && switched, now)
+                        .change(id, Kind::Removal(removal), switched, now)
                         .or(told);
                 }
             }
@@ -693,6 +703,90 @@ impl Events {
             if !known {
                 told = self.add(Kind::Removed { by, name, at }, true, now).or(told);
             }
+        }
+        self.trim();
+        told
+    }
+
+    /// Whether a removal waits for the user: one another member asked for that this device has
+    /// not switched to, read or not, or the unread news that this device was removed.
+    #[must_use]
+    pub fn undecided(&self, own: Option<u8>) -> bool {
+        self.list.iter().any(|event| match event.kind {
+            Kind::Removal(removal) => {
+                Some(removal.remover) != own
+                    && matches!(removal.stage, RemovalStage::Pending { .. })
+            }
+            Kind::Removed { .. } => event.unread,
+            _ => false,
+        })
+    }
+
+    /// Follows who is in the group. Returns an event the user should be told of: a member that
+    /// joined since this device did, or one that left. One this device added has its pairing
+    /// screen, and one removed its removal's event.
+    pub fn members(&mut self, mesh: &MeshView, now: Micros) -> Option<Id> {
+        let Some(group) = &mesh.group else {
+            self.members.clear();
+            return None;
+        };
+        let same = self
+            .members
+            .iter()
+            .map(|&(id, device, _)| (id, device))
+            .eq(group.members().map(|(id, member)| (id, member.device)));
+        if same {
+            return None;
+        }
+        let present: Vec<_, { IDS as usize }> = group
+            .members()
+            .map(|(id, member)| (id, member.device, member.name))
+            .collect();
+        let before = core::mem::replace(&mut self.members, present);
+        // The first look at a group, and another group, say nothing of who came and went.
+        let own = group.member(group.own)?;
+        if !before.iter().any(|held| held.1 == own.device) {
+            return None;
+        }
+        let removed = |device: [u8; 8]| {
+            [mesh.removals.current, mesh.removals.rival]
+                .iter()
+                .flatten()
+                .any(|removal| removal.device == device)
+        };
+        let added_here = |mac| {
+            mesh.pairing
+                .as_ref()
+                .is_some_and(|pairing| pairing.role == Role::Add && pairing.peer == Some(mac))
+        };
+        let mut told = None;
+        for (id, member) in group.members() {
+            // The members here before this device arrive one by one after it joins.
+            let earlier = own.joined.is_some() && member.joined <= own.joined;
+            if before.iter().any(|held| held.1 == member.device)
+                || earlier
+                || removed(member.device)
+                || added_here(member.mac)
+            {
+                continue;
+            }
+            let kind = Kind::Member {
+                id,
+                name: member.name,
+                joined: true,
+            };
+            told = self.add(kind, true, now).or(told);
+        }
+        for (id, device, name) in before {
+            if group.members().any(|(_, member)| member.device == device) || removed(device) {
+                continue;
+            }
+            let kind = Kind::Member {
+                id,
+                name,
+                joined: false,
+            };
+            told = self.add(kind, true, now).or(told);
         }
         self.trim();
         told
@@ -744,7 +838,7 @@ impl Events {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::group::view::MessageView;
+    use crate::ui::group::view::{GroupView, MemberView, MessageView, Position};
 
     fn health(recovering: bool, failed_resets: u8) -> GnssHealth {
         GnssHealth {
@@ -983,6 +1077,100 @@ mod tests {
             rival,
             removed_by: None,
         }
+    }
+
+    /// A mesh in a group of these members, by id, each on the device of the same number and
+    /// joined at `joined`, this device member 0.
+    fn in_group(members: &[(u8, At)]) -> MeshView {
+        let mut group = GroupView {
+            own: 0,
+            members: [None; IDS as usize],
+        };
+        for &(id, joined) in members {
+            group.members[usize::from(id)] = Some(MemberView {
+                name: Name::from_mac(&[0, 0, 0, 0, 0, id]),
+                mac: [id; 6],
+                device: [id; 8],
+                joined: Some(joined),
+                heard: None,
+                position: Position::Never,
+                coordinates: None,
+            });
+        }
+        MeshView {
+            group: Some(group),
+            ..MeshView::default()
+        }
+    }
+
+    #[test]
+    fn a_member_joining_or_leaving_is_told_once() {
+        let mut events = Events::default();
+        assert_eq!(events.members(&in_group(&[(0, 50), (1, 10)]), 0), None);
+        // One that joined before this device is only learned late.
+        let learned = in_group(&[(0, 50), (1, 10), (2, 20)]);
+        assert_eq!(events.members(&learned, 1), None);
+        let joined = in_group(&[(0, 50), (1, 10), (2, 20), (3, 90)]);
+        let id = events.members(&joined, 2).expect("told");
+        assert!(matches!(
+            events.get(id).unwrap().kind,
+            Kind::Member {
+                id: 3,
+                joined: true,
+                ..
+            }
+        ));
+        assert_eq!(events.members(&joined, 3), None);
+        let id = events.members(&learned, 4).expect("told");
+        assert!(matches!(
+            events.get(id).unwrap().kind,
+            Kind::Member {
+                id: 3,
+                joined: false,
+                ..
+            }
+        ));
+        // Its own leaving is no news.
+        assert_eq!(events.members(&MeshView::default(), 5), None);
+        assert_eq!(events.members(&joined, 6), None);
+    }
+
+    #[test]
+    fn a_removed_member_is_not_said_to_have_left() {
+        let mut events = Events::default();
+        events.members(&in_group(&[(0, 50), (3, 90)]), 0);
+        let mut mesh = in_group(&[(0, 50)]);
+        mesh.removals = shown(Some(removal(1, 2, PENDING)), None);
+        assert_eq!(events.members(&mesh, 1), None);
+    }
+
+    #[test]
+    fn a_request_waits_for_a_decision_until_its_switch_even_once_read() {
+        let mut events = Events::default();
+        let theirs = shown(Some(removal(1, 2, PENDING)), None);
+        let id = events.removals(&theirs, Some(0), 0).unwrap();
+        events.read(id);
+        assert!(events.undecided(Some(0)));
+        assert!(!events.undecided(Some(2)), "its own request");
+        let switched = RemovalStage::Switched {
+            at: 1_000,
+            decline: Decline::Until(9_000),
+        };
+        events.removals(&shown(Some(removal(1, 2, switched)), None), Some(0), 1_000);
+        assert!(!events.undecided(Some(0)));
+    }
+
+    #[test]
+    fn this_devices_own_request_is_told_once_it_takes_effect() {
+        let mut events = Events::default();
+        events.removals(&shown(Some(removal(1, 0, PENDING)), None), Some(0), 0);
+        let switched = RemovalStage::Switched {
+            at: 1_000,
+            decline: Decline::Own,
+        };
+        let switched = shown(Some(removal(1, 0, switched)), None);
+        assert!(events.removals(&switched, Some(0), 1_000).is_some());
+        assert_eq!(events.removals(&switched, Some(0), 2_000), None);
     }
 
     #[test]

@@ -269,8 +269,8 @@ pub struct Stage {
     toast: Option<Toast>,
     /// An event to tell of once the finger that was down when it came lifts.
     held_toast: Option<events::Id>,
-    /// What lies over the screen after the last step: the toast, and whether the unread arc.
-    overlay: Option<(alloc::boxed::Box<List>, bool)>,
+    /// What lies over the screen after the last step: the toast, and the colour of the unread arc.
+    overlay: Option<(alloc::boxed::Box<List>, Option<Color>)>,
     overlay_spare: Option<alloc::boxed::Box<List>>,
     /// What the member face drew at the last step, while it shows, and a list to build it into
     /// next.
@@ -891,6 +891,10 @@ impl Stage {
             self.ring_event(id, now, &mut update);
             self.announce(id, now, &mut update);
         }
+        if let Some(id) = self.events.members(&self.mesh, now) {
+            self.ring_event(id, now, &mut update);
+            self.announce(id, now, &mut update);
+        }
         self.ring_pairing(now, &mut update);
 
         // A finger that has gone quiet stands in for the lift report the controller never sent.
@@ -1208,10 +1212,10 @@ impl Stage {
         if let Some((list, arc)) = &self.overlay {
             list.draw(&self.renderer, target)
                 .expect("drawing the toast failed");
-            if *arc {
+            if let Some(color) = *arc {
                 let arc = drawer::UNREAD_ARC;
                 crate::ui::stroke::draw_arc(
-                    arc.center, arc.radius, arc.width, arc.span, arc.color, target,
+                    arc.center, arc.radius, arc.width, arc.span, color, target,
                 );
             }
         }

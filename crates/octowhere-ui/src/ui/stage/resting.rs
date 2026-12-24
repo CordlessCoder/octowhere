@@ -330,6 +330,13 @@ impl Stage {
         // The battery moves with the minute's redraw rather than waking the panel on its own.
         // A stopped or unreadable clock has no minute to redraw on, so the stage's clock marks
         // its minutes instead.
+        if self
+            .overlay
+            .as_ref()
+            .is_some_and(|(_, arc)| *arc != self.arc())
+        {
+            self.track_overlay(now);
+        }
         let clock = &self.peripherals.clock;
         let (battery, taken) = self.shown_battery;
         let minute = now / MINUTE;

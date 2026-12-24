@@ -612,27 +612,28 @@ pub fn confirm(list: &mut List, removal: &RemovalView, slide: &Slide, show: &Sho
         16,
         COLUMN,
     );
-    let (heading, prose): (&str, [&str; 4]) = match removal.stage {
-        RemovalStage::Switched { .. } => (
-            "RETURN TO THE OLD GROUP",
-            [
-                "Positions, messages and changes",
-                "learned since the switch are lost.",
-                "Earlier records can return from",
-                "devices still in the old group.",
-            ],
-        ),
-        _ => (
-            "STAY IN THE OLD GROUP",
-            [
-                &keep,
-                "Other devices may switch away.",
-                "Declining here does not cancel",
-                "their group change.",
-            ],
-        ),
+    let prose: [&str; 4] = match removal.stage {
+        RemovalStage::Switched { .. } => [
+            "This device returns to the old group.",
+            "What it learned since the switch",
+            "is lost. Members who do not decline",
+            "too stay in the new group.",
+        ],
+        _ => [
+            &keep,
+            "The others switch to a new group",
+            "unless they decline too. Then you no",
+            "longer hear them, nor they you.",
+        ],
     };
-    centred(list, heading, 139, Face::Heavy, 21, chrome::ORANGE);
+    centred(
+        list,
+        "YOU MAY LOSE THE OTHERS",
+        139,
+        Face::Heavy,
+        21,
+        chrome::ORANGE,
+    );
     lines(list, &prose, 191, 16);
     slider(list, "SLIDE TO DECLINE", slide, show.now);
 }

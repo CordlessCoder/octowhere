@@ -7,6 +7,7 @@ use super::{
     Stage, Update,
     routing::{Route, mirrored},
 };
+use crate::chrome::{self, Color};
 use crate::ui::{
     drawer::{self, Drawer},
     events,
@@ -14,7 +15,7 @@ use crate::ui::{
     group::{
         Flow,
         layout::{Backdrop, List},
-        view::{GroupView, Request},
+        view::{GroupView, Name, Request},
     },
     members::{self, NoHeading, Tap},
     power_off,
@@ -43,6 +44,7 @@ pub(super) struct MembersFrom {
     pub(super) heading: Option<u16>,
     pub(super) without: Option<NoHeading>,
     pub(super) radio: bool,
+    pub(super) removed_by: Option<Name>,
     pub(super) selected: Option<[u8; 8]>,
 }
 
@@ -270,6 +272,7 @@ impl Stage {
         let mut list = self.members_spare.take().unwrap_or_else(new_list);
         self.member = members::build(&self.members_context(now), &self.renderer, &mut list);
         let without = self.without_heading();
+        let removed_by = self.mesh.removals.removed_by.map(|(_, name, _)| name);
         // The member the build chose draws the same face as the one it was asked for.
         match &mut self.members_from {
             Some(from) => {
@@ -278,6 +281,7 @@ impl Stage {
                 from.heading = self.true_heading;
                 from.without = without;
                 from.radio = self.mesh.radio;
+                from.removed_by = removed_by;
                 from.selected = self.member;
             }
             None => {
@@ -287,6 +291,7 @@ impl Stage {
                     heading: self.true_heading,
                     without,
                     radio: self.mesh.radio,
+                    removed_by,
                     selected: self.member,
                 }));
             }
@@ -306,6 +311,7 @@ impl Stage {
             && from.heading == self.true_heading
             && from.without == self.without_heading()
             && from.radio == self.mesh.radio
+            && from.removed_by == self.mesh.removals.removed_by.map(|(_, name, _)| name)
             && from.selected == self.member
     }
 
@@ -343,6 +349,7 @@ impl Stage {
             heading: self.true_heading,
             without: self.without_heading(),
             radio: self.mesh.radio,
+            removed_by: self.mesh.removals.removed_by.map(|(_, name, _)| name),
             selected: self.member,
             now,
         }
@@ -364,6 +371,26 @@ impl Stage {
         }
     }
 
+    /// The colour of the arc along the bottom, while there is one: orange while a removal waits
+    /// for the user's decision, white while anything is unread.
+    pub(super) fn arc(&self) -> Option<Color> {
+        if self.startup.is_some() || self.power_off.is_some() || self.drawer_covers() {
+            return None;
+        }
+        if self
+            .events
+            .undecided(self.mesh.group.as_ref().map(|group| group.own))
+        {
+            return Some(chrome::ORANGE);
+        }
+        let unread = self.events.unread() > 0
+            || self
+                .messages
+                .as_deref()
+                .is_some_and(|messages| messages.unread() > 0);
+        unread.then_some(chrome::WHITE)
+    }
+
     /// Works out what lies over the screen this step, the toast and the unread arc, and damages
     /// where that changed.
     pub(super) fn track_overlay(&mut self, now: Micros) {
@@ -372,18 +399,12 @@ impl Stage {
             || (self.drawer_covers() && !self.writing());
         let (before, arc_before) = match self.overlay.take() {
             Some((list, arc)) => (Some(list), arc),
-            None => (None, false),
+            None => (None, None),
         };
         let mut list = self.overlay_spare.take().unwrap_or_else(new_list);
         list.clear();
         list.set_backdrop(Backdrop::None);
-        let arc = !covered
-            && !self.drawer_covers()
-            && (self.events.unread() > 0
-                || self
-                    .messages
-                    .as_deref()
-                    .is_some_and(|messages| messages.unread() > 0));
+        let arc = self.arc();
         if !covered
             && let Some(toast) = self.toast
             && let Some(event) = self.events.get(toast.event)

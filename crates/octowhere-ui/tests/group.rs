@@ -9,7 +9,7 @@ use embedded_graphics::prelude::Point;
 use octowhere_ui::{
     chrome::{Clip, Dirty, FB},
     ui::{
-        group::view::{Done, End, MeshView, Phase, Reason, Refusal, Refused, Role},
+        group::view::{Done, End, MeshView, Phase, Position, Reason, Refusal, Refused, Role},
         rest::{Rest, Timeout},
         screens::{PeripheralState, Screen},
         stage::{Key, Stage},
@@ -521,7 +521,10 @@ fn quietest(coordinates: Option<(i32, i32)>) -> (Driver<'static>, u8) {
     let id = (0..8)
         .find(|&id| id != group.own && group.member(id).unwrap().heard.is_none())
         .expect("one never heard");
-    group.members[usize::from(id)].as_mut().unwrap().coordinates = coordinates;
+    let member = group.members[usize::from(id)].as_mut().unwrap();
+    if coordinates.is_some() {
+        (member.position, member.coordinates) = (Position::Unknown, coordinates);
+    }
     driver.wait(100_000);
     tap(&mut driver, MEMBERS.0, MEMBERS.1);
     tap(&mut driver, 233, 240);
