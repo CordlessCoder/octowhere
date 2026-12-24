@@ -657,7 +657,10 @@ fn crowd(
         let n = rims.len();
         let overlap = |i: usize| {
             let (a, b) = (&rims[i], &rims[(i + 1) % n]);
-            gap - signed(b.start + b.covers.0 - (a.start + a.covers.1))
+            // The rim between the two is never negative, so an empty stretch past half the rim
+            // is not taken for an overlap.
+            let between = around(b.start - (a.start + a.extent));
+            gap - (between + b.covers.0 - (a.covers.1 - a.extent))
         };
         let Some(i) = (0..n)
             .map(|i| (i, overlap(i)))

@@ -524,3 +524,23 @@ fn the_member_face_shows_the_same_stepped_only_for_the_motion_it_asks_for() {
         "stepped for {stepped} of 150 samples"
     );
 }
+
+/// With everyone in one half of the horizon, the empty other half is no overlap: each member
+/// with room keeps its own label, and no sector forms.
+#[test]
+fn members_in_one_half_of_the_horizon_keep_their_own_nodes() {
+    for bearings in [[20.0, 60.0, 100.0, 140.0], [300.0, 340.0, 20.0, 70.0]] {
+        let mut placed = PLACED;
+        for (member, bearing) in placed.iter_mut().zip(bearings) {
+            member.0 = bearing;
+        }
+        let driver = start(|now| Some(group(&placed, now)));
+        let shown: Vec<_> = driver.stage.members_text().collect();
+        assert!(
+            !shown
+                .iter()
+                .any(|text| text.starts_with("SECTOR") || text.contains("PEERS")),
+            "{bearings:?}: {shown:?}"
+        );
+    }
+}
