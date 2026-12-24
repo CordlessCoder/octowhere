@@ -20,7 +20,7 @@ use octowhere::{
     settings,
     util::{Swap, SwapThread},
 };
-use static_cell::StaticCell;
+use static_cell::{ConstStaticCell, StaticCell};
 
 use crate::PSRAM_HEAP;
 
@@ -43,7 +43,8 @@ pub struct Panel {
 /// One core's half of the frame exchange.
 pub type Frames = SwapThread<'static, SwapState<&'static esp_alloc::EspHeap>>;
 
-static mut CORE1_STACK: esp_hal::system::Stack<8192> = esp_hal::system::Stack::new();
+static CORE1_STACK: ConstStaticCell<esp_hal::system::Stack<8192>> =
+    ConstStaticCell::new(esp_hal::system::Stack::new());
 static CORE1_EXECUTOR: StaticCell<esp_rtos::embassy::Executor> = StaticCell::new();
 static SWAP: StaticCell<Swap<SwapState<&esp_alloc::EspHeap>>> = StaticCell::new();
 /// Set by core 1 once the panel has started, for the frame loop's first step.
@@ -265,17 +266,11 @@ pub fn start(
 ) -> Frames {
     let swap = SWAP.init_with(|| Swap::new(SwapState::new(), SwapState::new()));
     let (frame_loop, display) = swap.split();
-    esp_rtos::start_second_core(
-        cpu,
-        interrupt,
-        // SAFETY: This static mut value must not be accessed ever again, anywhere
-        unsafe { &mut CORE1_STACK },
-        move || {
-            let executor = CORE1_EXECUTOR.init_with(esp_rtos::embassy::Executor::new);
-            executor.run(|spawner| {
-                spawner.spawn(second_core(panel, display).unwrap());
-            })
-        },
-    );
+    esp_rtos::start_second_core(cpu, interrupt, CORE1_STACK.take(), move || {
+        let executor = CORE1_EXECUTOR.init_with(esp_rtos::embassy::Executor::new);
+        executor.run(|spawner| {
+            spawner.spawn(second_core(panel, display).unwrap());
+        })
+    });
     frame_loop
 }

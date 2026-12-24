@@ -198,11 +198,9 @@ impl<'s, T> SwapThread<'s, T> {
     }
 }
 
+// SAFETY: each handoff transfers exclusive access to a `T` across threads.
 unsafe impl<T: Send> Send for Swap<T> {}
 unsafe impl<T: Send> Sync for Swap<T> {}
-// Each handoff transfers exclusive access to T across threads.
-unsafe impl<T: Send> Send for SwapThread<'_, T> {}
-unsafe impl<T: Send> Sync for SwapThread<'_, T> {}
 
 /// A touch read, as the queue to the frame loop weighs it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

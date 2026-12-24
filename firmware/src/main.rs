@@ -2,8 +2,6 @@
 #![feature(allocator_api)]
 #![no_std]
 #![no_main]
-// Now defaults to deny in Rust-2024, however abusing statics is necessary in the embedded world.
-#![expect(static_mut_refs)]
 // These replace the frame loop or the mesh, and leave what they replace unused.
 #![cfg_attr(
     any(
@@ -107,9 +105,8 @@ fn psram_messages() -> &'static mut octowhere::ui::group::view::MessagesView {
 
 #[esp_hal::main]
 fn main() -> ! {
-    let mut executor = esp_rtos::embassy::Executor::new();
-    let executor: &'static mut esp_rtos::embassy::Executor =
-        unsafe { core::mem::transmute(&mut executor) };
+    static EXECUTOR: StaticCell<esp_rtos::embassy::Executor> = StaticCell::new();
+    let executor = EXECUTOR.init_with(esp_rtos::embassy::Executor::new);
     executor.run(|spawner| {
         spawner.spawn(async_main(spawner).unwrap());
     })
@@ -223,6 +220,7 @@ async fn async_main(spawner: Spawner) {
         flash_frequency: esp_hal::psram::FlashFreq::FlashFreq80m,
         ram_frequency: esp_hal::psram::SpiRamFreq::Freq80m,
     };
+    // SAFETY: the PSRAM is mapped for as long as the firmware runs, and only this heap uses it.
     unsafe {
         let psram = esp_hal::psram::Psram::new(peripherals.PSRAM, psram_config);
         let (start, size) = psram.raw_parts();
