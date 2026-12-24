@@ -336,9 +336,9 @@ image crossed into. Measure from `firmware/` with `espflash save-image --chip es
 --flash-size 16mb --partition-table partitions.csv <elf> <out>`; without those two options it
 assumes 4 MB of flash and the default table. The time zone
 data is about 390 KB of that, and its boundary tolerance in `tools/tz-data.py` is the lever: the
-bench branch `bench/tz-boundary-size` tabulates size against accuracy. Martian Mono Bold with
-all of printable ASCII is about 54 KB; subsetting it to the glyphs the compass uses is the other
-lever.
+bench branch `bench/tz-boundary-size` tabulates size against accuracy. PP Fraktion Mono Bold with
+all of printable ASCII was about 54 KB; its replacement, Martian Mono Bold, is not measured.
+Subsetting it to the glyphs in use is the other lever.
 
 `panic = "immediate-abort"` is the size lever, and it is not taken. It needs
 `cargo-features = ["panic-immediate-abort"]` restored to unlock it, which costs the drift check

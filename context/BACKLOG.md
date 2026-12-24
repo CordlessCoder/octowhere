@@ -332,7 +332,7 @@ until the feature set is complete, because profiling an incomplete firmware pric
   thin across many short spans. The candidates are a GDMA memory-to-memory clear, or core 1
   clearing a buffer after flushing it. Either changes the buffer hand-off in `util::Swap`, and
   partial redraws rely on a buffer keeping its own pixels, so only damaged spans may be cleared.
-- Subset Martian Mono Bold to the glyphs in use, to recover some of the 54 KB it added.
+- Subset Martian Mono Bold to the glyphs in use. The face before it added 54 KB.
 - Shorten the GNSS time to first fix (owner, 2026-09-28). The command details are in
   `docs/datasheets/LC76G_AGNSS_Application_Note_V1.1.pdf`. The firmware already sends the RTC's
   time after a reset or power-on, resets the module only when it does not answer, and saves its
