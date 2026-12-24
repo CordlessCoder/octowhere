@@ -1,0 +1,12 @@
+[package]
+name = "octowhere-sound"
+version = "0.1.0"
+edition = "2024"
+description = "The sounds octowhere makes, as samples made on the fly, free of board dependencies"
+
+[features]
+defmt = ["dep:defmt"]
+
+[dependencies]
+defmt = { version = "1.1.1", optional = true }
+libm = "0.2.16"
