@@ -1,0 +1,361 @@
+//! What lies over the faces, the drawer and the toasts, and the member face, which is a list as
+//! they are.
+
+use embedded_graphics::prelude::Point;
+
+use super::{
+    Stage, Update,
+    routing::{Route, mirrored},
+};
+use crate::ui::{
+    drawer::{self, Drawer},
+    events,
+    gesture::{GestureEvent, Micros},
+    group::{
+        Flow,
+        layout::{Backdrop, List},
+        view::{GroupView, Request},
+    },
+    members::{self, Tap},
+    power_off,
+    rest::Rest,
+    screens::{Gnss, Screen},
+    second::{Effects, Page},
+};
+
+/// How long a toast shows while nothing touches the screen.
+pub(super) const TOAST_FOR: Micros = 5_000_000;
+
+/// A toast telling of an event, and when it showed. A toast that woke the screen keeps how it
+/// rested, to rest that way again when it times out untouched.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Toast {
+    pub(super) event: events::Id,
+    pub(super) since: Micros,
+    pub(super) woke: Option<power_off::Prior>,
+}
+
+/// What the member face is built from besides the time, which its list's due time covers.
+#[derive(PartialEq)]
+pub(super) struct MembersFrom {
+    pub(super) group: Option<GroupView>,
+    pub(super) gnss: Gnss,
+    pub(super) heading: Option<u16>,
+    pub(super) selected: Option<[u8; 8]>,
+}
+
+/// An empty list on the heap, built outside the step so its frame never holds one.
+#[inline(never)]
+pub(super) fn new_list() -> alloc::boxed::Box<List> {
+    alloc::boxed::Box::default()
+}
+
+impl Stage {
+    /// Tells the user of event `id`: a toast over whatever shows, which wakes a resting screen.
+    /// A finger already down keeps the screen as it is until it lifts. Nothing shows during the
+    /// start-up or the power-off, or over the drawer, whose list shows the event itself.
+    pub(super) fn announce(&mut self, id: events::Id, now: Micros, update: &mut Update) {
+        if self.startup.is_some() || self.power_off.is_some() || self.drawer.is_some() {
+            return;
+        }
+        if self.raw_touch[0].is_some() || self.gesture.in_contact() {
+            self.held_toast = Some(id);
+            return;
+        }
+        let woke = (self.rest != Rest::Awake).then_some(power_off::Prior {
+            rest: self.rest,
+            level: self.shown_level,
+            at: now,
+        });
+        // A toast already up keeps the rest it woke the screen from.
+        let woke = self.toast.and_then(|toast| toast.woke).or(woke);
+        // Over whatever the screen rested on, without the entry a wake by the user runs.
+        self.enter(Rest::Awake, now, update);
+        self.toast = Some(Toast {
+            event: id,
+            since: now,
+            woke,
+        });
+    }
+
+    /// Shows a toast held for a finger once it lifts, and ends one that has shown long enough,
+    /// resting the screen again as it was. Any touch ends it, keeping the screen awake.
+    pub(super) fn step_toast(&mut self, event: &GestureEvent, now: Micros, update: &mut Update) {
+        if !self.in_contact()
+            && let Some(id) = self.held_toast.take()
+        {
+            self.announce(id, now, update);
+        }
+        let Some(toast) = self.toast else {
+            return;
+        };
+        if matches!(event, GestureEvent::Down(_)) {
+            if !matches!(event, GestureEvent::Down(point) if self.toast_area().contains(*point)) {
+                self.toast = None;
+            }
+            return;
+        }
+        if now >= toast.since + TOAST_FOR {
+            self.toast = None;
+            if let Some(prior) = toast.woke {
+                self.rest_again(prior, now, update);
+                self.step_always_on(now);
+            }
+        }
+    }
+
+    /// Where the toast shows: lower on the faces, or compact at the top while a keyboard shows.
+    pub(super) fn toast_area(&self) -> embedded_graphics::primitives::Rectangle {
+        if self.typing() {
+            drawer::TOAST_COMPACT
+        } else {
+            drawer::TOAST
+        }
+    }
+
+    pub(super) fn typing(&self) -> bool {
+        matches!(&self.page, Some((Page::Group(flow), _)) if flow.typing())
+    }
+
+    /// Opens the drawer at the toast's event when a tap lands on the toast.
+    pub(super) fn toast_tapped(&mut self, event: &GestureEvent, now: Micros) -> bool {
+        let (Some(toast), GestureEvent::Tap(point)) = (self.toast, event) else {
+            return false;
+        };
+        if !self.toast_area().contains(*point) {
+            return false;
+        }
+        self.toast = None;
+        self.events.read(toast.event);
+        let mut drawer = Drawer::at_event(toast.event, &self.events);
+        drawer.keep_draft(self.kept_draft.take());
+        self.drawer = Some(drawer);
+        self.drawer_sheet.go(true, now);
+        true
+    }
+
+    /// Sends a gesture to the drawer, or to its travel while a drag moves it.
+    pub(super) fn route_drawer(
+        &mut self,
+        event: &GestureEvent,
+        now: Micros,
+        effects: &mut Effects,
+    ) {
+        if self.route == Some(Route::Drawer) {
+            match *event {
+                GestureEvent::DragMove(drag) => self.drawer_sheet.drag(&mirrored(&drag)),
+                GestureEvent::DragEnd(drag) => {
+                    self.route = None;
+                    self.drawer_sheet.release(&mirrored(&drag), now);
+                }
+                _ => {}
+            }
+            return;
+        }
+        if !self.drawer_sheet.is_open() {
+            if matches!(event, GestureEvent::Down(_)) {
+                self.drawer_sheet.finish();
+            }
+            return;
+        }
+        let Some(drawer) = &mut self.drawer else {
+            return;
+        };
+        let mail = drawer::Mail {
+            messages: self.messages.as_deref(),
+            group: self.mesh.group.as_ref(),
+            font: &self.renderer,
+        };
+        match drawer.handle(event, &mut self.events, &mail, now) {
+            drawer::Exit::Stay => {}
+            drawer::Exit::Close => self.drawer_sheet.go(false, now),
+            drawer::Exit::Pull => {
+                if let GestureEvent::DragStart(drag) = event {
+                    self.route = Some(Route::Drawer);
+                    self.drawer_sheet.grab(&mirrored(drag));
+                }
+            }
+            drawer::Exit::Members => self.open_group(Flow::members(), now, effects),
+            drawer::Exit::Leave => self.open_group(Flow::leave(), now, effects),
+            drawer::Exit::Send { to, text } => effects.mesh = Some(Request::Send { to, text }),
+            drawer::Exit::Keep { key } => effects.mesh = Some(Request::Keep { key }),
+        }
+    }
+
+    /// Shuts the drawer at once.
+    pub(super) fn close_drawer(&mut self) {
+        if let Some(mut drawer) = self.drawer.take() {
+            self.kept_draft = drawer.take_draft();
+            self.drawer_list = None;
+            self.drawer_sheet.set(false);
+            self.changed.make_full();
+        }
+    }
+
+    pub(super) fn drawer_context(&self, now: Micros) -> drawer::Context<'_> {
+        drawer::Context {
+            events: &self.events,
+            gnss: &self.peripherals.gnss,
+            mesh: &self.mesh,
+            messages: self.messages.as_deref(),
+            now,
+            breath: self.breath,
+            font: &self.renderer,
+        }
+    }
+
+    /// Builds what the drawer shows this step, while it shows or moves, and returns what it
+    /// showed the step before.
+    pub(super) fn build_drawer(&mut self, now: Micros) -> Option<alloc::boxed::Box<List>> {
+        let Some(drawer) = &self.drawer else {
+            return self.drawer_list.take();
+        };
+        let mut list = self.drawer_spare.take().unwrap_or_else(new_list);
+        list.clear();
+        drawer.view(&mut list, &self.drawer_context(now));
+        self.breathing |= self.rest == Rest::Awake;
+        self.drawer_list.replace(list)
+    }
+
+    /// Builds the member face this step, while it shows on the faces, and returns what it drew
+    /// the step before.
+    pub(super) fn build_members(&mut self, now: Micros) -> Option<alloc::boxed::Box<List>> {
+        let view = self.pager.view();
+        let shows = self.page.is_none()
+            && !self.sheet.is_open()
+            && !self.drawer_covers()
+            && (self.screen == Screen::Members
+                || view
+                    .neighbour
+                    .is_some_and(|(page, _)| Screen::ALL[page] == Screen::Members));
+        self.true_heading = members::hold(
+            self.true_heading,
+            members::true_heading(&self.peripherals.compass, self.declination),
+        );
+        self.members_kept = false;
+        if !shows {
+            return self.members_list.take();
+        }
+        if self.members_unchanged(now) {
+            self.members_kept = true;
+            #[cfg(debug_assertions)]
+            self.check_kept_members(now);
+            return None;
+        }
+        let mut list = self.members_spare.take().unwrap_or_else(new_list);
+        self.member = members::build(&self.members_context(now), &self.renderer, &mut list);
+        // The member the build chose draws the same face as the one it was asked for.
+        match &mut self.members_from {
+            Some(from) => {
+                from.group = self.mesh.group;
+                from.gnss = self.peripherals.gnss;
+                from.heading = self.true_heading;
+                from.selected = self.member;
+            }
+            None => {
+                self.members_from = Some(alloc::boxed::Box::new(MembersFrom {
+                    group: self.mesh.group,
+                    gnss: self.peripherals.gnss,
+                    heading: self.true_heading,
+                    selected: self.member,
+                }));
+            }
+        }
+        self.members_list.replace(list)
+    }
+
+    /// Whether the member face would be built as it was last time: from the same group, fix,
+    /// heading and selection, before any age it shows moves on.
+    pub(super) fn members_unchanged(&self, now: Micros) -> bool {
+        let (Some(list), Some(from)) = (&self.members_list, &self.members_from) else {
+            return false;
+        };
+        list.due().is_none_or(|due| now < due)
+            && from.group == self.mesh.group
+            && from.gnss == self.peripherals.gnss
+            && from.heading == self.true_heading
+            && from.selected == self.member
+    }
+
+    /// Builds the member face it kept again, and checks it came out the same.
+    #[cfg(debug_assertions)]
+    pub(super) fn check_kept_members(&mut self, now: Micros) {
+        let mut list = self.members_spare.take().unwrap_or_else(new_list);
+        let member = members::build(&self.members_context(now), &self.renderer, &mut list);
+        debug_assert!(
+            self.members_list.as_deref() == Some(&*list) && member == self.member,
+            "the member face changed while what it is built from did not"
+        );
+        self.members_spare = Some(list);
+    }
+
+    pub(super) fn members_context(&self, now: Micros) -> members::Context<'_> {
+        members::Context {
+            group: self.mesh.group.as_ref(),
+            gnss: &self.peripherals.gnss,
+            heading: self.true_heading,
+            selected: self.member,
+            now,
+        }
+    }
+
+    /// Takes a tap on the member face: the next member, or the screen that lists them.
+    pub(super) fn tap_members(&mut self, point: Point, now: Micros) {
+        match members::tap(&self.members_context(now), point) {
+            Some(Tap::Select(device)) => self.member = Some(device),
+            Some(Tap::Members) => {
+                self.sheet.set(true);
+                self.page = Some((Page::Group(Flow::members()), now));
+            }
+            Some(Tap::Group) => {
+                self.sheet.set(true);
+                self.page = Some((Page::Group(Flow::group()), now));
+            }
+            None => {}
+        }
+    }
+
+    /// Works out what lies over the screen this step, the toast and the unread arc, and damages
+    /// where that changed.
+    pub(super) fn track_overlay(&mut self, now: Micros) {
+        let covered = self.startup.is_some() || self.power_off.is_some() || self.drawer_covers();
+        let (before, arc_before) = match self.overlay.take() {
+            Some((list, arc)) => (Some(list), arc),
+            None => (None, false),
+        };
+        let mut list = self.overlay_spare.take().unwrap_or_else(new_list);
+        list.clear();
+        list.set_backdrop(Backdrop::None);
+        let arc = !covered
+            && (self.events.unread() > 0
+                || self
+                    .messages
+                    .as_deref()
+                    .is_some_and(|messages| messages.unread() > 0));
+        if !covered
+            && let Some(toast) = self.toast
+            && let Some(event) = self.events.get(toast.event)
+        {
+            drawer::toast(&mut list, &event, &self.drawer_context(now), self.typing());
+        }
+        if arc_before != arc {
+            self.changed.add(crate::ui::stroke::arc_bounds(
+                drawer::UNREAD_ARC.center,
+                drawer::UNREAD_ARC.radius,
+                drawer::UNREAD_ARC.width,
+                drawer::UNREAD_ARC.span,
+            ));
+        }
+        let toast_changed = match &before {
+            Some(before) => **before != *list,
+            None => !list.items().is_empty(),
+        };
+        if toast_changed {
+            // A toast that comes, goes or changes uncovers whatever lies under it.
+            self.changed.add(drawer::TOAST);
+            self.changed.add(drawer::TOAST_COMPACT);
+        }
+        self.overlay = Some((list, arc));
+        self.overlay_spare = before;
+    }
+}

@@ -1,0 +1,394 @@
+//! The screen timeout and the levels it steps through, the power key, waking, and powering off.
+
+use super::{Key, MINUTE, Stage, Touch, TouchGesture, Update};
+use crate::ui::{
+    always_on,
+    gesture::Micros,
+    power_off::{self, Answer, PowerOff},
+    rest::{self, Fade, Rest},
+    screens::Screen,
+    second::Page,
+};
+
+/// How long without a cover report before another cover is a new hand. The controller does not
+/// always report the hand lifting, and a held hand repeats its report up to about 180 ms apart.
+/// Covering again after lifting took about 350 ms.
+pub(super) const COVER_REARM: Micros = 260_000;
+
+impl Stage {
+    /// Whether `touch` is a hand newly covering the screen, rather than one still held there.
+    pub(super) fn new_cover(&mut self, touch: Touch, now: Micros) -> bool {
+        let fresh = self
+            .covered_at
+            .is_none_or(|at| now.saturating_sub(at) >= COVER_REARM);
+        match touch {
+            Touch::Cover => self.covered_at = Some(now),
+            // A finger means the hand has gone. A report without one does not: the controller
+            // sends unreadable reports while a hand is held, and those arrive as no contacts.
+            Touch::Contacts(contacts) if contacts.iter().any(Option::is_some) => {
+                self.covered_at = None;
+            }
+            Touch::Contacts(_) | Touch::Lifted(_) | Touch::Gesture(_) => {}
+        }
+        touch == Touch::Cover && fresh
+    }
+
+    /// Acts on the power key. A short press rests the screen, or wakes it, and cancels the
+    /// power-off confirmation; a long one wakes the screen onto the confirmation.
+    pub(super) fn press(&mut self, key: Key, now: Micros, update: &mut Update) {
+        if self
+            .power_off
+            .as_ref()
+            .is_some_and(|power_off| power_off.confirmed().is_some())
+        {
+            return;
+        }
+        // Either press ends a pairing before it rests the screen or asks to power off.
+        if let Some((Page::Group(flow), _)) = &mut self.page {
+            flow.interrupt(&self.mesh, &mut update.mesh);
+        }
+        let (prior, prior_level) = (self.rest, self.shown_level);
+        let resting = prior != Rest::Awake;
+        if resting {
+            self.wake(now, update);
+        }
+        match key {
+            Key::Short => {
+                if self.power_off.take().is_some() {
+                    self.forget_drawn();
+                }
+                if !resting {
+                    self.sleep(now, update);
+                }
+            }
+            Key::Long if self.power_off.is_none() => {
+                self.drop_drag(now);
+                let prior = power_off::Prior {
+                    rest: prior,
+                    level: prior_level,
+                    at: now,
+                };
+                let shown = match prior.rest {
+                    Rest::AlwaysOn | Rest::Off => self.entry_from + rest::WAKE_FADE,
+                    Rest::Dimmed { .. } | Rest::Darkening { .. } => now + rest::WAKE_FADE,
+                    Rest::Awake => now,
+                };
+                self.power_off = Some(PowerOff::new(shown, prior));
+                self.changed.make_full();
+            }
+            Key::Long => {}
+        }
+    }
+
+    /// Acts on the BOOT key, which has no behaviour designed yet.
+    #[expect(clippy::unused_self, reason = "the BOOT key's behaviour goes here")]
+    pub(super) fn press_boot(&self, _key: Key) {}
+
+    /// Rests the screen at once, on the always-on face or off, without the timeout's dim.
+    pub(super) fn sleep(&mut self, now: Micros, update: &mut Update) {
+        // With no dim shown first, the always-on face follows the stored level rather than one
+        // still being edited.
+        self.level = self.peripherals.brightness;
+        let to = if self.peripherals.always_on.is_on() {
+            Rest::AlwaysOn
+        } else {
+            Rest::Off
+        };
+        self.enter(to, now, update);
+    }
+
+    /// Moves the screen to `to`. Every change of rest goes through here.
+    ///
+    /// A wake restarts the timeout, and a finger down as it wakes does nothing else. From a dim
+    /// it fades back up over what shows. From the always-on face or off it shows what lay
+    /// under them, at the stored level, once the panel is out of sleep; [`wake`](Self::wake)
+    /// moves on to a face from there.
+    ///
+    /// A dim or darkening begun at `since` fades on for the time it has left. The always-on
+    /// face and off come at once, and take away what would show over the face or wake to the
+    /// panel again.
+    pub(super) fn enter(&mut self, to: Rest, now: Micros, update: &mut Update) {
+        let from = core::mem::replace(&mut self.rest, to);
+        match to {
+            Rest::Awake if from == Rest::Awake => {}
+            Rest::Awake => {
+                self.restart(now);
+                self.swallowed = self.raw_touch[0].is_some();
+                let mut start = now;
+                if matches!(from, Rest::AlwaysOn | Rest::Off) {
+                    self.entry_from = now;
+                    if from == Rest::Off {
+                        update.display_on = Some(true);
+                        self.entry_from += rest::PANEL_WAKE;
+                    }
+                    start = self.entry_from;
+                    self.drawn_always_on = None;
+                    self.shift.advance(now);
+                    self.level = self.peripherals.brightness;
+                    self.changed.make_full();
+                }
+                self.fade_to(self.level, rest::WAKE_FADE, start);
+            }
+            Rest::Dimmed { since } => {
+                self.fade_on(rest::dim_level(self.level), rest::DIM_FADE, since, now);
+            }
+            Rest::Darkening { since } => self.fade_on(0, rest::OFF_FADE, since, now),
+            Rest::AlwaysOn | Rest::Off => {
+                self.drop_drag(now);
+                self.close_drawer();
+                self.toast = None;
+                self.fade = None;
+                if to == Rest::AlwaysOn {
+                    self.drawn_always_on = None;
+                    update.brightness = Some(self.peripherals.always_on.level(self.level));
+                } else {
+                    update.brightness = Some(0);
+                    update.display_on = Some(false);
+                }
+            }
+        }
+    }
+
+    /// Steps the power-off confirmation, which takes every touch while it shows and holds the
+    /// timeout.
+    pub(super) fn step_power_off(
+        &mut self,
+        now: Micros,
+        touch: Option<Touch>,
+        update: &mut Update,
+    ) {
+        self.restart(now);
+        // After the answer, so that a cancel turns a fade back before it moves on.
+        self.answer_power_off(now, touch, update);
+        self.step_fade(now, update);
+    }
+
+    pub(super) fn answer_power_off(
+        &mut self,
+        now: Micros,
+        touch: Option<Touch>,
+        update: &mut Update,
+    ) {
+        if self.raw_touch[0].is_none() {
+            self.swallowed = false;
+        }
+        let event = self.gesture(touch, now);
+        let cover = touch.is_some_and(|touch| self.new_cover(touch, now));
+        let powered_off = self.powered_off;
+        let Some(power_off) = &mut self.power_off else {
+            return;
+        };
+        if let Some(confirmed) = power_off.confirmed() {
+            if !powered_off && now >= confirmed + power_off::FADE {
+                self.powered_off = true;
+                update.power_off = true;
+                update.display_on = Some(false);
+            }
+            return;
+        }
+        if self.raw_touch[0].is_some() {
+            power_off.touched(now);
+        }
+        let before = power_off.clone();
+        let answer = if cover || power_off.deadline().is_some_and(|deadline| now >= deadline) {
+            Answer::Cancel
+        } else {
+            power_off.handle(&event, now)
+        };
+        let changed = *power_off != before;
+        let prior = power_off.prior();
+        match answer {
+            Answer::Stay if changed => self.changed.add(power_off::SLIDER),
+            Answer::Stay => {}
+            Answer::Cancel => {
+                self.power_off = None;
+                self.forget_drawn();
+                self.rest_again(prior, now, update);
+                self.step_always_on(now);
+            }
+            Answer::Confirm => {
+                self.fade_to(0, power_off::FADE, now);
+                self.changed.make_full();
+            }
+        }
+    }
+
+    /// Puts the screen back the way it showed before the power key woke it. A dim or darkening
+    /// comes back at the level it had reached and carries on with the time it had left.
+    pub(super) fn rest_again(&mut self, prior: power_off::Prior, now: Micros, update: &mut Update) {
+        let to = match prior.rest {
+            Rest::Awake => return,
+            Rest::AlwaysOn | Rest::Off => return self.sleep(now, update),
+            Rest::Dimmed { since } => Rest::Dimmed {
+                since: now - (prior.at - since),
+            },
+            Rest::Darkening { since } => Rest::Darkening {
+                since: now - (prior.at - since),
+            },
+        };
+        self.shown_level = prior.level;
+        update.brightness = Some(prior.level);
+        self.enter(to, now, update);
+    }
+
+    /// Forgets what each screen showed, so the next step redraws in full.
+    pub(super) fn forget_drawn(&mut self) {
+        self.drawn = None;
+        self.changed.make_full();
+    }
+
+    /// Restarts the timeout timer.
+    pub(super) fn restart(&mut self, now: Micros) {
+        self.active_since = now;
+        self.heading_anchor = self.peripherals.compass.heading_decidegrees;
+    }
+
+    /// Whether the compass shows and its heading has turned far enough to count as use.
+    pub(super) fn heading_moved(&mut self, face_shows: bool) -> bool {
+        let heading = self.peripherals.compass.heading_decidegrees;
+        if !face_shows || !matches!(self.screen, Screen::Compass | Screen::Members) {
+            return false;
+        }
+        match (self.heading_anchor, heading) {
+            (Some(anchor), Some(heading)) => {
+                rest::heading_apart(anchor, heading) > rest::HEADING_RESTART
+            }
+            (None, Some(_)) => {
+                self.heading_anchor = heading;
+                false
+            }
+            _ => false,
+        }
+    }
+
+    /// Wakes the screen on a contact, and takes a dimmed screen on to rest. Returns whether the
+    /// screen rests, so nothing else steps. A cover while dimmed is dropped from `touch`.
+    pub(super) fn step_rest(
+        &mut self,
+        now: Micros,
+        contact: bool,
+        touch: &mut Option<Touch>,
+        update: &mut Update,
+    ) -> bool {
+        let double_tapped = self.watches_for_wake() && self.double_tapped(*touch, now);
+        match self.rest {
+            Rest::Awake => return false,
+            Rest::Dimmed { .. } | Rest::Darkening { .. } if contact => {
+                self.wake(now, update);
+                return false;
+            }
+            Rest::Dimmed { since } if now.saturating_sub(since) >= rest::DIM_HOLD => {
+                if self.peripherals.always_on.is_on() {
+                    self.enter(Rest::AlwaysOn, now, update);
+                } else {
+                    self.enter(Rest::Darkening { since: now }, now, update);
+                    return false;
+                }
+            }
+            Rest::Darkening { since } if now.saturating_sub(since) >= rest::OFF_FADE => {
+                self.enter(Rest::Off, now, update);
+            }
+            Rest::Dimmed { .. } | Rest::Darkening { .. } => {
+                if *touch == Some(Touch::Cover) {
+                    *touch = None;
+                }
+                return false;
+            }
+            Rest::AlwaysOn | Rest::Off if double_tapped => {
+                self.wake(now, update);
+                return false;
+            }
+            Rest::AlwaysOn | Rest::Off => {}
+        }
+        self.step_always_on(now);
+        true
+    }
+
+    /// Whether `touch` is the second tap of a double tap on the resting screen.
+    pub(super) fn double_tapped(&mut self, touch: Option<Touch>, now: Micros) -> bool {
+        if touch != Some(Touch::Gesture(TouchGesture::Tap)) {
+            return false;
+        }
+        match self.rest_tap.take() {
+            Some(first) if now.saturating_sub(first) <= rest::DOUBLE_TAP => true,
+            _ => {
+                self.rest_tap = Some(now);
+                false
+            }
+        }
+    }
+
+    /// Works out what the always-on face shows, while the screen rests on it. It must run in
+    /// every step that leaves the screen there, or that step draws the face under it.
+    pub(super) fn step_always_on(&mut self, now: Micros) {
+        if self.rest != Rest::AlwaysOn {
+            return;
+        }
+        // The battery moves with the minute's redraw rather than waking the panel on its own.
+        // A stopped or unreadable clock has no minute to redraw on, so the stage's clock marks
+        // its minutes instead.
+        let clock = &self.peripherals.clock;
+        let (battery, taken) = self.shown_battery;
+        let minute = now / MINUTE;
+        let held = always_on::View::of(clock, battery);
+        let redraw = self.drawn_always_on.as_ref() != Some(&held);
+        if redraw || (held.is_still() && taken / MINUTE != minute) {
+            self.shown_battery = (self.peripherals.battery, now);
+            let view = always_on::View::of(clock, self.peripherals.battery);
+            if self.drawn_always_on.as_ref() != Some(&view) {
+                self.drawn_always_on = Some(view);
+                self.changed.make_full();
+                self.shift.advance(now);
+            }
+        }
+    }
+
+    /// Wakes the screen for the user, by a contact, a double tap or the key. From the always-on
+    /// face or off it wakes onto the face that showed, which runs its entry, or from the panel
+    /// or a page onto the clock face. The level comes back to the stored one, so an unsaved
+    /// brightness goes with any other edit.
+    pub(super) fn wake(&mut self, now: Micros, update: &mut Update) {
+        let hidden = matches!(self.rest, Rest::AlwaysOn | Rest::Off);
+        self.enter(Rest::Awake, now, update);
+        if !hidden {
+            return;
+        }
+        if self.page.is_some() || !self.sheet.is_closed() {
+            self.show(Screen::Clock);
+        } else {
+            self.face(self.screen);
+        }
+    }
+
+    /// Fades from the level that shows to `to`, starting at `start`.
+    pub(super) fn fade_to(&mut self, to: u8, duration: Micros, start: Micros) {
+        self.fade = Some(Fade {
+            from: self.shown_level,
+            to,
+            start,
+            duration,
+        });
+    }
+
+    /// Fades on to `to` from now for what is left of a fade of `duration` begun at `since`.
+    pub(super) fn fade_on(&mut self, to: u8, duration: Micros, since: Micros, now: Micros) {
+        let elapsed = now - since;
+        self.fade = None;
+        if elapsed < duration {
+            self.fade_to(to, duration - elapsed, now);
+        }
+    }
+
+    pub(super) fn step_fade(&mut self, now: Micros, update: &mut Update) {
+        let Some(fade) = self.fade else {
+            return;
+        };
+        let level = fade.level(now);
+        if level != self.shown_level {
+            update.brightness = Some(level);
+        }
+        if fade.done(now) {
+            self.fade = None;
+        }
+    }
+}
