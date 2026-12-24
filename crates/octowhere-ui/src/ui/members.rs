@@ -70,7 +70,7 @@ const GRID_MARK: u32 = 2;
 const RECENT: Micros = 5 * 60 * SECOND;
 /// A position older than this has left the protocol's table, so the face no longer places it.
 pub const EXPIRES: Micros = MAX_DELTA as Micros * SECOND;
-/// The forward arrow, in quarter pixels.
+/// The arrow to the selected member as it points up, in quarter pixels.
 const ARROW: [(i16, i16); 4] = [(932, 856), (900, 988), (932, 968), (964, 988)];
 /// The middle a tap selects the next member in, inside the rim labels.
 const MIDDLE_RADIUS: i32 = 160;
@@ -813,11 +813,29 @@ fn ring(
         color: chrome::GRAY,
     });
     if context.heading.is_some() {
-        list.polygon(&ARROW, chrome::LIME);
+        let toward = placed
+            .iter()
+            .zip(&angles)
+            .find(|(each, _)| Some(each.id) == selected)
+            .map_or(0.0, |(_, &angle)| angle);
+        list.polygon(&turned(&ARROW, toward), chrome::LIME);
     } else {
         list.path(&[(900, 932), (964, 932)], 4, chrome::GRAY);
         list.path(&[(932, 900), (932, 964)], 4, chrome::GRAY);
     }
+}
+
+/// `points`, in quarter pixels, turned `degrees` clockwise about the face's centre.
+fn turned<const N: usize>(points: &[(i16, i16); N], degrees: f32) -> [(i16, i16); N] {
+    const MIDDLE: f32 = 932.0;
+    let (sin, cos) = libm::sincosf(degrees.to_radians());
+    points.map(|(x, y)| {
+        let (x, y) = (f32::from(x) - MIDDLE, f32::from(y) - MIDDLE);
+        (
+            libm::roundf(MIDDLE + x * cos - y * sin) as i16,
+            libm::roundf(MIDDLE + x * sin + y * cos) as i16,
+        )
+    })
 }
 
 /// A sector's arc over its members' bearings, broken where a node sits on it, and the radial
