@@ -874,6 +874,31 @@ function showStatus(status) {
   showState(status);
 }
 
+// --- Sound ---------------------------------------------------------------------------------
+
+// A page may make no sound until it has been touched, so the start-up's is not heard on the
+// first load.
+let audio;
+let playing;
+for (const type of ["pointerdown", "keydown"]) {
+  addEventListener(type, () => {
+    audio ??= new AudioContext();
+    if (audio.state === "suspended") audio.resume();
+  });
+}
+
+function playSound() {
+  const count = wasm.take_sound();
+  if (!count || audio?.state !== "running") return;
+  const buffer = audio.createBuffer(1, count, wasm.sample_rate());
+  buffer.copyToChannel(new Float32Array(wasm.memory.buffer, wasm.sound(), count), 0);
+  playing?.stop();
+  playing = audio.createBufferSource();
+  playing.buffer = buffer;
+  playing.connect(audio.destination);
+  playing.start();
+}
+
 // --- Running -------------------------------------------------------------------------------
 
 function prepare() {
@@ -912,6 +937,7 @@ let lastLog = 0;
 function frame(now) {
   const controls = (held.power ? 1 : 0) | (held.boot ? 2 : 0) | (held.cover ? 4 : 0);
   const changed = wasm.step(now, Date.now() / 1000, pointer.x, pointer.y, pointer.down ? 1 : 0, controls);
+  playSound();
   const size = wasm.size();
   units.forEach((unit, n) => {
     on(n, () => {

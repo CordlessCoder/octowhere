@@ -528,6 +528,14 @@ impl Device {
             self.readings.calibration = 0;
             self.readings_changed = true;
         }
+        if let Some(sound) = update.sound {
+            println!(
+                "{}sound {}, {}",
+                self.label,
+                sound.cue.name(),
+                sound.volume.label()
+            );
+        }
         if let Some(level) = update.brightness {
             println!("{}brightness {level}", self.label);
         }

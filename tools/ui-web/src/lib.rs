@@ -17,6 +17,7 @@ use embedded_graphics::{
     prelude::Point,
 };
 use octowhere_sim::air::{Paced, Reach, SPEEDS, position};
+use octowhere_sound::{Player, SAMPLE_RATE, Sound};
 use octowhere_ui::{
     board::{LCD_HEIGHT, LCD_WIDTH},
     chrome::{self, Clip, FB},
@@ -348,6 +349,7 @@ struct Stepped {
     mesh: Option<Request>,
     /// The device powered off (false) or on again (true).
     powered: Option<bool>,
+    sound: Option<Sound>,
 }
 
 struct Device {
@@ -570,6 +572,7 @@ impl Device {
             boot_key: self.boot_key.press(held.boot, now),
         });
         self.samples_fast = update.samples_fast;
+        stepped.sound = update.sound;
         if let Some(request) = update.mesh {
             match &mut self.scripted {
                 Some(scripted) => scripted.request(request, now),
@@ -715,6 +718,9 @@ struct World {
     selected: usize,
     /// Text handed to the page, which stays at its address until the next call that fills it.
     text: String,
+    /// The last sound a device made, until the page takes it, and the samples it took.
+    sound: Option<Sound>,
+    samples: Vec<f32>,
 }
 
 thread_local! {
@@ -766,6 +772,8 @@ pub extern "C" fn start(start_up: u32) {
             air: None,
             selected: 0,
             text: String::new(),
+            sound: None,
+            samples: Vec::new(),
         });
     });
 }
@@ -789,6 +797,8 @@ pub extern "C" fn start_devices(count: u32, in_group: u32, utc: f64) {
             }),
             selected: 0,
             text: String::new(),
+            sound: None,
+            samples: Vec::new(),
         });
     });
 }
@@ -875,10 +885,39 @@ pub extern "C" fn step(page_ms: f64, utc: f64, x: f64, y: f64, down: u32, contro
                     None => {}
                 }
             }
+            world.sound = stepped.sound.or(world.sound);
             changed |= u32::from(stepped.changed) << n;
         }
         changed
     })
+}
+
+/// Makes the samples of the last sound a device made since the last call, as loud as its volume
+/// setting has it, and returns how many there are, or 0 for no sound. They stay at [`sound`] until
+/// the next call.
+#[unsafe(no_mangle)]
+pub extern "C" fn take_sound() -> u32 {
+    with_world(|world| {
+        world.samples.clear();
+        if let Some(sound) = world.sound.take()
+            && let Some(decibels) = sound.volume.decibels()
+        {
+            let gain = 10f32.powf(f32::from(decibels) / 20.0) / f32::from(i16::MAX);
+            let samples = Player::new(sound.cue).map(|sample| f32::from(sample) * gain);
+            world.samples.extend(samples);
+        }
+        world.samples.len() as u32
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn sound() -> *const f32 {
+    with_world(|world| world.samples.as_ptr())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn sample_rate() -> u32 {
+    SAMPLE_RATE
 }
 
 /// Resets the selected device, as its reset button does: it starts again, through the

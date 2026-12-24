@@ -1523,6 +1523,7 @@ dependencies = [
  "octowhere-mesh",
  "octowhere-node",
  "octowhere-sim",
+ "octowhere-sound",
  "octowhere-ui",
  "octowhere-ui-script",
 ]
