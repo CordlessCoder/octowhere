@@ -32,7 +32,7 @@ Datasheet figures; none measured on the board.
 | ESP32-S3, 80 MHz / 40 MHz, both in WAITI | 22–36 / 13–19 mA | if the clock could drop with the screen dark |
 | ESP32-S3, 240 MHz, both cores busy | 66–92 mA | drawing; PSRAM adds to it |
 | ESP32-S3, light sleep | 240 µA | plus 140–200 µA for 8 MB octal PSRAM |
-| SX1272, receive, 125 kHz | 9.7 mA | 10.8 with LNA boost; 233 mAh a day if continuous |
+| SX1272, receive, 125 kHz | 9.7 mA | 10.8 with LNA boost, on since 2026-12-24; 233 or 259 mAh a day if continuous |
 | SX1272, transmit, +17 dBm | 90 mA | |
 | SX1272, CAD at 125 kHz | 10.8 mA, then 5.6 mA | (2^SF + 32) / BW receiving, then about a symbol processing |
 | LC76G (AB), tracking | 36 mA | ours is the AB |
@@ -42,7 +42,7 @@ Datasheet figures; none measured on the board.
 | AMOLED panel | unknown | the CO5300 sheet covers the driver chip only |
 | CST9217 touch | unknown | no datasheet in `docs/` |
 
-- Continuous receive takes 47% of the budget.
+- Continuous receive takes 52% of the budget with the LNA boost on, 47% without.
 - The ESP32 in WAITI alone, at 33 mA, empties 1,000 mAh in about 30 h. The two-day budget is not
   reachable without light sleep, whatever the radio does.
 - An OLED's draw follows the lit pixels and their brightness, and the screens are mostly black.

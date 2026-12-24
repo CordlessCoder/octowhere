@@ -5,7 +5,7 @@
 use octowhere_mesh::{
     members::Name,
     packet::{Builder, Header, MAX_PACKET, Source, Timebase},
-    schedule::{GUARD_US, ROUND_US, SWEEP_EVERY, round_at},
+    schedule::{GUARD_US, REPEAT_US, ROUND_US, round_at},
     seal::{self, Key, SIV_LEN},
 };
 use octowhere_node::Command;
@@ -100,12 +100,6 @@ fn moves(sim: &Sim, node: usize, since: u64) -> String {
 fn run_into(sim: &mut Sim, round: i64) {
     let start = round * ROUND_US + 100_000;
     sim.run_to((start - UTC0_S * 1_000_000) as u64);
-}
-
-/// The next sweep round on a timebase that keeps UTC.
-fn next_sweep(sim: &Sim) -> i64 {
-    let round = round_at(sim.utc_us()) + 1;
-    round + (SWEEP_EVERY - round.rem_euclid(SWEEP_EVERY)) % SWEEP_EVERY
 }
 
 /// A packet under `key` that claims to come from `sender`, with nothing in it, sent at timebase
@@ -221,15 +215,13 @@ fn catch_up_after(absence: Absence) {
     let (key, _) = sim.key(0).expect("node 0 is in the group");
     if absence != Absence::Quiet {
         for _ in 0..6 {
-            let round = next_sweep(&sim);
-            run_into(&mut sim, round);
             let bytes = match absence {
                 Absence::Replayed => recorded.bytes.clone(),
                 Absence::Relayed => last_sent(&sim, 2).bytes,
-                _ => forged(&key, 2, round * ROUND_US),
+                _ => forged(&key, 2, sim.utc_us()),
             };
             sim.transmit(radio, &bytes, recorded.channel);
-            sim.run_for(ROUND_US as u64 / 1_000_000);
+            sim.run_for(REPEAT_US as u64 / 1_000_000);
         }
     }
     sim.link(radio, 0, None);
@@ -246,7 +238,7 @@ fn catch_up_after(absence: Absence) {
         .map(|node| {
             format!(
                 "\n  node {node}: held back {} times, refused {} replays, dropped the old key {} times",
-                sim.count(node, "again from round"),
+                sim.count(node, ", next in "),
                 sim.count(node, "far from this clock"),
                 sim.count(node, "the old one is dropped"),
             )
@@ -264,8 +256,8 @@ fn a_member_back_after_a_removal_is_caught_up() {
     catch_up_after(Absence::Quiet);
 }
 
-/// A replayed packet of node 2's, under the old key, made each node send node 2 its key message
-/// in a sweep round. A node sent it three times at most, so the replays spent every one before
+/// A replayed packet of node 2's, under the old key, made each node send node 2 its key message.
+/// A node sent it three times at most, so the replays spent every one before
 /// node 2 was back. Now a packet sent long before it is heard sends nothing.
 #[test]
 fn replayed_packets_do_not_spend_a_members_catch_ups() {
@@ -292,10 +284,10 @@ enum Replay {
     None,
     /// While node 1 is its own root, which node 0's clock outranks.
     ToARoot,
-    /// In a sweep round, while node 1 still times from node 0.
-    InASweep,
-    /// As `InASweep`, of node 0's last packet before the sweep round, minutes old.
-    RecentInASweep,
+    /// While node 1 still times from node 0.
+    FromTheRoot,
+    /// As `FromTheRoot`, of node 0's last packet, up to minutes old.
+    RecentFromTheRoot,
 }
 
 /// Node 0, the root, sends a packet that is recorded; later it is replayed to node 1, as
@@ -323,11 +315,11 @@ fn clock_after_replay(replay: Replay, rtc: bool) {
             let round = round_at(sim.utc_us()) + 1;
             run_into(&mut sim, round);
         }
-        Replay::InASweep | Replay::RecentInASweep => {
+        Replay::FromTheRoot | Replay::RecentFromTheRoot => {
             sim.run_for(60 * 60);
-            let round = next_sweep(&sim);
+            let round = round_at(sim.utc_us()) + 1;
             run_into(&mut sim, round);
-            if matches!(replay, Replay::RecentInASweep) {
+            if matches!(replay, Replay::RecentFromTheRoot) {
                 recorded = last_sent(&sim, 0);
             }
         }
@@ -362,13 +354,12 @@ fn a_replayed_packet_from_a_higher_root_does_not_move_a_clock() {
     clock_after_replay(Replay::ToARoot, false);
 }
 
-/// In a sweep round, a packet closer to the node's root refined its clock however far off it
-/// was, and node 1 lost node 0 until a later sweep round. Now the RTC refuses it, and without
-/// RTC time, or for a replay minutes old that the RTC lets by, it waits for a second packet
-/// that agrees: node 0's own live packets do not.
+/// A packet closer to the node's root once refined its clock however far off it was, in one
+/// round in 13. Now the RTC refuses it, and without RTC time, or for a replay minutes old that
+/// the RTC lets by, it waits for a second packet that agrees: node 0's own live packets do not.
 #[test]
-fn a_replayed_packet_in_a_sweep_does_not_set_a_clock() {
-    clock_after_replay(Replay::InASweep, true);
-    clock_after_replay(Replay::InASweep, false);
-    clock_after_replay(Replay::RecentInASweep, true);
+fn a_replayed_packet_from_the_root_does_not_set_a_clock() {
+    clock_after_replay(Replay::FromTheRoot, true);
+    clock_after_replay(Replay::FromTheRoot, false);
+    clock_after_replay(Replay::RecentFromTheRoot, true);
 }

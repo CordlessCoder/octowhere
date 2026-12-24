@@ -44,6 +44,8 @@ pub const LNA_BOOST_LF_MASK: u8 = 0x18;
 pub const LNA_BOOST_LF_OFFSET: u8 = 0x3;
 pub const LNA_BOOST_HF_MASK: u8 = 0x3;
 pub const LNA_BOOST_HF_OFFSET: u8 = 0x0;
+/// The one value that turns the boost on; the datasheet gives no meaning to 01 and 10.
+pub const LNA_BOOST_HF_ON: u8 = 0x3;
 
 // RegDioMapping1 ----------------------------------------------------------------------------------
 pub const DIO_MAPPING_1: u8 = 0x40;

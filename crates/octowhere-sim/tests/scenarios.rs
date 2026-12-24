@@ -23,6 +23,19 @@ fn two_nodes_hear_each_other() {
     assert!(heard, "after {} s", sim.now_s());
 }
 
+/// A first sweep is short where the RTC holds the time, and what a node hears is news to pass
+/// on, so two devices just paired meet within a minute.
+#[test]
+fn two_nodes_with_rtc_time_meet_within_a_minute() {
+    for seed in 1..=8 {
+        let mut sim = pair(seed);
+        let met = sim.run_while_not(60, |sim| {
+            sim.count(0, "heard id=1") >= 1 && sim.count(1, "heard id=0") >= 1
+        });
+        assert!(met, "seed {seed}");
+    }
+}
+
 #[test]
 fn a_rename_reaches_the_other_node() {
     let mut sim = pair(2);

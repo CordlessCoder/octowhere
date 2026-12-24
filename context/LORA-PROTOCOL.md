@@ -16,20 +16,26 @@ holds the slots as they were built (see "Medium access").
 | Setting | Value |
 | --- | --- |
 | Band | O, 869.40–869.65 MHz: 500 mW e.r.p., ≤ 10% duty cycle or polite spectrum access |
-| Channel | 869.4625 MHz, 125 kHz |
+| Channel | 869.480 MHz, 125 kHz |
 | Modulation | SF7, CR 4/5, explicit header, CRC on, 8-symbol preamble, sync word `0x6C` |
 | Output | +17 dBm on `PA_BOOST`, about 90 mA while transmitting |
+| Receiver | LNA boost on, gain by the AGC, 10.8 mA |
 | Access | duty cycle, not polite spectrum access |
 
 Band names are those of ETSI EN 300 220-2 V3.3.1 (2025-03), Table 4. ERC Recommendation 70-03 (edition
 of February 2025), Annex 1, calls the same band h1.7. In EN 300 220-2, band P is 869.7–870 MHz at 5 mW;
-do not confuse the two.
+pairing uses it.
 
-- **Channel.** At 125 kHz band O holds two channels, about 869.4625 and 869.5875 MHz. 869.525 MHz
-  is LoRaWAN's default second receive window, where gateways transmit at high power, and
-  Meshtastic's EU default at 250 kHz. A LoRaWAN downlink there covers the upper half of our
+- **Channel.** The channel reaches from 869.4175 to 869.5425 MHz, 17.5 kHz inside band O's lower
+  edge. EN 300 220-2 V3.3.1 wants the occupied bandwidth within the operating channel over the
+  device's temperature range (clause 4.4.5), and the channel within the band (clause 4.2.3), so
+  the margin is for the crystal's error: 17.5 kHz is 20 ppm. The module's datasheet gives no
+  tolerance, and neither the error nor the occupied bandwidth has been measured. The channel was
+  869.4625 MHz until 2026-12-24, its edge on the band's (owner). 869.525 MHz is
+  LoRaWAN's default second receive window, where gateways transmit at high power, and
+  Meshtastic's EU default at 250 kHz. A LoRaWAN downlink there covers the upper 80 kHz of our
   channel, and Meshtastic's covers all of it. The sync word filters their packets out, but their
-  airtime still collides with ours. Two boards monitoring the channel for three hours found
+  airtime still collides with ours. Two boards monitoring the earlier channel for three hours found
   nothing else on it (2026-10-02, `docs/logs/lora/crc-2026-10-02/`).
 - **Sync word.** `0x6C` (owner, 2026-10-02). The SX127x's reset value `0x12` is what most private
   LoRa setups use, and a network on this channel sends with it: two boards decoded its 34- and
@@ -44,6 +50,11 @@ do not confuse the two.
   lists 3 dBi; TE's figure governs. Near 869 MHz its plots show VSWR about 1.35 and efficiency
   about 33%. 1.4 dBi is -0.75 dBd, so +17 dBm conducted is about 16 dBm e.r.p. at the peak, far
   under band O's 27 dBm. Band M's 14 dBm e.r.p. allows up to 14 dBm conducted.
+- **LNA boost.** On since 2026-12-24 (owner). The SX1272's LoRa sensitivity, -124 dBm at SF7, is
+  specified with it on, and so is the constant the packets' RSSI is worked out from (datasheet
+  table 10 and section 5.5.5). It costs 1.1 mA in receive, 10.8 against 9.7. What it gains
+  here is unmeasured: a link weak enough to lose packets, with it on and off, would show it. RSSI
+  logged before it went on is not comparable.
 - **Close neighbours.** Two nodes under a metre apart at +17 dBm hear each other at about
   -21 dBm, which overloads the receiver: about 1% of packets fail their CRC, against none at
   -45 dBm (`docs/logs/lora/crc-2026-10-02/`), with the AGC on. A node still sends at full power
@@ -64,7 +75,7 @@ do not confuse the two.
   required nor forbidden.
 - **Headroom.** A node rests nine airtimes after each packet but its own key messages, and holds
   its airtime in any hour under 360 s. EN 300 220-2 V3.3.1 measures band O's 10% over an hour
-  (clause 4.4.3) and sets no limit on a single transmission there. A packet a round, at the largest, is 0.89%; messages and records use the rest.
+  (clause 4.4.3) and sets no limit on a single transmission there. A packet every 20 s, at the largest, is 2%; messages and records use the rest.
 - **Fallback.** Band M, 868.0–868.6 MHz, allows 1% at 25 mW e.r.p., at 14 dBm e.r.p. The rest after
   each packet would have to be 99 airtimes there. Moving a running group to it is deferred.
 - **Today.** The driver default, 868.0 MHz at 125 kHz, straddles the boundary between bands L and M.
@@ -81,7 +92,8 @@ With 32 nodes the whole table no longer fits a packet (23 entries do), and sendi
 round would grow channel load with the square of the group. So a packet carries a partial digest:
 the sender's own entry and the entries that most need spreading, chosen as described under "Packet".
 
-A relay passes an entry on in its next packet: at most a round after its last, or at once beside
+A relay passes an entry on in its next packet: at most 20 s after its last, up to 10 s more
+where it learns the entry later than that, or at once beside
 a record (see "Medium access").
 
 Messages cannot ride the digest's merge, since each one must arrive, and arrive once. They are
@@ -101,13 +113,16 @@ the channel is clear (`octowhere-node`'s `access`).
   a request or a summary, which ask for what it lacks: nodes that cannot hear each other often
   answer one packet together, and the backoff below keeps a node apart only from those it
   hears. Two such nodes, both answering a packet from a node between them, collided in the
-  simulator. A round after its last
-  packet when it holds only news: its own position moved more than ~25 m, which is above GPS
+  simulator. 20 s after its last packet when it holds only news: its own position moved more than ~25 m, which is above GPS
   noise, it learned an entry materially newer than what it last relayed, a node appeared, or
   its word that it is on a new key is to go in its first packets after a switch. And at the
-  floor, 130 s after its last packet, with nothing new. The round and the floor each come up to
+  floor, 130 s after its last packet, with nothing new. The 20 s and the floor each come up to
   10 s early, drawn at each packet, so that nodes that started together drift apart rather than
   contend at every floor.
+- **News found overdue** waits a time drawn up to 10 s (owner, 2026-12-24). A node looks for news
+  only when it wakes, at a packet heard or a round's end, and those come to many nodes at once:
+  in the simulator, 32 nodes in reach, each moving every 30 s, lost 16.6% of receptions without
+  the draw, and 0.9% with it.
 - **The backoff.** Once due, a packet waits a random 0 to 31 steps of 10 ms, listening. A packet
   heard meanwhile ends the wait, and the node looks again at what is due, since the cancel rule
   below may have taken its news. At the end of the wait it checks the channel, and sends at once
@@ -125,12 +140,9 @@ the channel is clear (`octowhere-node`'s `access`).
   12 s of key messages.
 - **The floor** is a little under three rounds, so that a node listening for three rounds, as
   in a first sweep, hears every node in reach.
-- **Sweep rounds** are every round of a timebase whose index is a multiple of 13, about every
-  10 minutes. Every node listens throughout anyway; what is left of them is a cadence for a
-  removal (see "Removing a member"), and a clock that refines from a packet more than 250 ms off
-  only in one (see "Replays"). In one, a node sends its word that it is on the group's key for a
-  day after a switch, and a header under the old key while it waits for a member, each at a time
-  it draws in the round's first half.
+- **Sweep rounds** went on 2026-12-24 (owner). Every 13th round was one, carried over from the
+  slots: every node sent what a removal left it to say in the same 22 s. Each node now repeats
+  that every 10 minutes from its own last (see "Removing a member").
 
 A pending transmission is cancelled when an arriving packet already carries everything it would
 have said and that packet's sender reports every neighbour this node has (the neighbours record,
@@ -154,14 +166,20 @@ looser bounds on nodes without fixes.
 - Along a line of twelve, each node in reach of the next only, it takes 3.4 to 4.3 s from end to
   end, about 0.35 s a hop.
 - 32 nodes in reach that stay put keep the channel 2% busy, and lose 0.3% of receptions to two
-  nodes sending at once. Moving 44 m every 30 s, they keep it 8% busy and lose 0.9%.
+  nodes sending at once. Moving 44 m every 30 s, they keep it 10% busy and lose 0.9%.
 - In grids and scattered groups, where most nodes reach only a few others, 2 to 3% of
   receptions are lost to packets that overlap. Two nodes that cannot hear each other both find
   the channel clear, and the longer their packets, the more often they overlap at a node
   between them.
 
-Every header names its sender's timebase and when the packet started on it (see "Keeping time
-without a fix"). Nothing else ties a packet to a time.
+News waited a round, 45 s, until 2026-12-24 (owner). With six scattered groups of 32 moving 44 m
+every 30 s, the positions each node held of the others were 56 s old at the median and 223 s at
+p95; at 20 s they are 30 s and 69 s. It costs airtime: the busiest node sends 1.9% of the time
+against 1.0%, the channel is 9% busy against 5, and 6.7% of receptions are lost to overlaps
+against 3.5%.
+
+Every header names its sender's timebase and the second the packet started in on it (see
+"Keeping time without a fix"). Nothing else ties a packet to a time.
 
 ### Time sync
 
@@ -209,8 +227,8 @@ counts its seconds from 1970, so ranked by its root alone it took a whole group 
 node, those whose RTCs held the time too, refused records stamped in 2026 as an hour ahead.
 
 - **Taking a timebase.** A node that hears a packet from a timebase ranked above its own adopts
-  it: it sets its clock from the packet's start, and takes the sender's root and its hops plus
-  one. Within its timebase it refines its clock only from packets with fewer hops than its own, so
+  it: it sets its clock from the second the packet starts in, and takes the sender's root and
+  its hops plus one. Within its timebase it refines its clock only from packets with fewer hops than its own, so
   two nodes never set their clocks from each other and a hop's error cannot circulate. A node
   timing from its own fix never sets its clock from another's. A node that hears a clock rooted
   at its own id takes it back as its root: it is the node's own clock, kept by the others while
@@ -221,32 +239,36 @@ node, those whose RTCs held the time too, refused records stamped in 2026 as an 
   - A node whose RTC holds the time refuses a timebase more than 5 minutes from it, and one
     started from a boot. An RTC drifts a couple of seconds a day, so the bound holds for months
     without a fix.
-  - A packet that would move a clock the node already has by more than 250 ms waits, held, for
-    a second that agrees within that: from another sender, or from the same in a later round,
-    within a floor and a round. Outside a sweep, a packet from closer to the root that far off
-    is not even held. A replay of two recorded packets still gets through, within the bound
-    where the node has one.
+  - A packet that would move a clock the node already has by more than 2 s waits, held, for a
+    second that agrees within that: from another sender, or from the same in a later round,
+    within a floor and a round. A replay of two recorded packets still gets through, within
+    the bound where the node has one.
   - A node's first timebase is no move of a clock it has, so only the bound guards it.
   Replayed an hour on, a packet had set a node's clock an hour back, which the node then kept as
-  its own root; in a sweep round it lost the sender for about 340 s.
-- **Arrival timing.** A sender names in its header when its packet starts on its timebase: the
-  whole second, and where in it in 256ths, about 4 ms each. The receiver takes the time `DIO0`
-  signals RxDone, subtracts the packet's airtime and 1.05 ms of latency on both sides, measured
-  on two boards when packets went in slots (2026-10-01), and has that start on its own timer. A
-  sender names the time before it checks the channel and loads the packet, which adds about a
-  millisecond, more when the I2C bus is held.
-- **Sweeps.** A node with no timebase listens for three rounds, 135 s, which spans every node's
-  floor, before it starts its own. So does a node that has heard no packet with fewer hops in its
-  timebase for 7 rounds, and if that sweep hears none either, the node becomes its own root,
-  keeping its clock. A fix ends a node's first sweep at once. A node keeps sending during a
-  sweep once it has a timebase.
+  its own root.
+- **Arrival timing.** A sender names in its header the whole second its packet starts in. The
+  receiver takes the time `DIO0` signals RxDone, less the packet's airtime, as that start on
+  its own timer. Its clock then moves only as far as puts the start inside the second named, and
+  not at all where it already does, so packets that start at different places in their seconds
+  narrow it down. A first packet, or one that agreed with a held one, sets the clock to the
+  middle of the second. Until 2026-12-24 the header also said where in the second, in 256ths,
+  and the receiver took off a latency measured on two boards, which the slots needed (owner).
+  In the simulator, on a chain of 12 with crystals 40 ppm apart and one RTC to take time from,
+  every node switched to a new key within 0.4 s of the others after six hours.
+- **Sweeps.** A node with no timebase listens before it starts its own: for 10 s where its RTC
+  holds the time (owner, 2026-12-24), and otherwise for three rounds, 135 s, which spans every
+  node's floor. A clock started from the RTC is right to about a second and gives way to any
+  that ranks above it, so the node loses little by not waiting longer. A node that has heard no
+  packet with fewer hops in its timebase for 7 rounds sweeps for three more, and if it hears
+  none then either, it becomes its own root, keeping its clock. A fix ends a node's first sweep
+  at once. A node keeps sending during a sweep once it has a timebase.
 - **Starting one.** A node that hears nobody in its first sweep starts its own timebase from its
   RTC's time, as its root, or from its boot if its RTC holds no time. A node whose clock was
   started from its boot takes UTC from a timebase started from UTC, for its own records' and
   messages' stamps; the RTC is GNSS's alone to set (owner, 2026-10-04). Without one it stamps
   its records 0, which lose every merge. Groups started this way merge to the lowest root as
   soon as they hear each other. A node that gets a fix moves to GPS time, and the nodes timing
-  from it follow at its next packet when their clocks are within 250 ms of it, and otherwise
+  from it follow at its next packet when their clocks are within 2 s of it, and otherwise
   once a second packet agrees, another sender's or its own in a later round.
 - **Refreshing** is retired (owner, 2026-10-05; `design/DECISIONS.md` 33 and 34). Every node
   listens throughout, so every member in reach is heard within a floor without one.
@@ -266,7 +288,7 @@ left out of it, so a fix must never be stamped ahead of the node's clock.
 ### Listening
 
 A node in a group receives throughout, so a member in reach is heard at its first packet, within
-a floor. Continuous receive at 9.7 mA is about 233 mAh a day, 47% of the two-day budget read as
+a floor. Continuous receive at 10.8 mA is about 259 mAh a day, 52% of the two-day budget read as
 the whole device; [`POWER-INVESTIGATION.md`](POWER-INVESTIGATION.md) sets that against the rest
 of the device and has low-power listening, with CAD and long preambles, as the route if it is
 too much. A node in no group keeps the radio asleep.
@@ -292,12 +314,12 @@ What contention costs:
 
 Pairing sends without checking the channel: the two devices are side by side with a user
 watching, so the stronger signal wins a collision and a lost exchange costs a retry. The
-duty-cycle option needs no channel check.
+band pairing uses, P, sets no channel access at all.
 
 ## Packet
 
 ```text
-synthetic IV (16) | ciphertext: header (8) + records
+synthetic IV (16) | ciphertext: header (7) + records
 ```
 
 AES-SIV (RFC 5297, AES-CMAC-SIV with a 256-bit key) under the group key, with no associated data.
@@ -310,18 +332,17 @@ numbers, so a faulty random source leaks nothing. The
 owner chose it over ChaCha20-Poly1305 with a random 12-byte nonce, which cost 12 bytes a packet
 more, about 18 ms of airtime (2026-10-01).
 
-Header, 8 bytes, encrypted:
+Header, 7 bytes, encrypted:
 
 | Field | Bits |
 | --- | --- |
-| version, 2 since contention | 4 |
+| version, 3 since 2026-12-24 | 4 |
 | sender id | 5 |
 | timebase source: 0 GPS, 1 a node's clock | 1 |
 | timebase root, for a node's clock | 5 |
 | hops from the timebase's root | 5 |
 | flags: bit 1 a node's clock started from its boot, the rest reserved (bit 0 was a notice) | 4 |
 | base timestamp: the second the packet starts in, timebase seconds | 32 |
-| phase: where in that second it starts, in 256ths | 8 |
 
 After the header comes a list of records, each a type byte, a length byte and a body. A node skips
 any record type it does not know, so a record type can be added without a wire break. Changing the
@@ -356,12 +377,12 @@ device sends and those under an old key:
 
 | Entries | Packet | Airtime |
 | --- | --- | --- |
-| 0 | 36 B | 77 ms |
-| 1 | 48 B | 98 ms |
-| 2 | 57 B | 108 ms |
-| 8 | 111 B | 190 ms |
-| 16 | 184 B | 297 ms |
-| 23 | 248 B | 389 ms |
+| 0 | 35 B | 77 ms |
+| 1 | 47 B | 92 ms |
+| 2 | 56 B | 108 ms |
+| 8 | 110 B | 185 ms |
+| 16 | 183 B | 292 ms |
+| 23 | 247 B | 389 ms |
 
 A packet is filled in this order until it is full or nothing is left: the sender's neighbours, its
 members digest, its messages digest while it holds a message, a request if it has one, its
@@ -508,7 +529,7 @@ key, and a removal.
 - **Capacity.** Every node carries every message once, so each message costs the channel a
   packet's room for every node that relays it. A node's rest holds it under 10% of the air; the
   channel, shared by every relay in reach, is the bound. Positions alone keep it 2% busy in
-  reach, and 8% with every node moving (see "Medium access"). What messages add is
+  reach, and 10% with every node moving (see "Medium access"). What messages add is
   unmeasured.
 - **Pruning.** A node skips relaying what a packet it heard already carried to all its
   neighbours: that is the cancel rule (step 7, closed by the owner on 2026-10-07). In the
@@ -611,7 +632,7 @@ Owner, 2026-10-03, except where it says otherwise.
   key message of the generation after the one a member is on sends it again, in a packet under
   that member's key, at a time it draws within 5 s of hearing that member under it (owner,
   2026-10-07): every node that heard the member answers it, and two hidden from each other
-  collided at it, after which the next try waited 13 rounds. A member
+  collided at it, after which the next try waited 10 minutes. A member
   on a key a rival won over is sent the winner's key message instead, of the same generation. The removed device can
   see that packet but cannot open the key inside. Key messages are kept for this past the
   message horizon while the old key is, but are left out of the digest after it. A member that
@@ -620,8 +641,8 @@ Owner, 2026-10-03, except where it says otherwise.
   for that, since it made the new key (owner, 2026-10-08). Another member's are, though it may
   be on the new key and sending a header for a member it waits for: one on a rival key sends
   the same packets, and needs the winner's key message. A node sends a member its key
-  message this way again only after a gap of sweep rounds that doubles with each send, up to
-  64 sweep rounds, about ten hours, and never stops while it keeps the old key (owner,
+  message this way again only after a gap of 10 minutes that doubles with each send, up to
+  about ten hours, and never stops while it keeps the old key (owner,
   2026-10-04): one that declined never takes it, and is not acknowledged, so that it would
   otherwise draw one each time it is heard. A node sent it three times at most before, so that
   anyone replaying one packet the member sent under the old key, which needs no key, spent
@@ -632,7 +653,7 @@ Owner, 2026-10-03, except where it says otherwise.
   the new one; a member a later removal takes, or that leaves, is no longer waited for. A
   member says so in an on-key record it signs over its id, the generation and the new key
   itself, which it sends in its first three packets after the switch, and again at start-up,
-  and in its sweep rounds' packets for a day after either (owner, 2026-10-04). A device that
+  and then in a packet every 10 minutes for a day after either (owner, 2026-10-04). A device that
   adds the member again in a pairing stops waiting for it there, since it has just handed it
   the key (owner, 2026-10-05). A node checks one only while it waits for that member, about
   32 ms on the board. A packet's sender id
@@ -640,8 +661,8 @@ Owner, 2026-10-03, except where it says otherwise.
   member's id, and every node stopped waiting for it and dropped the key its catch-up needed. A
   node keeps the four newest such keys. A member can be away for any length of time and come
   back without pairing again. While some are not heard, a node sends a header under the old key
-  in each sweep round, so parts of the group that switched to different keys still hear each
-  other.
+  every 10 minutes, the first at a time drawn within them, so parts of the group that switched
+  to different keys still hear each other.
 - **The removed device** is sent a private message saying it was removed and by whom. Its
   screen shows that, and it does not leave the group by itself, so a stolen device that removes
   everyone else cannot take them out of their group. The remover sends it only after the
@@ -795,8 +816,10 @@ The design hand-off of 2026-10-02 (`design/handoffs/octowhere-pairing-handoff-20
 the owner's answers that day settle what this section leaves open. `crates/octowhere-mesh/src/pair.rs`
 implements it, with the radio left to the caller.
 
-- **Channel.** Pairing has band O's upper 125 kHz channel, 869.5875 MHz, to itself, with sync word
-  `0xA6` and the mesh's modulation (owner). Both devices leave the mesh for the pairing, at most
+- **Channel.** Pairing has the middle of band P, 869.850 MHz, to itself, with sync word `0xA6`
+  and the mesh's modulation (owner). Band P allows 5 mW e.r.p. with no duty cycle, and pairing's
+  +2 dBm is about 1.3 mW at the antenna's peak gain. It was band O's upper channel, 869.5875 MHz,
+  its edge on the band's, until 2026-12-24. Both devices leave the mesh for the pairing, at most
   about four minutes, so the exchange runs back to back: the transfer of a full group takes
   seconds. Both send at +2 dBm, PA_BOOST's lowest. That is to avoid the receiver overload two
   devices side by side meet at +17 dBm, not a range limit: the screens make no promise of
@@ -847,8 +870,9 @@ transcript. A key whose shared secret is not contributory ends the pairing.
   does when its own write of the group failed after it sent done. A packet
   under that key shows the joining device stored the group, and the founding device then stores
   it, and takes it up only once the write lands. A failed write is tried again every 10 s while
-  the wait lasts. The joining device is heard within about 2¾ minutes: it waits 30 s for
-  done, sweeps for 135 s, then starts its own timebase and sends at once. Starting
+  the wait lasts. The joining device is heard within about 40 s where its RTC holds
+  the time: it waits 30 s for done, sweeps for 10 s, then starts its own timebase and sends at
+  once. Without RTC time it sweeps for 135 s, about 2¾ minutes in all. Starting
   another pairing or leaving ends the wait.
 - **Capacity.** A full group refuses to add before it searches, a returning device included (design
   hand-off). Below 32, a returning device keeps its id. A returning device is one whose key the
@@ -991,9 +1015,8 @@ protocol does not need this.
 ## Open
 
 - A replay of two recorded packets still moves a clock, within 5 minutes where the node's RTC
-  holds the time and anywhere where it does not ("Replays" above). A replayed packet held for a
-  second makes the node treat its clock as sweeping for a floor and a round; it does not move the
-  clock. Jamming does more harm more easily.
+  holds the time and anywhere where it does not ("Replays" above).
+  Jamming does more harm more easily.
 - A member being removed can still see that a removal is under way before the switch: key
   messages are marked as such, and none comes to it. Firmware changed to act on that can
   remove its remover first. The lower remover's id decides which removal holds (owner,
@@ -1010,8 +1033,7 @@ protocol does not need this.
   was not built (owner, 2026-10-07).
 - Contention ran on the two boards (`docs/logs/lora/contention-2026-10-05/`). Its first build
   never sent: the modem's RX on-going bit holds throughout continuous receive, and the check
-  took it for a packet under way. A sender starts a few milliseconds after the time its
-  header names, so a node two hops from its clock's root hears it 5 to 9 ms late. What two
+  took it for a packet under way. What two
   boards side by side cannot show, nodes hidden from each other and two starting inside the
   modem's detection time, rests on the simulator.
 - Continuous receive's power against the budget, two days on a cell of about 1,000 mAh (owner,

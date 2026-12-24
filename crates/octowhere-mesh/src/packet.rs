@@ -11,10 +11,10 @@ use crate::seal::{self, Key, SIV_LEN};
 
 /// 2 since contention replaced slots: a node on slots would take a packet's start for its
 /// slot's.
-pub const VERSION: u8 = 2;
+pub const VERSION: u8 = 3;
 /// The radio's largest payload.
 pub const MAX_PACKET: usize = 255;
-pub const HEADER_LEN: usize = 8;
+pub const HEADER_LEN: usize = 7;
 /// The most plaintext a packet holds.
 pub const MAX_PLAIN: usize = MAX_PACKET - SIV_LEN;
 
@@ -110,8 +110,6 @@ pub struct Header {
     pub timebase: Timebase,
     /// The whole second, on the sender's timebase, that its packet starts in.
     pub base: u32,
-    /// Where in that second it starts, in 256ths.
-    pub phase: u8,
 }
 
 impl Header {
@@ -122,14 +120,13 @@ impl Header {
             sender,
             timebase,
             base: second_at(start),
-            phase: (start.rem_euclid(1_000_000) * 256 / 1_000_000) as u8,
         }
     }
 
-    /// When the packet started on the sender's timebase, to the middle of its 256th of a second.
+    /// When the packet started on the sender's timebase, taken as the middle of its second.
     #[must_use]
     pub fn start(&self) -> i64 {
-        i64::from(self.base) * 1_000_000 + (2 * i64::from(self.phase) + 1) * 1_000_000 / 512
+        i64::from(self.base) * 1_000_000 + 500_000
     }
 
     fn encode(&self, out: &mut [u8; HEADER_LEN]) {
@@ -147,7 +144,6 @@ impl Header {
             (u64::from(self.timebase.hops), 5),
             (u64::from(boot) << 1, 4),
             (u64::from(self.base), 32),
-            (u64::from(self.phase), 8),
         ] {
             writer
                 .put(value, bits)
@@ -183,7 +179,6 @@ impl Header {
                 hops,
             },
             base: take(32) as u32,
-            phase: take(8) as u8,
         })
     }
 }
@@ -672,7 +667,6 @@ mod tests {
                 hops: 2,
             },
             base: 1_790_000_000,
-            phase: 0,
         }
     }
 
@@ -734,7 +728,7 @@ mod tests {
     }
 
     #[test]
-    fn a_packet_s_start_survives_the_header_to_two_milliseconds() {
+    fn a_packet_s_start_survives_the_header_to_its_second() {
         for start in [
             1_790_000_000_000_000,
             1_790_000_000_003_905,
@@ -746,7 +740,7 @@ mod tests {
             header.encode(&mut bytes);
             let read = Header::decode(&bytes).unwrap();
             assert_eq!(read, header);
-            assert!((read.start() - start).abs() <= 1_000_000 / 512, "{start}");
+            assert!((read.start() - start).abs() <= 500_000, "{start}");
         }
     }
 

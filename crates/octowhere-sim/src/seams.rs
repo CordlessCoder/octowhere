@@ -149,10 +149,6 @@ impl Radio for SimRadio {
         Some((packet, node.local(done)))
     }
 
-    fn seen_late_us(&self) -> i64 {
-        0
-    }
-
     async fn transmit_if_clear(&mut self, packet: &[u8]) -> Sent {
         if !self.world.is_clear(self.node) {
             return Sent::Busy;

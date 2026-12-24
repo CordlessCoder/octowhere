@@ -137,3 +137,41 @@ fn a_removal_reaches_the_far_end_of_a_chain_before_its_switch() {
         );
     }
 }
+
+/// A clock is passed on to the second, eleven hops along a chain whose crystals disagree by up
+/// to 40 ppm, from the one node whose RTC holds the time. A removal hours later still switches
+/// every node within seconds.
+#[test]
+fn a_chain_keeps_one_clock_to_seconds() {
+    for seed in 1..=4 {
+        let mut sim = Sim::new(seed);
+        for (n, start) in grouped(12, UTC0_S as u32 - 3_600).into_iter().enumerate() {
+            let config = Config {
+                rtc_error_us: (n == 0).then_some(0),
+                drift_ppm: if n % 2 == 0 { 20.0 } else { -20.0 },
+                ..Config::default()
+            };
+            sim.add(start, config);
+        }
+        for n in 1..12 {
+            sim.link(n - 1, n, Some(Link::default()));
+            sim.link(n, n - 1, Some(Link::default()));
+        }
+        sim.run_for(6 * 60 * 60);
+        sim.command(0, Command::Remove(11));
+        let switched = sim.run_while_not(30 * 60, |sim| {
+            (0..11).all(|node| sim.count(node, "switched to generation 1") >= 1)
+        });
+        assert!(switched, "seed {seed}, after {} s", sim.now_s());
+        let at: Vec<u64> = (0..11)
+            .filter_map(|node| {
+                sim.lines(node)
+                    .into_iter()
+                    .find(|line| line.text.contains("switched to generation 1"))
+                    .map(|line| line.at)
+            })
+            .collect();
+        let spread = (at.iter().max().unwrap() - at.iter().min().unwrap()) as f64 / 1e6;
+        assert!(spread < 3.0, "seed {seed}: {spread} s, at {at:?}");
+    }
+}

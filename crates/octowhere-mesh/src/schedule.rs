@@ -1,5 +1,5 @@
 //! Rounds, in a timebase's microseconds since 1970, and the airtime of a packet. A round is
-//! the unit the floor, sweep rounds, a removal's switch and the message horizon count in.
+//! the unit the floor, a removal's switch and the message horizon count in.
 
 /// A UTC day holds exactly 1920 of them.
 pub const ROUND_US: i64 = 45_000_000;
@@ -8,16 +8,16 @@ pub const ROUND_S: u32 = (ROUND_US / 1_000_000) as u32;
 /// The longest a node goes without sending, whether or not it has anything new: a little under
 /// three rounds, so that a node listening for three rounds hears every node in reach.
 pub const FLOOR_US: i64 = 3 * ROUND_US - 5_000_000;
-/// How far a packet's start may sit from where the node's clock puts it and still refine that
-/// clock at once, for the sender's and the node's own clock error.
-pub const GUARD_US: i64 = 250_000;
+/// How far outside the second its header names a packet may start by a node's clock and still
+/// move that clock at once: past what two clocks that each know UTC to a second differ by.
+pub const GUARD_US: i64 = 2_000_000;
 /// After each transmission a node is silent for this many times its airtime, which keeps it
 /// under band O's 10% at any moment.
 pub const REST_TIMES: i64 = 9;
-/// Every round whose index is a multiple of this is a sweep round: members on old keys are sent
-/// their key messages in it, and a node's word that it is on the group's key goes out in it for
-/// a day.
-pub const SWEEP_EVERY: i64 = 13;
+/// How often a node repeats what a removal leaves it to say: its signed word that it is on the
+/// group's key, for a day, and a header under the old key while a member is waited for. Each
+/// node counts it from its own last.
+pub const REPEAT_US: i64 = 10 * 60 * 1_000_000;
 
 /// The round holding `t`.
 #[must_use]
@@ -41,12 +41,6 @@ pub fn second_at(t: i64) -> u32 {
 #[must_use]
 pub fn round_start_s(t: i64) -> u32 {
     second_at(round_at(t) * ROUND_US)
-}
-
-/// Whether `round` is a sweep round.
-#[must_use]
-pub fn is_sweep_round(round: i64) -> bool {
-    round.rem_euclid(SWEEP_EVERY) == 0
 }
 
 /// A packet's time on air, for spreading factor 7 at 125 kHz, coding rate 4/5, an explicit header,

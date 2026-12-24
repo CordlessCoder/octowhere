@@ -11,15 +11,16 @@ use sx127xlora::{
         DETECT_OPTIMIZE, FIFO, FIFO_RX_CURRENT_ADDR, FIFO_TX_BASE_ADDR_VALUE, FRF_LSB, FRF_MID,
         FRF_MSB, HOP_CHANNEL, HOP_CHANNEL_CRC_ON_PAYLOAD_MASK, INVERT_IQ, INVERT_IQ_2, IRQ_FLAGS,
         IRQ_FLAGS_RX_DONE_MASK, IRQ_FLAGS_RX_TIMEOUT_MASK, IRQ_FLAGS_TX_DONE_MASK,
-        IRQ_FLAGS_VALID_HEADER_MASK, MODEM_CONFIG_1, MODEM_CONFIG_2, MODEM_STAT,
-        MODEM_STAT_MODEM_STATUS_HEADER_INFO_VALID_MASK, MODEM_STAT_MODEM_STATUS_RX_ONGOING_MASK,
-        MODEM_STAT_MODEM_STATUS_SIGNAL_DETECTED, MODEM_STAT_MODEM_STATUS_SIGNAL_SYNCHRONIZED,
-        OP_MODE, OP_MODE_LOW_FREQUENCY_MODE_ON_MASK, OP_MODE_MODE_MASK, PA_CONFIG, PAYLOAD_LENGTH,
-        PKT_SNR_VALUE, RX_NB_BYTES, SYNC_WORD, TEMP, VERSION,
+        IRQ_FLAGS_VALID_HEADER_MASK, LNA as LNA_REGISTER, MODEM_CONFIG_1, MODEM_CONFIG_2,
+        MODEM_STAT, MODEM_STAT_MODEM_STATUS_HEADER_INFO_VALID_MASK,
+        MODEM_STAT_MODEM_STATUS_RX_ONGOING_MASK, MODEM_STAT_MODEM_STATUS_SIGNAL_DETECTED,
+        MODEM_STAT_MODEM_STATUS_SIGNAL_SYNCHRONIZED, OP_MODE, OP_MODE_LOW_FREQUENCY_MODE_ON_MASK,
+        OP_MODE_MODE_MASK, PA_CONFIG, PAYLOAD_LENGTH, PKT_SNR_VALUE, RX_NB_BYTES, SYNC_WORD, TEMP,
+        VERSION,
     },
     types::{
-        Bandwidth, CodingRate, DeviceMode, HeaderMode, OCP, PowerRamp, RxDone, SpreadingFactor,
-        Sx127xLoraConfig, TxConfig, TxDone,
+        Bandwidth, CodingRate, DeviceMode, HeaderMode, LNA, LNAGain, OCP, PowerRamp, RxDone,
+        SpreadingFactor, Sx127xLoraConfig, TxConfig, TxDone,
     },
 };
 
@@ -551,4 +552,18 @@ fn set_sync_word_writes_its_register() {
     driver.set_sync_word(0x34).unwrap();
 
     assert_eq!(driver.spi.spi.registers[SYNC_WORD as usize], 0x34);
+}
+
+#[test]
+fn set_lna_turns_the_boost_on_with_both_its_bits() {
+    let mut spi = sx1272_spi();
+    spi.registers[LNA_REGISTER as usize] = 0x20;
+    let mut driver = Sx1272Lora::new(spi).unwrap();
+
+    driver.set_lna(LNA::new(true, LNAGain::Auto)).unwrap();
+    assert_eq!(driver.spi.spi.registers[LNA_REGISTER as usize], 0x23);
+    assert_ne!(driver.spi.spi.registers[MODEM_CONFIG_2 as usize] & 0x04, 0);
+
+    driver.set_lna(LNA::new(false, LNAGain::Auto)).unwrap();
+    assert_eq!(driver.spi.spi.registers[LNA_REGISTER as usize], 0x20);
 }

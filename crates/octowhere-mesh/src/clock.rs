@@ -1,14 +1,18 @@
 //! The timebase a node keeps UTC on: GPS time from its own fix, or another node's clock, taken
-//! from when that node's packets start, which their headers name. Times are microseconds:
+//! from the second that node's packets start in, which their headers name. Times are microseconds:
 //! `local` on the node's own timer, the timebase's since 1970.
 
 use crate::packet::{Header, Source, Timebase};
-use crate::schedule::{FLOOR_US, GUARD_US, ROUND_US, is_sweep_round, round_at};
+use crate::schedule::{FLOOR_US, GUARD_US, ROUND_US, round_at};
 use crate::table::NEIGHBOUR_ROUNDS;
 
+const SECOND_US: i64 = 1_000_000;
 /// A node's first sweep, and one after it lost its timebase's root, last this long, which spans
 /// every node's floor.
 pub const SWEEP_US: i64 = 3 * ROUND_US;
+/// A first sweep lasts only this long where the RTC holds the time. The clock the node then
+/// starts is on UTC to about a second, and gives way to any it hears that ranks above it.
+pub const RTC_SWEEP_US: i64 = 10 * SECOND_US;
 /// Hearing nothing closer to its timebase's root for this long makes a node sweep, and a sweep
 /// that hears nothing closer makes it its own root.
 pub const LOST_US: i64 = NEIGHBOUR_ROUNDS * ROUND_US;
@@ -41,8 +45,8 @@ pub enum Taken {
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub struct Arrival {
     pub taken: Taken,
-    /// How late the packet started against the node's clock before it was taken, when both are
-    /// on the same source.
+    /// How far outside the second its header names the packet started by the node's clock,
+    /// before it was taken, when both are on the same source: 0 within it, and positive late.
     pub late_us: Option<i64>,
 }
 
@@ -52,6 +56,8 @@ pub struct Clock {
     clock: Option<(i64, Timebase)>,
     /// From the node's own fix: local time minus UTC, and the local time a fix last refined it.
     gps: Option<(i64, i64)>,
+    /// When the node started, which its first sweep counts from.
+    started: i64,
     /// When a first or lost sweep ends.
     sweep_until: Option<i64>,
     /// When a packet closer to the timebase's root was last taken.
@@ -82,6 +88,7 @@ impl Clock {
             own,
             clock: None,
             gps: None,
+            started: now,
             sweep_until: Some(now + SWEEP_US),
             upstream: now,
             rtc: None,
@@ -152,6 +159,10 @@ impl Clock {
         {
             self.clock = Some((offset, self.root(true)));
         }
+        if self.clock.is_none() && rtc.is_some() {
+            let ends = self.started + RTC_SWEEP_US;
+            self.sweep_until = self.sweep_until.map(|until| until.min(ends));
+        }
         if let Some(until) = self.sweep_until {
             if now >= until {
                 self.sweep_until = None;
@@ -172,18 +183,22 @@ impl Clock {
         }
     }
 
-    /// Takes a packet whose transmission started at local time `start`, which its header names on
-    /// its sender's timebase. Outside a sweep, a packet more than the guard away from where this
-    /// node's clock puts it does not refine the clock: it was replayed, or its sender's clock is
-    /// adrift.
+    /// Takes a packet whose transmission started at local time `start`, in the second its header
+    /// names on its sender's timebase. One that would move the clock further than a guard waits for
+    /// a second that agrees: it was replayed, or one of the two clocks is adrift.
     pub fn arrival(&mut self, header: &Header, start: i64, now: i64) -> Arrival {
-        let sweeping = self.is_sweeping(now);
-        let named = header.start();
-        let offset = start - named;
+        // What the header leaves open: any offset that puts the start in the second it names.
+        let latest = start - i64::from(header.base) * SECOND_US;
+        let earliest = latest - SECOND_US + 1;
+        let middle = latest - SECOND_US / 2;
+        let late = self.clock.map(|(mine, _)| {
+            let nearest = mine.clamp(earliest, latest);
+            (nearest, nearest - mine)
+        });
         let late_us = self
             .clock
             .filter(|(_, timebase)| timebase.source == header.timebase.source)
-            .map(|(mine, _)| offset - mine);
+            .and(late.map(|(_, late)| late));
         let theirs = header.timebase;
         let mut taken = if self.live_gps(now).is_some() {
             Taken::Ignored
@@ -191,11 +206,7 @@ impl Clock {
             match self.clock {
                 None => Taken::Adopted,
                 Some((_, mine)) if theirs.source.outranks(mine.source) => Taken::Adopted,
-                Some((_, mine))
-                    if theirs.source == mine.source
-                        && theirs.hops < mine.hops
-                        && (sweeping || late_us.is_some_and(|late| late.abs() <= GUARD_US)) =>
-                {
+                Some((_, mine)) if theirs.source == mine.source && theirs.hops < mine.hops => {
                     Taken::Refined
                 }
                 Some(_) => Taken::Ignored,
@@ -203,23 +214,28 @@ impl Clock {
         };
         if taken != Taken::Ignored
             && let Some(rtc) = self.rtc
-            && (!theirs.source.is_utc() || (offset - rtc).abs() > UTC_BOUND_US)
+            && (!theirs.source.is_utc() || (middle - rtc).abs() > UTC_BOUND_US)
         {
             taken = Taken::Refused;
         }
+        // Within a guard the clock moves only as far as the header's second needs, so packets
+        // at different places in their seconds narrow it down.
+        let near = late
+            .filter(|(_, late)| late.abs() <= GUARD_US)
+            .map(|(nearest, _)| nearest);
+        let round = round_at(header.start());
         if matches!(taken, Taken::Adopted | Taken::Refined)
-            && let Some((mine, _)) = self.clock
-            && (offset - mine).abs() > GUARD_US
-            && !self.agrees(header, offset, round_at(named), now)
+            && self.clock.is_some()
+            && near.is_none()
+            && !self.agrees(header, middle, round, now)
         {
             self.held = Some(Held {
-                offset,
+                offset: middle,
                 source: theirs.source,
                 sender: header.sender,
-                round: round_at(named),
+                round,
                 until: now + AGREE_US,
             });
-            self.sweep_to(now + AGREE_US);
             taken = Taken::Held;
         }
         if matches!(taken, Taken::Adopted | Taken::Refined) {
@@ -232,7 +248,7 @@ impl Clock {
             } else {
                 theirs.next_hop()
             };
-            self.clock = Some((offset, timebase));
+            self.clock = Some((near.unwrap_or(middle), timebase));
             self.upstream = now;
             self.held = None;
         }
@@ -261,56 +277,39 @@ impl Clock {
             .map(|(offset, timebase)| (local - offset, timebase))
     }
 
+    /// The timebase's time when the node started, which its first sweep counts from.
+    #[must_use]
+    pub fn started(&self) -> Option<i64> {
+        self.at(self.started).map(|(time, _)| time)
+    }
+
     /// The local time the timebase reaches `time`.
     #[must_use]
     pub fn local(&self, time: i64) -> Option<i64> {
         self.clock.map(|(offset, _)| time + offset)
     }
 
-    /// Sweeps until local time `until`, or later if a sweep under way runs longer. Taking up a
-    /// timebase or a fix ends it, as it ends a first sweep, so a caller that must listen on
-    /// asks again.
-    pub fn sweep_to(&mut self, until: i64) {
-        self.sweep_until = Some(self.sweep_until.map_or(until, |held| held.max(until)));
-    }
-
-    /// The sweep round under way in the timebase at local time `now`, if one is. It opens a guard
-    /// early, and closes as early.
-    fn sweep_round(&self, now: i64) -> Option<i64> {
-        let (time, _) = self.at(now)?;
-        let round = round_at(time + GUARD_US);
-        is_sweep_round(round).then_some(round)
-    }
-
-    /// Whether the node is sweeping at local time `now`: in a first or lost sweep, or in a sweep
-    /// round.
+    /// Whether the node is in a first or lost sweep at local time `now`.
     #[must_use]
     pub fn is_sweeping(&self, now: i64) -> bool {
-        self.sweep_until.is_some_and(|until| now < until) || self.sweep_round(now).is_some()
+        self.sweep_ends(now).is_some()
     }
 
     /// The local time the sweep under way at `now` ends.
     #[must_use]
     pub fn sweep_ends(&self, now: i64) -> Option<i64> {
-        match self.sweep_until {
-            Some(until) if now < until => Some(until),
-            _ => {
-                let round = self.sweep_round(now)?;
-                self.local((round + 1) * ROUND_US - GUARD_US)
-            }
-        }
+        self.sweep_until.filter(|&until| now < until)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::schedule::SWEEP_EVERY;
 
-    /// A packet's start in `round`, a second apart for each sender, where its header names it
-    /// exactly.
+    /// A packet's start in `round`, a second apart for each sender, in the middle of its
+    /// second, where a header puts it.
     fn packet_start(round: i64, id: u8) -> i64 {
-        round * ROUND_US + i64::from(id) * SECOND + 1_953
+        round * ROUND_US + i64::from(id) * SECOND + SECOND / 2
     }
 
     const SECOND: i64 = 1_000_000;
@@ -332,17 +331,17 @@ mod tests {
     }
 
     #[test]
-    fn a_node_that_hears_nobody_starts_its_own_clock_from_the_rtc() {
-        // The round after UTC's, which is a sweep round.
-        let rtc = UTC + ROUND_US;
+    fn a_node_that_hears_nobody_starts_its_own_clock_from_the_rtc_soon() {
         let mut clock = Clock::new(24, 0);
-        clock.tick(SWEEP_US - 1, Some(rtc));
-        assert!(clock.is_sweeping(SWEEP_US - 1));
+        clock.tick(0, Some(UTC));
+        assert_eq!(clock.sweep_ends(0), Some(RTC_SWEEP_US));
+        clock.tick(RTC_SWEEP_US - 1, Some(UTC));
+        assert!(clock.is_sweeping(RTC_SWEEP_US - 1));
         assert_eq!(clock.at(0), None);
-        clock.tick(SWEEP_US, Some(rtc));
-        assert!(!clock.is_sweeping(SWEEP_US));
-        let (time, timebase) = clock.at(SWEEP_US).unwrap();
-        assert_eq!(time, rtc);
+        clock.tick(RTC_SWEEP_US, Some(UTC));
+        assert!(!clock.is_sweeping(RTC_SWEEP_US));
+        let (time, timebase) = clock.at(RTC_SWEEP_US).unwrap();
+        assert_eq!(time, UTC);
         assert_eq!(timebase.source, Source::Node(24));
     }
 
@@ -378,7 +377,6 @@ mod tests {
             Taken::Held,
             "a move of decades waits for a second"
         );
-        assert!(clock.is_sweeping(now + AGREE_US - 1), "listening for it");
         let arrival = sent(&mut clock, 4, Source::Node(0), 1, -UTC, now + SECOND);
         assert_eq!(arrival.taken, Taken::Adopted);
         assert_eq!(
@@ -387,38 +385,6 @@ mod tests {
                 source: Source::Node(0),
                 hops: 0
             }
-        );
-    }
-
-    #[test]
-    fn a_sweep_runs_to_the_later_end_and_a_timebase_taken_up_ends_it() {
-        let mut clock = Clock::new(1, 0);
-        clock.tick(SWEEP_US, Some(UTC + ROUND_US));
-        let now = SWEEP_US + SECOND;
-        clock.sweep_to(now + 2 * ROUND_US);
-        clock.sweep_to(now + ROUND_US);
-        assert_eq!(clock.sweep_ends(now), Some(now + 2 * ROUND_US));
-        let mine = SWEEP_US - (UTC + ROUND_US);
-        sent(&mut clock, 0, Source::Node(0), 0, mine + 7, now);
-        assert!(!clock.is_sweeping(now + ROUND_US + 2 * SECOND));
-    }
-
-    #[test]
-    fn a_node_sweeps_its_timebases_sweep_rounds() {
-        // A timebase whose round at local time 0 follows a sweep round.
-        let start = (round_at(UTC) / SWEEP_EVERY * SWEEP_EVERY + 1) * ROUND_US;
-        let mut clock = Clock::new(1, 0);
-        clock.gps(-start, 0);
-        clock.tick(0, None);
-        assert!(!clock.is_sweeping(0), "a fix ends the first sweep");
-        let opens = (SWEEP_EVERY - 1) * ROUND_US - GUARD_US;
-        assert!(!clock.is_sweeping(opens - 1));
-        assert!(clock.is_sweeping(opens));
-        assert_eq!(clock.sweep_ends(opens), Some(opens + ROUND_US));
-        assert!(clock.is_sweeping(opens + ROUND_US - 1));
-        assert!(
-            !clock.is_sweeping(opens + ROUND_US),
-            "for one round, whenever the node ticks"
         );
     }
 
@@ -445,22 +411,22 @@ mod tests {
             sent(&mut clock, 30, Source::Node(30), 0, 0, 2 * SECOND).taken,
             Taken::Ignored
         );
-        let arrival = sent(&mut clock, 3, Source::Node(3), 0, 7 * SECOND, 3 * SECOND);
+        let arrival = sent(&mut clock, 3, Source::Node(3), 0, 12 * SECOND, 3 * SECOND);
         assert_eq!(
             arrival.taken,
             Taken::Held,
-            "two seconds' move waits for a second"
+            "seven seconds' move waits for a second"
         );
         let arrival = sent(
             &mut clock,
             4,
             Source::Node(3),
             1,
-            7 * SECOND,
+            12 * SECOND,
             3 * SECOND + 1,
         );
         assert_eq!(arrival.taken, Taken::Adopted);
-        assert_eq!(clock.local(UTC), Some(UTC + 7 * SECOND));
+        assert_eq!(clock.local(UTC), Some(UTC + 12 * SECOND));
         assert_eq!(
             sent(&mut clock, 9, Source::Gps, 4, 0, 4 * SECOND).taken,
             Taken::Held
@@ -471,91 +437,90 @@ mod tests {
         );
     }
 
+    /// Hears a packet of the timebase `clock` keeps, `after` its second began by the clock.
+    fn after_second(clock: &mut Clock, from: u8, hops: u8, after: i64, now: i64) -> Arrival {
+        let timebase = Timebase {
+            source: Source::Gps,
+            hops,
+        };
+        let named = UTC + now.div_euclid(SECOND) * SECOND;
+        let header = Header::new(from, timebase, named);
+        clock.arrival(&header, clock.local(named).unwrap() + after, now)
+    }
+
     #[test]
     fn a_clock_is_refined_only_from_closer_to_its_root() {
         let mut clock = Clock::new(28, 0);
         sent(&mut clock, 9, Source::Gps, 2, 0, SECOND);
-        let arrival = sent(&mut clock, 10, Source::Gps, 3, 1_000, 2 * SECOND);
+        let late = SECOND + 300_000;
         assert_eq!(
-            arrival,
+            after_second(&mut clock, 10, 3, late, 2 * SECOND),
             Arrival {
                 taken: Taken::Ignored,
-                late_us: Some(1_000)
+                late_us: Some(300_001)
             }
         );
-        let arrival = sent(&mut clock, 11, Source::Gps, 1, 500, 3 * SECOND);
+        assert_eq!(clock.local(UTC), Some(UTC));
         assert_eq!(
-            arrival,
+            after_second(&mut clock, 11, 1, late, 3 * SECOND),
             Arrival {
                 taken: Taken::Refined,
-                late_us: Some(500)
+                late_us: Some(300_001)
             }
         );
         assert_eq!(clock.at(0).unwrap().1.hops, 2);
     }
 
     #[test]
-    fn outside_a_sweep_only_a_packet_within_the_guard_refines() {
+    fn a_clock_moves_only_as_far_as_the_second_named_needs() {
         let mut clock = Clock::new(28, 0);
-        // Round 1 of the timebase, which is no sweep round.
+        sent(&mut clock, 9, Source::Gps, 2, 0, SECOND);
+        for after in [0, SECOND / 2, SECOND - 1] {
+            let arrival = after_second(&mut clock, 9, 1, after, 2 * SECOND);
+            assert_eq!(arrival.taken, Taken::Refined);
+            assert_eq!(arrival.late_us, Some(0));
+            assert_eq!(clock.local(UTC), Some(UTC), "within the second");
+        }
+        let early = after_second(&mut clock, 9, 1, -200_000, 3 * SECOND);
+        assert_eq!(early.late_us, Some(-200_000));
+        assert_eq!(clock.local(UTC), Some(UTC - 200_000));
+        let late = after_second(&mut clock, 9, 1, SECOND + 99_999, 4 * SECOND);
+        assert_eq!(late.late_us, Some(100_000));
+        assert_eq!(clock.local(UTC), Some(UTC - 100_000));
+    }
+
+    #[test]
+    fn a_move_past_the_guard_waits_for_a_second_packet_that_agrees() {
+        let mut clock = Clock::new(28, 0);
         let now = ROUND_US + SECOND;
         sent(&mut clock, 9, Source::Gps, 2, 0, now);
-        assert!(!clock.is_sweeping(now));
-        assert_eq!(
-            sent(&mut clock, 11, Source::Gps, 1, 30 * SECOND, now + SECOND),
-            Arrival {
-                taken: Taken::Ignored,
-                late_us: Some(30 * SECOND)
-            }
-        );
+        let far = 30 * SECOND;
+        for (from, at) in [(10, now), (10, now + SECOND)] {
+            assert_eq!(
+                sent(&mut clock, from, Source::Gps, 0, far, at).taken,
+                Taken::Held,
+                "the same sender in the same round is the same packet again"
+            );
+        }
         assert_eq!(clock.local(UTC), Some(UTC));
-        let near = sent(&mut clock, 11, Source::Gps, 1, GUARD_US, now + 2 * SECOND);
-        assert_eq!(near.taken, Taken::Refined);
-        assert_eq!(clock.local(UTC), Some(UTC + GUARD_US));
-
-        let sweep = SWEEP_EVERY * ROUND_US + SECOND;
-        assert!(clock.is_sweeping(sweep));
         assert_eq!(
-            sent(&mut clock, 10, Source::Gps, 0, 30 * SECOND, sweep).taken,
-            Taken::Held,
-            "a sweep takes one far off only once a second agrees"
-        );
-        assert_eq!(
-            sent(&mut clock, 10, Source::Gps, 0, 30 * SECOND, sweep + SECOND).taken,
-            Taken::Held,
-            "the same sender in the same round is the same packet again"
-        );
-        assert_eq!(
-            sent(
-                &mut clock,
-                12,
-                Source::Gps,
-                0,
-                30 * SECOND,
-                sweep + 2 * SECOND
-            )
-            .taken,
+            sent(&mut clock, 12, Source::Gps, 0, far, now + 2 * SECOND).taken,
             Taken::Refined
         );
-        assert_eq!(clock.local(UTC), Some(UTC + 30 * SECOND));
+        assert_eq!(clock.local(UTC), Some(UTC + far));
     }
 
     #[test]
     fn a_held_packet_stops_waiting_for_agreement() {
         let mut clock = Clock::new(28, 0);
         sent(&mut clock, 9, Source::Gps, 2, 0, SECOND);
-        let sweep = SWEEP_EVERY * ROUND_US + SECOND;
-        assert_eq!(
-            sent(&mut clock, 10, Source::Gps, 0, 30 * SECOND, sweep).taken,
-            Taken::Held
-        );
-        let next = sweep + SWEEP_EVERY * ROUND_US;
-        assert!(next > sweep + AGREE_US);
-        assert_eq!(
-            sent(&mut clock, 11, Source::Gps, 0, 30 * SECOND, next).taken,
-            Taken::Held,
-            "too late to agree, it is held in turn"
-        );
+        for now in [ROUND_US, ROUND_US + AGREE_US + 1] {
+            assert_eq!(
+                sent(&mut clock, 10, Source::Gps, 0, 30 * SECOND, now).taken,
+                Taken::Held,
+                "too late to agree, it is held in turn"
+            );
+        }
         assert_eq!(clock.local(UTC), Some(UTC));
     }
 
