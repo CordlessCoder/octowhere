@@ -6,7 +6,7 @@ use embassy_time::{Duration, Timer};
 use esp_hal::gpio::Input;
 use sx127xlora::{
     driver::Sx127xError,
-    types::{DeviceMode, IRQ, OCP, PowerRamp, RxDone, TxConfig, TxDone},
+    types::{DeviceMode, IRQ, LNA, LNAGain, OCP, PowerRamp, RxDone, TxConfig, TxDone},
 };
 
 use octowhere_node::{Radio, Received, Sent};
@@ -138,8 +138,10 @@ impl Radio for BoardRadio {
             Ok(config) => lora.configure_tx(config).await.is_ok(),
             Err(_) => false,
         };
+        // The sensitivity the datasheet gives is with the boost on. It adds 1.1 mA to receiving.
+        let boosted = lora.set_lna(LNA::new(true, LNAGain::Auto)).await.is_ok();
         self.idle_receive().await;
-        tuned && powered
+        tuned && powered && boosted
     }
 
     /// Puts the radio in standby with its antenna on the receive path and `DIO0` on RxDone,

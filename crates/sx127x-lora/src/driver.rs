@@ -644,7 +644,7 @@ impl<SPI: SpiDevice, V: Sx127xVariant> Sx127xLora<SPI, V> {
         let mut byte = self.read(LNA).await?;
         set_bits(
             &mut byte,
-            lna.boost_hf as u8,
+            if lna.boost_hf { LNA_BOOST_HF_ON } else { 0 },
             LNA_BOOST_HF_MASK,
             LNA_BOOST_HF_OFFSET,
         );

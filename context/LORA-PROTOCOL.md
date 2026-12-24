@@ -19,6 +19,7 @@ holds the slots as they were built (see "Medium access").
 | Channel | 869.480 MHz, 125 kHz |
 | Modulation | SF7, CR 4/5, explicit header, CRC on, 8-symbol preamble, sync word `0x6C` |
 | Output | +17 dBm on `PA_BOOST`, about 90 mA while transmitting |
+| Receiver | LNA boost on, gain by the AGC, 10.8 mA |
 | Access | duty cycle, not polite spectrum access |
 
 Band names are those of ETSI EN 300 220-2 V3.3.1 (2025-03), Table 4. ERC Recommendation 70-03 (edition
@@ -49,6 +50,12 @@ pairing uses it.
   lists 3 dBi; TE's figure governs. Near 869 MHz its plots show VSWR about 1.35 and efficiency
   about 33%. 1.4 dBi is -0.75 dBd, so +17 dBm conducted is about 16 dBm e.r.p. at the peak, far
   under band O's 27 dBm. Band M's 14 dBm e.r.p. allows up to 14 dBm conducted.
+- **LNA boost.** On since 2026-12-24 (owner). The SX1272's LoRa sensitivity, -124 dBm at SF7, is
+  specified with it on, and so is the constant the packets' RSSI is worked out from (datasheet
+  table 10 and section 5.5.5). It costs 1.1 mA in receive, 10.8 against 9.7. What it gains
+  here is unmeasured:
+  a link weak enough to lose packets, with it on and off, would show it. RSSI logged before it
+  went on is not comparable.
 - **Close neighbours.** Two nodes under a metre apart at +17 dBm hear each other at about
   -21 dBm, which overloads the receiver: about 1% of packets fail their CRC, against none at
   -45 dBm (`docs/logs/lora/crc-2026-10-02/`), with the AGC on. A node still sends at full power
@@ -271,7 +278,7 @@ left out of it, so a fix must never be stamped ahead of the node's clock.
 ### Listening
 
 A node in a group receives throughout, so a member in reach is heard at its first packet, within
-a floor. Continuous receive at 9.7 mA is about 233 mAh a day, 47% of the two-day budget read as
+a floor. Continuous receive at 10.8 mA is about 259 mAh a day, 52% of the two-day budget read as
 the whole device; [`POWER-INVESTIGATION.md`](POWER-INVESTIGATION.md) sets that against the rest
 of the device and has low-power listening, with CAD and long preambles, as the route if it is
 too much. A node in no group keeps the radio asleep.

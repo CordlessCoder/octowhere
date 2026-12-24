@@ -354,7 +354,7 @@ impl From<u8> for LNA {
                 value,
                 registers::LNA_BOOST_HF_MASK,
                 registers::LNA_BOOST_HF_OFFSET,
-            ) == 1,
+            ) == registers::LNA_BOOST_HF_ON,
             gain: LNAGain::from(get_bits(
                 value,
                 registers::LNA_GAIN_MASK,

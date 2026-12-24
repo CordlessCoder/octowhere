@@ -668,7 +668,8 @@ The SX1272 sits on its own SPI bus with `NSS` on GPIO18 and `DIO0` on GPIO44. It
 which leaves the driver defaults in place: 868 MHz, SF7, 125 kHz, CR 4/5, explicit header, 8-symbol
 preamble, sync word `0x12`. The mesh then tunes it to band O's 869.48 MHz and +17 dBm on
 `PA_BOOST`; the link test keeps 868 MHz and the reset power, +14 dBm on `RFO`.
-The driver is built with its `half_duplex` feature, which gives a packet the radio's whole
+The mesh also turns the receiver's LNA boost on, with the gain left to the AGC; the link test
+receives without it. The driver is built with its `half_duplex` feature, which gives a packet the radio's whole
 256-byte FIFO. Without it the FIFO is split between transmit and receive and the driver refuses
 any packet over 128 bytes, in either direction; a pairing's group transfer met it first.
 
