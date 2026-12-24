@@ -212,6 +212,7 @@ fn face(mesh: impl Fn(u64) -> Option<GroupView>, fix: bool, heading: bool) -> Dr
     driver.wait(30 * SECOND);
     let now = driver.now();
     driver.stage.set_mesh(MeshView {
+        radio: true,
         group: mesh(now),
         ..MeshView::default()
     });

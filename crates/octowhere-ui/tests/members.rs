@@ -131,6 +131,7 @@ fn start(group: impl FnOnce(u64) -> Option<GroupView>) -> Driver<'static> {
     driver.wait(30 * SECOND);
     let now = driver.now();
     driver.stage.set_mesh(MeshView {
+        radio: true,
         group: group(now),
         ..MeshView::default()
     });
@@ -172,16 +173,25 @@ fn the_heading_is_turned_to_true_north() {
         "{:?}",
         driver.stage.members_text().collect::<Vec<_>>()
     );
-    for compass in [
-        CompassView {
-            disturbed: true,
-            ..compass(Some(470))
-        },
-        compass(None),
+    let uncalibrated = CompassView {
+        calibration_percent: 54,
+        ..compass(None)
+    };
+    for (compass, why) in [
+        (
+            CompassView {
+                disturbed: true,
+                ..compass(Some(470))
+            },
+            "NORTH UP / TRY AWAY FROM METAL",
+        ),
+        (compass(None), "NORTH UP / HOLD LEVEL"),
+        (uncalibrated, "NORTH UP / TURN ALL WAYS 054%"),
+        (CompassView::default(), "NORTH UP / COMPASS FAULT"),
     ] {
         driver.motion(Motion { compass });
         driver.wait(50_000);
-        assert!(shows(&driver, "NORTH UP / NO HEADING"));
+        assert!(shows(&driver, why), "{why}");
     }
 }
 
@@ -226,7 +236,6 @@ fn every_member_of_a_crowded_ring_can_be_selected() {
         Some(group)
     };
     let mut driver = start(crowded);
-    assert!(shows(&driver, "31 POSITIONS / 32 MEMBERS"));
     let labels = driver
         .stage
         .members_text()
@@ -251,20 +260,58 @@ fn every_member_of_a_crowded_ring_can_be_selected() {
 }
 
 #[test]
-fn an_expired_position_is_not_placed() {
+fn an_expired_position_is_not_placed_but_for_the_selected_member() {
     let mut driver = start(|now| Some(group(&PLACED, now)));
-    assert!(shows(&driver, "04 POSITIONS / 08 MEMBERS"));
-    let left = members::EXPIRES - 1_080 * SECOND;
-    driver.wait(left + SECOND);
-    assert!(shows(&driver, "03 POSITIONS / 08 MEMBERS"));
-    assert!(
-        !driver
+    let labelled = |driver: &Driver, id: u8| {
+        driver
             .stage
             .members_text()
-            .any(|text| text.starts_with("04 /")),
-        "{:?}",
-        driver.stage.members_text().collect::<Vec<_>>()
-    );
+            .any(|text| text.starts_with(&format!("{id:02} /")))
+    };
+    assert!(labelled(&driver, 4));
+    let left = members::EXPIRES - 1_080 * SECOND;
+    driver.wait(left + SECOND);
+    assert!(!labelled(&driver, 4));
+    // The member followed stays, as where it was last known to be, until a tap.
+    driver.wait(1_100 * SECOND);
+    assert_eq!(driver.stage.member(), Some(1));
+    assert!(shows(&driver, "LAST KNOWN"));
+    assert!(shows(&driver, "01H 08M AGO"));
+    assert!(!labelled(&driver, 2));
+    driver.tap(Point::new(233, 233));
+    driver.wait(50_000);
+    assert_eq!(driver.stage.member(), Some(2));
+    assert!(!labelled(&driver, 1), "only the member followed is kept");
+}
+
+#[test]
+fn the_status_counts_the_others_heard_lately() {
+    // Members 1 and 2 have recent positions; the rest were last heard as `member` has it.
+    let quiet = |now: u64| {
+        let mut group = group(&PLACED, now);
+        for member in group.members.iter_mut().flatten() {
+            member.heard = None;
+        }
+        group
+    };
+    let driver = start(|now| Some(quiet(now)));
+    assert!(shows(&driver, "2 OF 7 HEARD / 5 MIN"));
+    let driver = start(|now| {
+        let mut group = quiet(now);
+        for member in group.members.iter_mut().flatten() {
+            member.heard = Some(now as i64 - 60 * SECOND as i64);
+        }
+        Some(group)
+    });
+    assert!(shows(&driver, "ALL 7 HEARD / 5 MIN"));
+}
+
+#[test]
+fn a_dead_radio_shows_on_the_face() {
+    let mut driver = start(|now| Some(group(&PLACED, now)));
+    driver.stage.update_mesh(|mesh| mesh.radio = false);
+    driver.wait(50_000);
+    assert!(shows(&driver, "NO RADIO / NOTHING IS SENT"));
 }
 
 #[test]

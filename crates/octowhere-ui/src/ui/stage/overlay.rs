@@ -16,7 +16,7 @@ use crate::ui::{
         layout::{Backdrop, List},
         view::{GroupView, Request},
     },
-    members::{self, Tap},
+    members::{self, NoHeading, Tap},
     power_off,
     rest::Rest,
     screens::{Gnss, Screen},
@@ -41,6 +41,8 @@ pub(super) struct MembersFrom {
     pub(super) group: Option<GroupView>,
     pub(super) gnss: Gnss,
     pub(super) heading: Option<u16>,
+    pub(super) without: Option<NoHeading>,
+    pub(super) radio: bool,
     pub(super) selected: Option<[u8; 8]>,
 }
 
@@ -244,12 +246,15 @@ impl Stage {
         }
         let mut list = self.members_spare.take().unwrap_or_else(new_list);
         self.member = members::build(&self.members_context(now), &self.renderer, &mut list);
+        let without = self.without_heading();
         // The member the build chose draws the same face as the one it was asked for.
         match &mut self.members_from {
             Some(from) => {
                 from.group = self.mesh.group;
                 from.gnss = self.peripherals.gnss;
                 from.heading = self.true_heading;
+                from.without = without;
+                from.radio = self.mesh.radio;
                 from.selected = self.member;
             }
             None => {
@@ -257,6 +262,8 @@ impl Stage {
                     group: self.mesh.group,
                     gnss: self.peripherals.gnss,
                     heading: self.true_heading,
+                    without,
+                    radio: self.mesh.radio,
                     selected: self.member,
                 }));
             }
@@ -274,6 +281,8 @@ impl Stage {
             && from.group == self.mesh.group
             && from.gnss == self.peripherals.gnss
             && from.heading == self.true_heading
+            && from.without == self.without_heading()
+            && from.radio == self.mesh.radio
             && from.selected == self.member
     }
 
@@ -289,11 +298,22 @@ impl Stage {
         self.members_spare = Some(list);
     }
 
+    /// Why the member face has no heading, while it has none.
+    fn without_heading(&self) -> Option<NoHeading> {
+        members::no_heading(
+            &self.peripherals.compass,
+            self.declination,
+            &self.peripherals.gnss,
+        )
+    }
+
     pub(super) fn members_context(&self, now: Micros) -> members::Context<'_> {
         members::Context {
             group: self.mesh.group.as_ref(),
             gnss: &self.peripherals.gnss,
             heading: self.true_heading,
+            without: self.without_heading(),
+            radio: self.mesh.radio,
             selected: self.member,
             now,
         }

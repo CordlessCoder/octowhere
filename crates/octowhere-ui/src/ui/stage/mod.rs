@@ -787,7 +787,11 @@ impl Stage {
                 (None, Some(_)) => true,
                 _ => false,
             };
-        held != self.true_heading || turned
+        let without =
+            |compass| members::no_heading(compass, self.declination, &self.peripherals.gnss);
+        held != self.true_heading
+            || without(compass) != without(&self.peripherals.compass)
+            || turned
     }
 
     /// A page slide or a fade is under way, so the next step should come without waiting for

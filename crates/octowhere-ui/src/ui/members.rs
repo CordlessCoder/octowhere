@@ -68,7 +68,8 @@ const GRID_MARK: u32 = 2;
 /// A position younger than this shows the solid glyph and an older one the hourglass. The
 /// hand-off proposes it and leaves it to engineering; explicit ages show either way.
 const RECENT: Micros = 5 * 60 * SECOND;
-/// A position older than this has left the protocol's table, so the face no longer places it.
+/// A position older than this has left the protocol's table, so the face places it only for the
+/// member it shows selected, as where that member was last known to be.
 pub const EXPIRES: Micros = MAX_DELTA as Micros * SECOND;
 /// The arrow to the selected member as it points up, in quarter pixels.
 const ARROW: [(i16, i16); 4] = [(932, 856), (900, 988), (932, 968), (964, 988)];
@@ -92,9 +93,80 @@ pub struct Context<'a> {
     /// Whole degrees clockwise from true north to the top edge, while the heading can be
     /// trusted and turned to true north.
     pub heading: Option<u16>,
-    /// The member chosen last, by its device, which the face keeps while it has a position.
+    /// Why there is no heading, while there is none.
+    pub without: Option<NoHeading>,
+    /// The radio answered at boot.
+    pub radio: bool,
+    /// The member chosen last, by its device, which the face keeps until another is chosen or
+    /// it leaves the group.
     pub selected: Option<[u8; 8]>,
     pub now: Micros,
+}
+
+/// Why the face has no heading to turn by, which the user can often put right.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum NoHeading {
+    /// The compass's sensors give no readings.
+    Fault,
+    /// Still calibrating, at this many percent.
+    Calibrating(u8),
+    /// Held too near upright.
+    Tilted,
+    Disturbed,
+    /// A magnetic heading, but no position or no date yet to turn it to true north by.
+    NoPosition,
+    NoDate,
+}
+
+impl NoHeading {
+    fn text(self) -> Line {
+        match self {
+            Self::Fault => line("NORTH UP / COMPASS FAULT"),
+            Self::Calibrating(percent) => {
+                format(format_args!("NORTH UP / TURN ALL WAYS {percent:03}%"))
+            }
+            Self::Tilted => line("NORTH UP / HOLD LEVEL"),
+            Self::Disturbed => line("NORTH UP / TRY AWAY FROM METAL"),
+            Self::NoPosition => line("NORTH UP / WAITING FOR FIX"),
+            Self::NoDate => line("NORTH UP / WAITING FOR TIME"),
+        }
+    }
+
+    fn color(self) -> Color {
+        match self {
+            Self::Fault => chrome::RED,
+            _ => chrome::ORANGE,
+        }
+    }
+}
+
+/// Why [`true_heading`] gives none for `compass`, or `None` where it gives one.
+#[must_use]
+pub fn no_heading(
+    compass: &CompassView,
+    declination: Option<f32>,
+    gnss: &Gnss,
+) -> Option<NoHeading> {
+    if !compass.live {
+        return Some(NoHeading::Fault);
+    }
+    if compass.heading_decidegrees.is_none() {
+        return Some(if compass.calibration_percent < 100 {
+            NoHeading::Calibrating(compass.calibration_percent)
+        } else {
+            NoHeading::Tilted
+        });
+    }
+    if compass.disturbed {
+        return Some(NoHeading::Disturbed);
+    }
+    if declination.is_some() {
+        return None;
+    }
+    Some(match gnss.position {
+        None => NoHeading::NoPosition,
+        Some(_) => NoHeading::NoDate,
+    })
 }
 
 /// What a tap on the face asks for.
@@ -118,6 +190,18 @@ struct Placed {
     age: Option<Micros>,
     /// How long ago this device last heard the member itself.
     heard: Option<Micros>,
+}
+
+impl Placed {
+    /// Whether the protocol's table still holds the position.
+    fn is_held(&self) -> bool {
+        self.age.is_none_or(|age| age <= EXPIRES)
+    }
+
+    /// Whether the position is recent enough to walk towards as where the member is.
+    fn is_recent(&self) -> bool {
+        self.age.is_some_and(|age| age < RECENT)
+    }
 }
 
 type Placements = Vec<Placed, { IDS as usize }>;
@@ -196,7 +280,7 @@ fn bearing_distance(from: (i32, i32), to: (i32, i32)) -> (f32, f32) {
     (bearing, distance)
 }
 
-/// The members other than this device with a position the protocol still holds.
+/// The members other than this device with coordinates, however old.
 fn placed(group: &GroupView, now: Micros) -> Placements {
     let elapsed = |at: i64| (now as i64 - at).max(0) as Micros;
     group
@@ -208,9 +292,6 @@ fn placed(group: &GroupView, now: Micros) -> Placements {
                 Position::Unknown => None,
                 Position::At(at) => Some(elapsed(at)),
             };
-            if age.is_some_and(|age| age > EXPIRES) {
-                return None;
-            }
             Some(Placed {
                 id,
                 device: member.device,
@@ -222,12 +303,23 @@ fn placed(group: &GroupView, now: Micros) -> Placements {
         .collect()
 }
 
-/// The member whose device `selected` names while it is placed, or else the freshest position.
+/// The member whose device `selected` names while it has coordinates, or else the freshest
+/// position held. The face never leaves the member the user is following by itself, since its
+/// last known point matters most once nothing new comes.
 fn chosen(placed: &[Placed], selected: Option<[u8; 8]>) -> Option<&Placed> {
     placed
         .iter()
         .find(|each| Some(each.device) == selected)
-        .or_else(|| freshest(placed.iter()))
+        .or_else(|| freshest(placed.iter().filter(|each| each.is_held())))
+}
+
+/// The members the face shows of `all`: those with a position held, and the selected member.
+fn shown(all: &[Placed], selected: Option<[u8; 8]>) -> Placements {
+    let selected = chosen(all, selected).map(|each| each.device);
+    all.iter()
+        .filter(|each| each.is_held() || Some(each.device) == selected)
+        .copied()
+        .collect()
 }
 
 fn freshest<'a>(placed: impl Iterator<Item = &'a Placed>) -> Option<&'a Placed> {
@@ -252,6 +344,8 @@ pub fn tap(context: &Context, point: Point) -> Option<Tap> {
         .group
         .map(|group| placed(group, context.now))
         .unwrap_or_default();
+    let shown = shown(&placed, context.selected);
+    // Every member with coordinates is in reach, so one passed over can be come back to.
     let next = || {
         let current = chosen(&placed, context.selected)?.id;
         placed
@@ -260,7 +354,7 @@ pub fn tap(context: &Context, point: Point) -> Option<Tap> {
             .or(placed.first())
             .map(|each| Tap::Select(each.device))
     };
-    match state(context, &placed) {
+    match state(context, &shown) {
         State::NoGroup => BUTTON.contains(point).then_some(Tap::Group),
         State::NoPositions => BUTTON.contains(point).then_some(Tap::Members),
         State::NoOwnFix => COORDINATES.contains(point).then(next).flatten(),
@@ -283,24 +377,16 @@ pub fn build(
     list.set_backdrop(Backdrop::Grid(context.heading.unwrap_or(0)));
     let placed = context
         .group
-        .map(|group| placed(group, context.now))
+        .map(|group| shown(&placed(group, context.now), context.selected))
         .unwrap_or_default();
     let selected = chosen(&placed, context.selected).copied();
     for each in &placed {
         due(list, each, context.now);
     }
-    let members = context.group.map_or(0, GroupView::count);
-    let counts = || {
-        format(format_args!(
-            "{:02} POSITION{} / {members:02} MEMBER{}",
-            placed.len(),
-            plural(placed.len()),
-            plural(members),
-        ))
-    };
+    let status = status(list, context);
     match state(context, &placed) {
         State::NoGroup => {
-            frame(list, "NO GROUP", context.heading);
+            frame(list, &status, context);
             absent(
                 list,
                 "NO GROUP",
@@ -309,11 +395,7 @@ pub fn build(
             );
         }
         State::NoPositions => {
-            let counts = format(format_args!(
-                "{members:02} MEMBER{} / 00 POSITIONS",
-                plural(members)
-            ));
-            frame(list, &counts, context.heading);
+            frame(list, &status, context);
             absent(
                 list,
                 "NO POSITIONS",
@@ -322,13 +404,13 @@ pub fn build(
             );
         }
         State::NoOwnFix => {
-            frame(list, &counts(), context.heading);
+            frame(list, &status, context);
             if let (Some(selected), Some(group)) = (&selected, context.group) {
-                coordinates(list, group, selected, font);
+                coordinates(list, group, selected, context.gnss, font);
             }
         }
         State::Ring(own) => {
-            header(list, &counts(), context.heading);
+            header(list, &status, context);
             ring(
                 list,
                 context,
@@ -345,8 +427,45 @@ pub fn build(
     selected.map(|each| each.device)
 }
 
-fn plural(count: usize) -> &'static str {
-    if count == 1 { "" } else { "S" }
+/// The line under the title and its colour: what is wrong with the radio, or whether every
+/// other member was heard from lately, by a packet of its own or a position another passed on.
+/// This device is not counted, so a group that is all here reads as all here.
+fn status(list: &mut List, context: &Context) -> (Line, Color) {
+    if !context.radio {
+        return (line("NO RADIO / NOTHING IS SENT"), chrome::RED);
+    }
+    let Some(group) = context.group else {
+        return (line("NO GROUP"), chrome::GRAY);
+    };
+    let (mut heard, mut others) = (0, 0);
+    for (_, member) in group.members().filter(|&(id, _)| id != group.own) {
+        others += 1;
+        let position = match member.position {
+            Position::At(at) => Some(at),
+            Position::Never | Position::Unknown => None,
+        };
+        let Some(news) = position.max(member.heard) else {
+            continue;
+        };
+        let elapsed = (context.now as i64 - news).max(0) as Micros;
+        if elapsed < RECENT {
+            heard += 1;
+            list.changes_at(context.now + RECENT - elapsed);
+        }
+    }
+    if others == 0 {
+        (line("NO OTHER MEMBERS"), chrome::GRAY)
+    } else if heard == others {
+        (
+            format(format_args!("ALL {others} HEARD / 5 MIN")),
+            chrome::GRAY,
+        )
+    } else {
+        (
+            format(format_args!("{heard} OF {others} HEARD / 5 MIN")),
+            chrome::WHITE,
+        )
+    }
 }
 
 /// Notes when what the face shows of `placed` next changes: its age's next value, its glyph
@@ -357,42 +476,37 @@ fn due(list: &mut List, placed: &Placed, now: Micros) {
         if age < RECENT {
             list.changes_at(now + RECENT - age);
         }
-        list.changes_at(now + EXPIRES - age + 1);
+        if age <= EXPIRES {
+            list.changes_at(now + EXPIRES - age + 1);
+        } else {
+            list.changes_at(now + 60 * SECOND - age % (60 * SECOND));
+        }
     }
     if let Some(heard) = placed.heard {
         list.changes_at(now + age_due(heard));
     }
 }
 
-/// The title, the counts and the heading's caption.
-fn header(list: &mut List, counts: &str, heading: Option<u16>) {
+/// The title, the status and the heading's caption, or why there is no heading.
+fn header(list: &mut List, (status, color): &(Line, Color), context: &Context) {
     list.centred("MEMBERS", 233, 103, Face::Title, 24, chrome::WHITE);
-    list.centred(counts, 233, 136, Face::Mono, 12, chrome::GRAY);
-    match heading {
-        Some(heading) => list.centred(
-            &format(format_args!("{heading:03}° TRUE / FORWARD")),
-            233,
-            156,
-            Face::Mono,
-            11,
+    list.centred(status, 233, 136, Face::Mono, 13, *color);
+    let (caption, color) = match (context.heading, context.without) {
+        (Some(heading), _) => (
+            format(format_args!("{heading:03}° TRUE / FORWARD")),
             chrome::GRAY,
         ),
-        None => list.centred(
-            "NORTH UP / NO HEADING",
-            233,
-            156,
-            Face::Mono,
-            11,
-            chrome::ORANGE,
-        ),
-    }
+        (None, Some(without)) => (without.text(), without.color()),
+        (None, None) => (line("NORTH UP / NO HEADING"), chrome::ORANGE),
+    };
+    list.centred(&caption, 233, 156, Face::Mono, 12, color);
 }
 
 /// The ring whole, the north mark and the header, as every state without nodes has them.
-fn frame(list: &mut List, counts: &str, heading: Option<u16>) {
+fn frame(list: &mut List, status: &(Line, Color), context: &Context) {
     list.arc(ring_arc(WHOLE));
-    north(list, heading);
-    header(list, counts, heading);
+    north(list, context.heading);
+    header(list, status, context);
 }
 
 fn ring_arc(span: (i16, i16)) -> Arc {
@@ -434,6 +548,7 @@ fn coordinates(
     list: &mut List,
     group: &GroupView,
     selected: &Placed,
+    gnss: &Gnss,
     font: &FontdueRenderer<'static, Color>,
 ) {
     list.centred("NO OWN FIX", 233, 180, Face::Heavy, 30, chrome::ORANGE);
@@ -475,12 +590,16 @@ fn coordinates(
         None => line("POSITION AGE UNKNOWN"),
     };
     list.centred(&age_text, 233, 336, Face::Mono, 13, chrome::GRAY);
+    list.centred("MOVE TO OPEN SKY", 233, 384, Face::Heavy, 16, chrome::WHITE);
     list.centred(
-        "LAST COORDINATES / NO RELATIVE MARKERS",
+        &format(format_args!(
+            "SATELLITES {:02} USED / {:02} SEEN",
+            gnss.in_use, gnss.in_view
+        )),
         233,
-        408,
+        407,
         Face::Mono,
-        11,
+        12,
         chrome::GRAY,
     );
 }
@@ -775,7 +894,7 @@ fn ring(
         } else {
             chrome::WHITE
         };
-        node_frame(list, node, each.age.is_some_and(|age| age < RECENT), color);
+        node_frame(list, node, each.is_recent(), color);
         list.push(Shape::Turned(Turned {
             text: member_label(each),
             face: Face::Mono,
@@ -813,12 +932,19 @@ fn ring(
         color: chrome::GRAY,
     });
     if context.heading.is_some() {
+        // Hollow once the position is too old to be where the member is.
         let toward = placed
             .iter()
             .zip(&angles)
-            .find(|(each, _)| Some(each.id) == selected)
-            .map_or(0.0, |(_, &angle)| angle);
-        list.polygon(&turned(&ARROW, toward), chrome::LIME);
+            .find(|(each, _)| Some(each.id) == selected);
+        if let Some((each, &angle)) = toward {
+            let [tip, left, notch, right] = turned(&ARROW, angle);
+            if each.is_recent() {
+                list.polygon(&[tip, left, notch, right], chrome::LIME);
+            } else {
+                list.path(&[tip, left, notch, right, tip], 6, chrome::LIME);
+            }
+        }
     } else {
         list.path(&[(900, 932), (964, 932)], 4, chrome::GRAY);
         list.path(&[(932, 900), (932, 964)], 4, chrome::GRAY);
@@ -1001,15 +1127,43 @@ fn middle(
         DISTANCE_SIZES,
         DISTANCE_WIDTH,
     );
-    list.left(&figure, 289, 203, Face::Heavy, size, chrome::WHITE);
+    let color = if selected.is_recent() {
+        chrome::WHITE
+    } else {
+        chrome::GRAY
+    };
+    list.left(&figure, 289, 203, Face::Heavy, size, color);
     list.left(unit, 289, 251, Face::Mono, 12, chrome::GRAY);
 
-    list.left("POSITION", 128, 296, Face::Mono, 11, chrome::GRAY);
-    let position = match selected.age {
-        Some(elapsed) => format(format_args!("{} OLD", age(elapsed))),
-        None => line("UNKNOWN"),
+    let (label, position, color) = match selected.age {
+        Some(elapsed) if !selected.is_held() => {
+            let minutes = elapsed / (60 * SECOND);
+            let text = if minutes < 24 * 60 {
+                format(format_args!("{:02}H {:02}M", minutes / 60, minutes % 60))
+            } else {
+                age(elapsed)
+            };
+            (
+                "LAST KNOWN",
+                format(format_args!("{text} AGO")),
+                chrome::ORANGE,
+            )
+        }
+        Some(elapsed) => (
+            "POSITION",
+            format(format_args!("{} OLD", age(elapsed))),
+            chrome::WHITE,
+        ),
+        None => ("POSITION", line("UNKNOWN"), chrome::WHITE),
     };
-    list.left(&position, 128, 318, Face::Heavy, 18, chrome::WHITE);
+    let label_color = if selected.is_held() {
+        chrome::GRAY
+    } else {
+        chrome::ORANGE
+    };
+    list.left(label, 128, 296, Face::Mono, 11, label_color);
+    let size = if selected.is_held() { 18 } else { 16 };
+    list.left(&position, 128, 318, Face::Heavy, size, color);
     list.left("DIRECT", 258, 296, Face::Mono, 11, chrome::GRAY);
     match selected.heard {
         Some(heard) => list.left(
