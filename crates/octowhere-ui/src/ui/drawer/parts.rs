@@ -93,7 +93,7 @@ pub fn fitted(style: &FontdueRenderer<'static, Color>, content: &str, width: f32
     line
 }
 
-/// The screen's title: Shapiro at 32 px, smaller as far as 26 px where its ink is too wide.
+/// The screen's title: Saira Expanded at 32 px, smaller as far as 26 px where its ink is too wide.
 pub fn title(list: &mut List, content: &str, font: &FontdueRenderer<'static, Color>) {
     let size = largest_fitting(
         font,

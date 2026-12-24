@@ -18,8 +18,8 @@ use super::super::{
     text::{self, style},
 };
 use crate::chrome::{
-    self, Color, CoverageTarget, Dirty, FRAKTION, FRAKTION_SANS_LIGHT, FontdueRenderer,
-    INTERFERENCE_BOLD, OnBackground, SHAPIRO, Window,
+    self, Color, CoverageTarget, DISPLAY, Dirty, FontdueRenderer, MONO, MONO_HEAVY, OnBackground,
+    SANS, Window,
 };
 
 /// The most characters a list's text holds.
@@ -28,13 +28,13 @@ pub type Line = String<LINE>;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Face {
-    /// Marathon Shapiro: titles.
+    /// Saira Expanded: titles.
     Title,
-    /// PP Fraktion Mono Regular: names, addresses, keys and small captions.
+    /// Martian Mono Regular: names, addresses, keys and small captions.
     Mono,
-    /// KH Interference Bold: status headings, ids and numbers.
-    Kh,
-    /// PP Fraktion Sans Light: explanations.
+    /// Martian Mono ExtraBold: status headings, ids and numbers.
+    Heavy,
+    /// Hanken Grotesk Light: explanations.
     Sans,
 }
 
@@ -42,10 +42,10 @@ impl Face {
     #[must_use]
     pub fn index(self) -> usize {
         match self {
-            Self::Title => SHAPIRO,
-            Self::Mono => FRAKTION,
-            Self::Kh => INTERFERENCE_BOLD,
-            Self::Sans => FRAKTION_SANS_LIGHT,
+            Self::Title => DISPLAY,
+            Self::Mono => MONO,
+            Self::Heavy => MONO_HEAVY,
+            Self::Sans => SANS,
         }
     }
 }

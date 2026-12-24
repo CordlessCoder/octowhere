@@ -159,7 +159,7 @@ mod tests {
             chrome::WHITE,
             chrome::FONTS,
         );
-        style(&font, chrome::WHITE, 18, chrome::FRAKTION_SANS_LIGHT)
+        style(&font, chrome::WHITE, 18, chrome::SANS)
     }
 
     fn lines(text: &str, width: f32) -> heapless::Vec<&str, LINES> {

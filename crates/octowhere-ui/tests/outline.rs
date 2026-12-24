@@ -66,9 +66,9 @@ fn renderer(size: u32, font: usize) -> FontdueRenderer<'static, chrome::Color> {
 fn an_outline_rings_the_ink_without_covering_it() {
     const ORIGIN: Point = Point::new(40, 300);
     for (size, font) in [
-        (40, chrome::SHAPIRO),
-        (136, chrome::FRAKTION_BOLD),
-        (16, chrome::FRAKTION),
+        (40, chrome::DISPLAY),
+        (136, chrome::MONO_BOLD),
+        (16, chrome::MONO),
     ] {
         let style = renderer(size, font);
         let mut glyphs = Coverage::new();

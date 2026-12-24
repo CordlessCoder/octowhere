@@ -21,8 +21,8 @@ use super::{
 };
 use crate::{
     chrome::{
-        self, Color, CoverageTarget, FRAKTION, FRAKTION_BOLD, FRAKTION_SANS_LIGHT, FontdueRenderer,
-        INTERFERENCE_BOLD, OnBackground, Window,
+        self, Color, CoverageTarget, FontdueRenderer, MONO, MONO_BOLD, MONO_HEAVY, OnBackground,
+        SANS, Window,
     },
     tz::DATABASE,
 };
@@ -252,8 +252,8 @@ fn city(name: &str) -> String<32> {
 /// The selected zone's name and identifier lines' styles.
 fn line_styles(font: &FontdueRenderer<'static, Color>) -> [FontdueRenderer<'static, Color>; 2] {
     [
-        style(font, chrome::BLACK, 37, INTERFERENCE_BOLD),
-        style(font, chrome::BLACK, 14, FRAKTION_BOLD),
+        style(font, chrome::BLACK, 37, MONO_HEAVY),
+        style(font, chrome::BLACK, 14, MONO_BOLD),
     ]
 }
 
@@ -528,7 +528,7 @@ impl Picker {
         font: &FontdueRenderer<'static, Color>,
         target: &mut D,
     ) -> Result<(), D::Error> {
-        let style = style(font, chrome::GRAY, 23, FRAKTION);
+        let style = style(font, chrome::GRAY, 23, MONO);
         // Centred on the row by the digits' and capitals' ink, so every row sits alike.
         let pen = Point::new(
             text::pen_x_for_ink_left(&style, line, TEXT_LEFT),
@@ -565,7 +565,7 @@ impl Picker {
                 clock_at(unix, offsets[previous]),
                 signed(offsets[previous])
             );
-            let small = style(font, chrome::GRAY, 16, FRAKTION);
+            let small = style(font, chrome::GRAY, 16, MONO);
             let pen = Point::new(
                 text::pen_x_for_ink_left(&small, &line, TEXT_LEFT),
                 text::baseline_for_ink_middle(&small, &line, NEIGHBOURS[0]),
@@ -576,7 +576,7 @@ impl Picker {
                 &mut OnBackground::new(&mut *target, chrome::BLACK),
             )?;
         }
-        let big = style(font, chrome::BLACK, 51, INTERFERENCE_BOLD);
+        let big = style(font, chrome::BLACK, 51, MONO_HEAVY);
         let time = clock_at(unix, offset);
         let pen = Point::new(
             text::pen_x_for_ink_left(&big, &time, TEXT_LEFT),
@@ -587,7 +587,7 @@ impl Picker {
             pen,
             &mut OnBackground::new(&mut *target, chrome::VIOLET),
         )?;
-        let label = style(font, chrome::BLACK, 11, FRAKTION_BOLD);
+        let label = style(font, chrome::BLACK, 11, MONO_BOLD);
         let pen = Point::new(
             text::pen_x_for_ink_left(&label, "UTC", 309),
             text::baseline_for_ink_top(&label, "UTC", 251),
@@ -597,7 +597,7 @@ impl Picker {
             pen,
             &mut OnBackground::new(&mut *target, chrome::VIOLET),
         )?;
-        let value = style(font, chrome::BLACK, 11, FRAKTION_BOLD);
+        let value = style(font, chrome::BLACK, 11, MONO_BOLD);
         let text = signed(offset);
         let pen = Point::new(
             text::pen_x_for_ink_right(&value, &text, 378),
@@ -616,7 +616,7 @@ impl Picker {
                 clock_at(unix, offsets[next]),
                 signed(offsets[next])
             );
-            let small = style(font, chrome::GRAY, 18, FRAKTION_SANS_LIGHT);
+            let small = style(font, chrome::GRAY, 18, SANS);
             let pen = Point::new(
                 text::pen_x_for_ink_left(&small, &line, TEXT_LEFT),
                 text::baseline_for_ink_middle(&small, &line, NEIGHBOURS[1]),

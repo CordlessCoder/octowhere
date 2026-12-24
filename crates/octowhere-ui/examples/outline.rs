@@ -26,10 +26,10 @@ struct Sample {
 
 const SAMPLES: [Sample; 3] = [
     Sample {
-        name: "shapiro-40",
+        name: "display-40",
         text: "OCTO",
         size: 40,
-        font: chrome::SHAPIRO,
+        font: chrome::DISPLAY,
         pens: [
             Point::new(70, 150),
             Point::new(250, 150),
@@ -38,10 +38,10 @@ const SAMPLES: [Sample; 3] = [
         ],
     },
     Sample {
-        name: "fraktion-bold-136",
+        name: "mono-bold-136",
         text: "48",
         size: 136,
-        font: chrome::FRAKTION_BOLD,
+        font: chrome::MONO_BOLD,
         pens: [
             Point::new(60, 200),
             Point::new(245, 200),
@@ -50,10 +50,10 @@ const SAMPLES: [Sample; 3] = [
         ],
     },
     Sample {
-        name: "fraktion-16",
+        name: "mono-16",
         text: "WED 25 SEP",
         size: 16,
-        font: chrome::FRAKTION,
+        font: chrome::MONO,
         pens: [
             Point::new(80, 150),
             Point::new(260, 150),
@@ -83,7 +83,7 @@ fn main() {
         let mut style = base.clone();
         (style.font_size, style.font_index) = (sample.size, sample.font);
         let mut label = base.clone();
-        label.font_index = chrome::FRAKTION;
+        label.font_index = chrome::MONO;
         for (i, (&pen, text)) in sample.pens.iter().zip(LABELS).enumerate() {
             let px = if i % 2 == 0 { 1 } else { 2 };
             if i < 2 {

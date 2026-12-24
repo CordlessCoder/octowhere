@@ -169,7 +169,7 @@ It draws the faces' stills, the member face's, the messages' and the removals' s
 `settings-timeout`, `settings-clear`, `picker-offset`,
 `picker-zone`, `power-off`, `power-off-sliding` and `power-off-confirmed`, and the start-up's `startup-selftest-*`, `startup-frame-*` and `startup-fault-*`;
 `examples/outline.rs` draws the outline samples, which `context/screen-captures/` keeps as
-`outline-shapiro-40`, `outline-fraktion-bold-136` and `outline-fraktion-16`;
+`outline-display-40`, `outline-mono-bold-136` and `outline-mono-16`;
 `context/screen-captures/` keeps `startup-selftest`, `startup-selftest-failed`,
 `startup-identity` (frame 97), `startup-card` (its frame 3) and `startup-fault`. It also draws the
 always-on face's `always-on-local`, `always-on-stopped`, `always-on-no-zone` and
@@ -202,10 +202,10 @@ K1 (`design/renderer/concept/family-pass-v1-out/clock-K1-*`) on the round 4 spec
   chance of 0.8, where its densest tenth of marks sit (owner, 2026-09-30). The brightest is
   the single colour it had before, so the scatter reads dimmer overall, darkest in the sparse
   lower left.
-- **Typography** is the 2026-09-30 update's: the hours, minutes and seconds in KH Interference
-  Bold, 136 px and 40 px, their ink centred on columns 103 and 185, and 401 and 425; the status
-  label in KH Bold 18; UTC and the battery line in Fraktion Sans Light 16, on baselines 248 and
-  266. A withheld time's `--` stays Fraktion Mono Bold on the same columns. The handoff starts
+- **Typography** is the 2026-09-30 update's: the hours, minutes and seconds in Martian Mono
+  ExtraBold, 136 px and 40 px, their ink centred on columns 103 and 185, and 401 and 425; the status
+  label in Mono ExtraBold 18; UTC and the battery line in Hanken Grotesk Light 16, on baselines 248 and
+  266. A withheld time's `--` stays Martian Mono Bold on the same columns. The handoff starts
   the band's ink at column 262; its reference renders start it at 263 and 264, which the build
   matches.
 - **The seconds** sit at the band's right, on baseline 244, and show `--` while the time is
@@ -255,7 +255,7 @@ K1 (`design/renderer/concept/family-pass-v1-out/clock-K1-*`) on the round 4 spec
 S1 has four rows on each of two pages. Each row keeps its action and live value from the older
 panel; the rules, index, label and smaller icon follow the selected S1 layout, except that a
 rule between two rows spans the wider of them (`DECISIONS.md` 30). Row names are
-KH Interference Bold 20, and the values Fraktion Mono Bold 20 (the 2026-09-30 update). The
+Martian Mono ExtraBold 20, and the values Martian Mono Bold 20 (the 2026-09-30 update). The
 halftone follows the S1 prototype's law (`settings_study.py`): an 8 px grid inside radius 219,
 43 % of points in the two lobes beside the rows and 9 % elsewhere, drawn with the firmware's
 hash rather than the prototype's random points. Since `DECISIONS.md` 31 the density eases from
@@ -272,9 +272,9 @@ board once the text blended, against the 33 ms frame
 reveals the rows on page 1.
 
 D3 puts the offset, zone, brightness, timeout and replay selection on a violet field with black
-text. Since the 2026-09-30 update the selected values are KH Interference Bold at their Mono
+text. Since the 2026-09-30 update the selected values are Martian Mono ExtraBold at their Mono
 sizes (offset 51, zone 37, brightness 54, timeout and always-on 43, GOOD 36, a demonstrated
-failure 25), centred by ink as before; the offset's lower neighbour is Fraktion Sans Light 18,
+failure 25), centred by ink as before; the offset's lower neighbour is Hanken Grotesk Light 18,
 and every other line keeps its Mono face. A zone's name or identifier too long for the slab
 scrolls, clipped to the slab less its 13 px padding: it holds 1.2 s at its start, runs to its
 end at 40 px/s, holds, and runs back, the two lines on one cycle (owner, 2026-09-30). The
@@ -351,7 +351,7 @@ interpreted the two hand-offs:
   A member added while its adding device had no UTC shows JOINED TIME UNKNOWN.
 - **Members.** The list settles on whole rows after a drag. Its footer counts rows from 1,
   this device included.
-- **Names in explanations** (MY NAME, GROUP CREATED) are in Fraktion Sans Light, as the
+- **Names in explanations** (MY NAME, GROUP CREATED) are in Hanken Grotesk Light, as the
   renders have them; Sans Light now carries all printable ASCII so that case shows.
 - **Timeout.** A pairing holds the screen awake from START to its end. A cover and either
   power key press cancel it first.
@@ -490,7 +490,7 @@ open:
 - **Wrapping.** A message's body breaks at spaces within 250 px, and inside a word too long for
   a line; rows grow to hold it, and it is never cut. An inbox preview is cut with an ellipsis at
   270 px.
-- **Names.** In capitals, in KH Interference Bold and Fraktion Mono, except the recipient's
+- **Names.** In capitals, in Martian Mono ExtraBold and Martian Mono, except the recipient's
   whole name on the keyboard, the review and an ended conversation, which keeps its case. A
   title too wide at 26 px is cut with an ellipsis; the caption under it gives the member's id.
   A member's current name shows wherever its device is still a member, at any id.
@@ -631,13 +631,13 @@ Listed in precedence order: the first whose condition holds is shown.
 | State | Condition | Dial | Icon | Caption | State line | Slab | Readout | Tilt line |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | NO DATA | the motion sensors have not yet given an orientation | none | no-data glyph, `RED` | `COMPASS`, `GRAY` | none | `RED` | `NO DATA` | none |
-| INTERFERENCE | a heading, and the field is disturbed | turned to the heading | interference glyph, `ORANGE` | `MAGNETIC`, `GRAY` | `INTERFERENCE`, Mono Bold 24 px `ORANGE` | `ORANGE` | degrees | shown |
+| INTERFERENCE | a heading, and the field is disturbed | turned to the heading | interference glyph, `ORANGE` | `MAGNETIC`, `GRAY` | `INTERFERENCE`, Mono Bold 23 px `ORANGE` | `ORANGE` | degrees | shown |
 | HEADING | a heading | turned to the heading | arrow, `BLUE` | `MAGNETIC`, `GRAY` | none | `WHITE` | degrees | shown |
 | CALIBRATING | no heading, calibration under 100 % | none | open loop, `ORANGE` | `CALIBRATION`, `ORANGE` | `TURN ALL WAYS`, Mono Regular 20 px `GRAY` | `ORANGE` | percent | shown |
 | HOLD LEVEL | no heading, calibrated | none | centred horizon, `WHITE` | `MAGNETIC`, `GRAY` | `HOLD LEVEL`, Mono Regular 20 px `GRAY` | `WHITE` | `---` | shown |
 
 The slab, icon and caption never move or resize. The state line's space is kept when it is
-empty. The readout and `---` are KH Interference Bold 86, and the caption KH Bold 18 (the
+empty. The readout and `---` are Martian Mono ExtraBold 86, and the caption Mono ExtraBold 18 (the
 2026-09-30 update). The digits keep one place and the `°` or `%` centres on column 311, level
 with the digits' top, so finishing a calibration moves nothing. `---` centres in the slab as
 the handoff's text says, where its reference render draws it 12 px above the centre.
@@ -724,7 +724,7 @@ interpreted them:
   counts every decided part, shown or not. The scroll damages only the list.
 - **A demonstration's self-test** reads `DEMO, NOT A HARDWARE TEST` where a boot's reads its
   version.
-- **Typography** is the 2026-10-01 update's: the parts' names in KH Interference Bold 18,
+- **Typography** is the 2026-10-01 update's: the parts' names in Martian Mono ExtraBold 18,
   their visible ink from (left + 82, row + 12); the title, indices, statuses and metadata keep
   their faces.
 - **Colours.** The design's dim marks are tokens dimmed toward black (`chrome::shade`): the
@@ -732,7 +732,7 @@ interpreted them:
   block rows 96, 82, 91 and 100 %, the registration marks `GRAY` at 32 % and their hairlines
   25 %; the scatter takes the halftone's purples, below. BOOT and the dim blocks behind the opening are
   `DEEP_BLUE`, `#000DF6`, the intro cinematic's blue, at full, 55 % and 10–18 % (owner).
-- **BOOT** is set in KH Interference Bold at 38 px, turned a quarter clockwise, as the design
+- **BOOT** is set in Martian Mono ExtraBold at 38 px, turned a quarter clockwise, as the design
   has it (owner).
 - **The opening's backdrop** of 185 dim blocks comes from a fixed sequence of the firmware's
   own, not Python's generator, so the blocks sit elsewhere at the same density.
@@ -744,7 +744,7 @@ interpreted them:
 - **The subtitle row** is V11's, as wide as the title's ink: the barcode's 20 bars widened to
   74 px, the square at x 115 with its octagonal hole and a dot that pulses once a second from
   dark on frame 22, the digits in 4 × 5 px modules, the GNSS symbol in 5 px modules, and the two
-  lines of copy in KH Interference Regular 18 with their ink from x 261 at tops 309 and 325 (the
+  lines of copy in Martian Mono Regular 18 with their ink from x 261 at tops 309 and 325 (the
   2026-10-01 update). The barcode takes what the 400 px row leaves after the copy's widest
   line, 172 px. After a failed boot the second line still reads `SELF TEST n/7 OK`, as the
   owner chose over `n/7 FAIL`, which is 194 px and would not fit. Its fractional edges are blended
@@ -881,10 +881,10 @@ show it with a 15 s timeout. Where the build differs from the spec or interprets
   the brightness editor open, the dim is taken from the level being previewed. A wake from the
   panel discards the preview and fades up to the stored level.
 - **The always-on face** is the hand-off's H2b with the 2026-10-01 update's typography: the
-  clock face's KH Bold digits on its columns, Mono Bold dashes while the time is unknown, `BAT`
-  in KH Bold 14 and its value in Fraktion Sans Light 14 a KH space on, ending at x 365, `UTC /
-  NO ZONE` and `STOPPED` in KH Bold 16, and `CLOCK` under NO DATA in KH Bold 14; the date stays
-  Fraktion Mono Regular 16. It keeps its dim blue blocks where
+  clock face's Mono ExtraBold digits on its columns, Mono Bold dashes while the time is unknown, `BAT`
+  in Mono ExtraBold 14 and its value in Hanken Grotesk Light 14 a Mono space on, ending at x 365, `UTC /
+  NO ZONE` and `STOPPED` in Mono ExtraBold 16, and `CLOCK` under NO DATA in Mono ExtraBold 14; the date stays
+  Martian Mono Regular 16. It keeps its dim blue blocks where
   the rules were, a 24-hour rail and the battery in every state. With local time the blocks are
   H2's, which step sideways with the minute; NO ZONE and STOPPED take the quieter bars their
   renders have. NO ZONE shows UTC with a subdued blue marker on its hour, STOPPED
@@ -1034,20 +1034,20 @@ plumbing it is firmware work. There are three grades.
 The firmware is `no_std` Rust drawing into an RGB565 framebuffer. Every draw goes through a
 target that takes antialiased coverage a row at a time and blends it with what is already there.
 
-- **Fonts:** seven faces, each at any pixel size and antialiased.
-  - Marathon Shapiro Wide 65, the display face. Printable ASCII.
-  - PP Fraktion Mono Regular, the full font, including `©`.
-  - PP Fraktion Mono Bold. Printable ASCII and `°`.
-  - KH Interference Bold, monospaced: the clock's and always-on face's digits, the compass
-    readout, captions, row names, the self-test's names and the settings' selected values. It embeds space to `_` now, so capitals, digits and punctuation.
-    The asset is a trial; a release needs a licensed one.
-  - KH Interference Regular: the identity's subtitle only. Capitals, digits, space and `+-./`.
-  - PP Fraktion Sans Light, proportional: the clock's band lines, the offset's lower
-    neighbour and the always-on face's battery value. It embeds space to `_` now.
+- **Fonts:** six faces, each at any pixel size and antialiased.
+  - Saira Expanded SemiBold, the display face. Printable ASCII.
+  - Martian Mono Regular: the identity's subtitle, names, addresses, keys and small captions.
+    Printable ASCII, `©` and `°`.
+  - Martian Mono Bold. Printable ASCII and `°`.
+  - Martian Mono ExtraBold: the clock's and always-on face's digits, the compass readout,
+    captions, row names, the self-test's names and the settings' selected values. Printable ASCII
+    without the lowercase letters.
+  - Hanken Grotesk Light, proportional: the clock's band lines, the offset's lower neighbour, the
+    always-on face's battery value, explanations and messages' bodies. Printable ASCII.
   - Maratype: the identity's title only, its seven letters.
-  - Any other glyph in these fonts' full files can be added, at a cost in flash, not draw time.
-    `assets/` also holds PP Fraktion Sans Bold and the italics. Adding a face costs flash and
-    needs its licence checked.
+  - Any other glyph in these fonts' files can be added, at a cost in flash, not draw time.
+    `tools/fonts.py` cuts other weights and widths of the first three families. Adding a face
+    costs flash and needs its licence checked.
 - **Upright text:** aligned in a box, or pen on a baseline. Ink bounds can be measured before
   drawing, so a design can centre by ink and tests can check that text fits.
 - **Stretched text:** upright text scaled taller than its font without widening, as the
@@ -1062,10 +1062,11 @@ target that takes antialiased coverage a row at a time and blends it with what i
 - **Outlined text:** upright text drawn as a ring just outside each glyph's edge, 1 or 2 px wide
   (any whole number works; wider ones cost more). Drawn alone it gives hollow letters; with the
   text drawn over it in another colour it gives a halo. The ring keeps the glyphs'
-  antialiasing. Counters and gaps narrower than twice the width fill in: at 16 px, Fraktion's
+  antialiasing. Counters and gaps narrower than twice the width fill in: at 16 px, Mono's
   small counters close even at 1 px. Each glyph's ring is its own, so letters set closer than
   the width get rings that cross their neighbours. No screen uses it yet. The captures
-  `outline-*.png` show it at the sizes in use. Measured on the device, against the same text drawn plainly:
+  `outline-*.png` show it at the sizes in use. Measured on the device, against the same text drawn plainly,
+  in the faces before `DECISIONS.md` 37:
 
   | Text | Plain | 1 px ring | 2 px ring |
   | --- | ---: | ---: | ---: |

@@ -336,7 +336,7 @@ image crossed into. Measure from `firmware/` with `espflash save-image --chip es
 --flash-size 16mb --partition-table partitions.csv <elf> <out>`; without those two options it
 assumes 4 MB of flash and the default table. The time zone
 data is about 390 KB of that, and its boundary tolerance in `tools/tz-data.py` is the lever: the
-bench branch `bench/tz-boundary-size` tabulates size against accuracy. PP Fraktion Mono Bold with
+bench branch `bench/tz-boundary-size` tabulates size against accuracy. Martian Mono Bold with
 all of printable ASCII is about 54 KB; subsetting it to the glyphs the compass uses is the other
 lever.
 
@@ -855,15 +855,22 @@ All default off. None belongs in normal firmware behavior.
 ## Fonts and layout
 
 The active UI uses the compile-time fontdue renderer in
-[`crates/octowhere-ui/src/chrome.rs`](crates/octowhere-ui/src/chrome.rs), with the Marathon Shapiro
-and PPFraktion font data under `assets/`. KH Interference Bold sets the large readings, the clock's
-label, the compass caption and the settings' row names and selected values; its asset is a trial,
-and a release needs a licensed one. It also sets members' names, in capitals, on the member face
-and in messages. KH Interference Regular sets the identity's subtitle. Fraktion Sans Light sets
-the clock's band lines, the offset picker's lower neighbour, the always-on face's battery value,
-the group screens' explanations and messages' bodies. Fraktion Mono Regular sets names,
-addresses and the keyboards, so that a name keeps its case. Maratype sets the identity's title and nothing else: the owner rejected it on every
-other screen. `embedded-layout` supplies the current text alignment helpers.
+[`crates/octowhere-ui/src/chrome.rs`](crates/octowhere-ui/src/chrome.rs), with the font data under
+`assets/`. Martian Mono ExtraBold (`MONO_HEAVY`) sets the large readings, the clock's label, the
+compass caption, the settings' row names and selected values, and members' names, in capitals, on
+the member face and in messages. Martian Mono Regular (`MONO`) sets the identity's subtitle, and
+names, addresses and the keyboards, so that a name keeps its case. Martian Mono Bold (`MONO_BOLD`)
+sets values and statuses. Hanken Grotesk Light (`SANS`) sets the clock's band lines, the offset
+picker's lower neighbour, the always-on face's battery value, the group screens' explanations and
+messages' bodies. Saira Expanded SemiBold (`DISPLAY`) sets the screens' titles. Maratype sets the
+identity's title and nothing else: the owner rejected it on every other screen. `embedded-layout`
+supplies the current text alignment helpers.
+
+The repository is public, so a font goes in `assets/` only if its licence allows that. The fonts in
+`assets/fonts` are under the SIL Open Font License, each family's beside it, and `tools/fonts.py`
+cuts them from the families' variable fonts. It enlarges Martian Mono's em, so that its capitals
+and pen step match the face the screens were laid out in: take a new weight from the script, not
+from the family's own files. The owner cleared Maratype for the repository (2026-09-29).
 
 Every font is built from its full font file, and the macro's `chars:` list picks the glyphs it
 keeps (owner). Do not add a pre-subset file under `assets/`; widen `chars:` for a new

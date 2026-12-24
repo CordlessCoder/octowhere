@@ -359,7 +359,7 @@ fn inbox_row(list: &mut List, conversation: &Conversation, top: i32, mail: &Mail
         list,
         &mail.name(thread),
         (94, top + 23),
-        Face::Kh,
+        Face::Heavy,
         23,
         chrome::WHITE,
     );
@@ -765,7 +765,7 @@ pub fn picker(list: &mut List, scroll: i32, mail: &Mail) {
                 list,
                 &mail.name(thread),
                 (94, top + 23),
-                Face::Kh,
+                Face::Heavy,
                 23,
                 chrome::WHITE,
             );

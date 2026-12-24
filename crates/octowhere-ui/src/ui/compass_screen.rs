@@ -17,8 +17,8 @@ use super::{
     text::style,
 };
 use crate::chrome::{
-    self, Color, CoverageTarget, FRAKTION, FRAKTION_BOLD, FontdueRenderer, INTERFERENCE_BOLD,
-    OnBackground, RgbColorExt as _, SHAPIRO, Window,
+    self, Color, CoverageTarget, DISPLAY, FontdueRenderer, MONO, MONO_BOLD, MONO_HEAVY,
+    OnBackground, RgbColorExt as _, Window,
 };
 
 pub const CENTER: Point = Point::new(233, 233);
@@ -813,26 +813,26 @@ fn caption_style(
     font: &FontdueRenderer<'static, Color>,
     color: Color,
 ) -> FontdueRenderer<'static, Color> {
-    style(font, color, 18, INTERFERENCE_BOLD)
+    style(font, color, 18, MONO_HEAVY)
 }
 
 fn tilt_style(font: &FontdueRenderer<'static, Color>) -> FontdueRenderer<'static, Color> {
-    style(font, chrome::GRAY, 23, FRAKTION)
+    style(font, chrome::GRAY, 23, MONO)
 }
 
 fn letter_style(
     font: &FontdueRenderer<'static, Color>,
     color: Color,
 ) -> FontdueRenderer<'static, Color> {
-    style(font, color, 40, SHAPIRO)
+    style(font, color, 40, DISPLAY)
 }
 
 fn numerals(font: &FontdueRenderer<'static, Color>) -> FontdueRenderer<'static, Color> {
-    style(font, chrome::BLACK, 86, INTERFERENCE_BOLD)
+    style(font, chrome::BLACK, 86, MONO_HEAVY)
 }
 
 fn suffix(font: &FontdueRenderer<'static, Color>) -> FontdueRenderer<'static, Color> {
-    style(font, chrome::BLACK, 40, FRAKTION_BOLD)
+    style(font, chrome::BLACK, 40, MONO_BOLD)
 }
 
 fn suffix_pen(style: &FontdueRenderer<'static, Color>, unit: &str) -> Point {
@@ -1089,9 +1089,9 @@ struct Status {
 
 fn status(mode: Mode) -> Option<Status> {
     let (text, color, size, index) = match mode {
-        Mode::Interference(_) => ("INTERFERENCE", chrome::ORANGE, 24, FRAKTION_BOLD),
-        Mode::Calibrating(_) => ("TURN ALL WAYS", chrome::GRAY, 20, FRAKTION),
-        Mode::HoldLevel => ("HOLD LEVEL", chrome::GRAY, 20, FRAKTION),
+        Mode::Interference(_) => ("INTERFERENCE", chrome::ORANGE, 23, MONO_BOLD),
+        Mode::Calibrating(_) => ("TURN ALL WAYS", chrome::GRAY, 20, MONO),
+        Mode::HoldLevel => ("HOLD LEVEL", chrome::GRAY, 20, MONO),
         Mode::Heading(_) | Mode::NoData => return None,
     };
     Some(Status {
@@ -1226,7 +1226,7 @@ fn draw_readout<D: CoverageTarget<Color = Color>>(
 ) -> Result<(), D::Error> {
     let numerals = numerals(font);
     match readout {
-        Readout::NoData => style(font, chrome::BLACK, 28, SHAPIRO)
+        Readout::NoData => style(font, chrome::BLACK, 28, DISPLAY)
             .draw_aligned("NO DATA", &SLAB, horizontal::Center, vertical::Center, slab)
             .map(drop),
         Readout::Dashes => numerals.draw_on_baseline(DASHES, dashes_origin(&numerals), slab),
@@ -1350,7 +1350,7 @@ mod tests {
                 "{unit} overlaps {digits}: {ink:?} {mark:?}"
             );
         }
-        let no_data = style(&font, chrome::BLACK, 28, SHAPIRO).aligned_bounds(
+        let no_data = style(&font, chrome::BLACK, 28, DISPLAY).aligned_bounds(
             "NO DATA",
             &SLAB,
             horizontal::Center,

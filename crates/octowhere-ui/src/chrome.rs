@@ -826,22 +826,22 @@ impl CoverageTarget for Recording {
 // At 24 the compass readout matches a much finer flattening. Raising it costs rasterization time
 // on every glyph drawn.
 fontdue_macros::fontdue_font_from_file!(
-    MarathonShapiroFont,
-    "../../../assets/MarathonShapiro_Wide65.ttf",
+    DisplayFont,
+    "../../../assets/fonts/SairaExpanded-SemiBold.ttf",
     scale: 24.0,
     chars: " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
 );
 
 fontdue_macros::fontdue_font_from_file!(
-    FraktionMonoRegularFont,
-    "../../../assets/PPFraktion-Free for personal use v1.1/Mono/PPFraktionMono-Regular.otf",
+    MonoFont,
+    "../../../assets/fonts/MartianMono-Regular.ttf",
     scale: 24.0,
     chars: " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\u{a9}\u{b0}"
 );
 
 fontdue_macros::fontdue_font_from_file!(
-    FraktionMonoBoldFont,
-    "../../../assets/PPFraktion-Free for personal use v1.1/Mono/PPFraktionMono-Bold.otf",
+    MonoBoldFont,
+    "../../../assets/fonts/MartianMono-Bold.ttf",
     scale: 24.0,
     chars: " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\u{b0}"
 );
@@ -849,23 +849,15 @@ fontdue_macros::fontdue_font_from_file!(
 // The large readings and the labels the design sets in it take capitals, digits and their
 // punctuation; members' names, set in capitals, take the rest of printable ASCII.
 fontdue_macros::fontdue_font_from_file!(
-    InterferenceBoldFont,
-    "../../../assets/KH Interference TRIAL/OTF/KHInterferenceTRIAL-Bold.otf",
+    MonoHeavyFont,
+    "../../../assets/fonts/MartianMono-ExtraBold.ttf",
     scale: 24.0,
     chars: " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`{|}~"
 );
 
-// Only the identity's subtitle is set in it.
 fontdue_macros::fontdue_font_from_file!(
-    InterferenceRegularFont,
-    "../../../assets/KH Interference TRIAL/OTF/KHInterferenceTRIAL-Regular.otf",
-    scale: 24.0,
-    chars: " +-./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-);
-
-fontdue_macros::fontdue_font_from_file!(
-    FraktionSansLightFont,
-    "../../../assets/PPFraktion-Free for personal use v1.1/Sans/PPFraktionSans-Light.otf",
+    SansFont,
+    "../../../assets/fonts/HankenGrotesk-Light.ttf",
     scale: 24.0,
     chars: " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
 );
@@ -880,22 +872,20 @@ fontdue_macros::fontdue_font_from_file!(
 
 /// The fonts a `FontdueRenderer` indexes with `font_index`.
 pub const FONTS: &[&dyn FontRepr] = &[
-    &MarathonShapiroFont,
-    &FraktionMonoRegularFont,
-    &FraktionMonoBoldFont,
-    &InterferenceBoldFont,
+    &DisplayFont,
+    &MonoFont,
+    &MonoBoldFont,
+    &MonoHeavyFont,
     &MaratypeFont,
-    &FraktionSansLightFont,
-    &InterferenceRegularFont,
+    &SansFont,
 ];
 /// Indices into [`FONTS`].
-pub const SHAPIRO: usize = 0;
-pub const FRAKTION: usize = 1;
-pub const FRAKTION_BOLD: usize = 2;
-pub const INTERFERENCE_BOLD: usize = 3;
+pub const DISPLAY: usize = 0;
+pub const MONO: usize = 1;
+pub const MONO_BOLD: usize = 2;
+pub const MONO_HEAVY: usize = 3;
 pub const MARATYPE: usize = 4;
-pub const FRAKTION_SANS_LIGHT: usize = 5;
-pub const INTERFERENCE: usize = 6;
+pub const SANS: usize = 5;
 
 /// Each channel scaled to the format's depth and rounded down, in integers, since the compass
 /// calls this as it draws.

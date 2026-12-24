@@ -349,8 +349,8 @@ pub fn row(list: &mut List, event: &Event, top: i32, height: i32, context: &Cont
         list.fill(scaled.rect(rect(70, top + 33, 76, top + 39)), chrome::WHITE);
     }
     square(list, &scaled, (82, top + 24), 24, look.symbol, look.color);
-    let title = fit(context, &look.title, Face::Kh, 23, ROW_WIDTH);
-    scaled.text(list, &title, (118, top + 25), Face::Kh, 23, look.color);
+    let title = fit(context, &look.title, Face::Heavy, 23, ROW_WIDTH);
+    scaled.text(list, &title, (118, top + 25), Face::Heavy, 23, look.color);
     for (i, line) in look.lines.iter().enumerate() {
         scaled.text(
             list,
@@ -391,8 +391,8 @@ pub fn toast(list: &mut List, event: &Event, context: &Context, compact: bool) {
     if compact {
         list.boxed(TOAST_COMPACT, look.color, chrome::BLACK);
         square(list, &flat, (151, 31), 18, look.symbol, look.color);
-        let title = fit(context, &look.title, Face::Kh, 16, 138.0);
-        list.text(parts::text(&title, 180, 32, Face::Kh, 16, look.color));
+        let title = fit(context, &look.title, Face::Heavy, 16, 138.0);
+        list.text(parts::text(&title, 180, 32, Face::Heavy, 16, look.color));
         list.text(parts::text(
             look.hint,
             180,
@@ -425,8 +425,8 @@ pub fn toast(list: &mut List, event: &Event, context: &Context, compact: bool) {
     ));
     list.text(parts::text(&time, 354, 323, Face::Mono, 10, chrome::GRAY).align(Align::Right));
     square(list, &flat, (112, 343), 22, look.symbol, look.color);
-    let title = fit(context, &look.title, Face::Kh, 21, 212.0);
-    list.text(parts::text(&title, 146, 345, Face::Kh, 21, look.color));
+    let title = fit(context, &look.title, Face::Heavy, 21, 212.0);
+    list.text(parts::text(&title, 146, 345, Face::Heavy, 21, look.color));
     list.text(parts::text(
         &fit(context, &look.toast, Face::Sans, 14, 244.0),
         112,
@@ -465,7 +465,7 @@ fn message_toast(list: &mut List, look: &Look) {
         &format(format_args!("MESSAGE / {}", look.title)),
         143,
         327,
-        Face::Kh,
+        Face::Heavy,
         15,
         chrome::WHITE,
     ));
@@ -519,7 +519,7 @@ pub fn detail(list: &mut List, event: &Event, context: &Context) {
         &look.title,
         parts::CENTRE,
         145,
-        Face::Kh,
+        Face::Heavy,
         29,
         look.color,
     ));

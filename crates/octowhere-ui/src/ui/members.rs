@@ -420,12 +420,12 @@ fn north(list: &mut List, heading: Option<u16>) {
 
 /// What the face says in place of the ring's members, and the control that leads to them.
 fn absent(list: &mut List, heading: &str, lines: [&str; 2], control: &str) {
-    list.centred(heading, 233, 180, Face::Kh, 30, chrome::GRAY);
+    list.centred(heading, 233, 180, Face::Heavy, 30, chrome::GRAY);
     for (line, top) in lines.into_iter().zip([228, 256]) {
         list.centred(line, 233, top, Face::Sans, 16, chrome::WHITE);
     }
     outline(list, BUTTON);
-    list.centred(control, 233, 338, Face::Kh, 20, chrome::WHITE);
+    list.centred(control, 233, 338, Face::Heavy, 20, chrome::WHITE);
 }
 
 /// The selected member's last coordinates and their age, while this device has no fix to
@@ -436,7 +436,7 @@ fn coordinates(
     selected: &Placed,
     font: &FontdueRenderer<'static, Color>,
 ) {
-    list.centred("NO OWN FIX", 233, 180, Face::Kh, 30, chrome::ORANGE);
+    list.centred("NO OWN FIX", 233, 180, Face::Heavy, 30, chrome::ORANGE);
     list.centred(
         "DISTANCE FROM HERE UNAVAILABLE",
         233,
@@ -975,12 +975,12 @@ fn middle(
     let (figure, unit) = distance(metres);
     let size = largest_fitting(
         font,
-        Face::Kh.index(),
+        Face::Heavy.index(),
         &figure,
         DISTANCE_SIZES,
         DISTANCE_WIDTH,
     );
-    list.left(&figure, 289, 203, Face::Kh, size, chrome::WHITE);
+    list.left(&figure, 289, 203, Face::Heavy, size, chrome::WHITE);
     list.left(unit, 289, 251, Face::Mono, 12, chrome::GRAY);
 
     list.left("POSITION", 128, 296, Face::Mono, 11, chrome::GRAY);
@@ -988,18 +988,18 @@ fn middle(
         Some(elapsed) => format(format_args!("{} OLD", age(elapsed))),
         None => line("UNKNOWN"),
     };
-    list.left(&position, 128, 318, Face::Kh, 18, chrome::WHITE);
+    list.left(&position, 128, 318, Face::Heavy, 18, chrome::WHITE);
     list.left("DIRECT", 258, 296, Face::Mono, 11, chrome::GRAY);
     match selected.heard {
         Some(heard) => list.left(
             &format(format_args!("{} AGO", age(heard))),
             258,
             318,
-            Face::Kh,
+            Face::Heavy,
             18,
             chrome::VIOLET,
         ),
-        None => list.left("NEVER", 258, 318, Face::Kh, 18, chrome::GRAY),
+        None => list.left("NEVER", 258, 318, Face::Heavy, 18, chrome::GRAY),
     }
 
     let gnss = context.gnss;

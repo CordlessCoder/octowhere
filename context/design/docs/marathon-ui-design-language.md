@@ -881,11 +881,11 @@ These are product-specific applications of the language above. Use them when con
 | Role | Current face / treatment |
 | --- | --- |
 | Identity title | Maratype, native proportions; identity-only. Subtitle spans the measured title width, with symbol/icon height matched to version/OK text. |
-| Clock/AOD digits and seconds | KH Interference Bold; seconds matched to the main measurement face. |
-| Compact operational labels | KH Interference Bold; clock band pairs KH labels with sans data. |
-| Screen titles | Shapiro; new drawer/child titles nominal32px at Y48, uniformly fit32→26px within274px measured ink width. |
-| Reading/explanation text | Sans Light; sentence case, measured wrapping and scrolling. Messages18px, inbox previews15px in current targets. |
-| Metadata, IDs, names and editor text | Fraktion Mono; case-preserving names and printable ASCII coverage. |
+| Clock/AOD digits and seconds | Martian Mono ExtraBold; seconds matched to the main measurement face. |
+| Compact operational labels | Martian Mono ExtraBold; clock band pairs Mono labels with sans data. |
+| Screen titles | Saira Expanded SemiBold; new drawer/child titles nominal32px at Y48, uniformly fit32→26px within274px measured ink width. |
+| Reading/explanation text | Hanken Grotesk Light; sentence case, measured wrapping and scrolling. Messages18px, inbox previews15px in current targets. |
+| Metadata, IDs, names and editor text | Martian Mono; case-preserving names and printable ASCII coverage. |
 | Spatial title exception |24px at Y103, countY136, heading captionY156; horizontal content avoids rim labels. |
 | Keyboard exception | Retain the validated full keyboard's geometry and reserved draft/title space; no blanket title/footer restyling. |
 

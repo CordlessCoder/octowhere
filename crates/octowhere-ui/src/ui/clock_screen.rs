@@ -23,14 +23,14 @@ use super::{
     text,
 };
 use crate::chrome::{
-    self, Color, CoverageTarget, FRAKTION, FRAKTION_BOLD, FRAKTION_SANS_LIGHT, FontdueRenderer,
-    INTERFERENCE_BOLD, OnBackground, SHAPIRO,
+    self, Color, CoverageTarget, DISPLAY, FontdueRenderer, MONO, MONO_BOLD, MONO_HEAVY,
+    OnBackground, SANS,
 };
 
 const CENTER: Point = Point::new(233, 233);
 const DIGITS_PX: u32 = 136;
 /// The pens that centre the digits' ink on columns 103 and 185, and the seconds' on 401 and
-/// 425, in KH or in the withheld time's Mono dashes.
+/// 425, in Mono ExtraBold or in the withheld time's Bold dashes.
 const HOURS: Point = Point::new(62, 184);
 const MINUTES: Point = Point::new(62, 305);
 const SECONDS: Point = Point::new(389, 244);
@@ -50,8 +50,8 @@ const BAND: Rectangle = Rectangle::new(Point::new(0, 198), Size::new(466, 120));
 /// Where each line's ink and reveal blocks can land, whatever it shows, with a pixel spare.
 /// A part whose region the damage misses is skipped without laying its text out.
 /// `each_line_stays_in_its_region` checks every character each line can hold.
-const HOURS_INK: Rectangle = Rectangle::new(Point::new(62, 88), Size::new(166, 99));
-const MINUTES_INK: Rectangle = Rectangle::new(Point::new(62, 209), Size::new(166, 99));
+const HOURS_INK: Rectangle = Rectangle::new(Point::new(62, 85), Size::new(166, 103));
+const MINUTES_INK: Rectangle = Rectangle::new(Point::new(62, 206), Size::new(166, 103));
 const SECONDS_INK: Rectangle = Rectangle::new(Point::new(388, 215), Size::new(50, 31));
 const LABEL_INK: Rectangle = Rectangle::new(Point::new(260, 211), Size::new(80, 19));
 const NO_DATA_INK: Rectangle = Rectangle::new(Point::new(70, 245), Size::new(163, 24));
@@ -61,7 +61,7 @@ const NO_DATA_MIDDLE_TWICE: i32 = 515;
 /// The band's two lines, UTC and the battery, by their baselines, their pen, and the region either's ink and reveal blocks can reach.
 const BAND_LINES: [i32; 2] = [248, 266];
 const BAND_LINE_LEFT: i32 = 262;
-const BAND_LINES_INK: Rectangle = Rectangle::new(Point::new(260, 234), Size::new(110, 36));
+const BAND_LINES_INK: Rectangle = Rectangle::new(Point::new(260, 234), Size::new(112, 36));
 /// The battery gauge under the band lines: a black well, and the fill inset three, from the
 /// left. No outline: the black keeps a fill in the band's colour apart from the band.
 const WELL: Rectangle = Rectangle::new(Point::new(262, 281), Size::new(178, 30));
@@ -447,7 +447,7 @@ impl Tokens {
             font,
             self.color,
             LINE_SIZES[self.row],
-            if bold { FRAKTION_BOLD } else { FRAKTION },
+            if bold { MONO_BOLD } else { MONO },
         )
     }
 
@@ -789,7 +789,7 @@ fn withheld(digits: &str) -> bool {
     digits.starts_with('-')
 }
 
-/// The style and pen for a pair of digits at `pen`, `size` px: KH, or Mono for the dashes of a
+/// The style and pen for a pair of digits at `pen`, `size` px: Mono ExtraBold, or Bold for the dashes of a
 /// withheld time.
 fn placed_digits(
     font: &FontdueRenderer<'static, Color>,
@@ -799,9 +799,9 @@ fn placed_digits(
     pen: Point,
 ) -> (FontdueRenderer<'static, Color>, Point) {
     let face = if withheld(digits) {
-        FRAKTION_BOLD
+        MONO_BOLD
     } else {
-        INTERFERENCE_BOLD
+        MONO_HEAVY
     };
     (style(font, color, size, face), pen)
 }
@@ -828,13 +828,13 @@ fn seconds(
 }
 
 fn label_style(font: &FontdueRenderer<'static, Color>) -> FontdueRenderer<'static, Color> {
-    style(font, chrome::BLACK, 18, INTERFERENCE_BOLD)
+    style(font, chrome::BLACK, 18, MONO_HEAVY)
 }
 
 pub(crate) fn no_data_style(
     font: &FontdueRenderer<'static, Color>,
 ) -> FontdueRenderer<'static, Color> {
-    style(font, chrome::BLACK, 28, SHAPIRO)
+    style(font, chrome::BLACK, 28, DISPLAY)
 }
 
 pub(crate) fn no_data_origin(font: &FontdueRenderer<'static, Color>) -> Point {
@@ -923,7 +923,7 @@ where
 }
 
 fn band_line_style(font: &FontdueRenderer<'static, Color>) -> FontdueRenderer<'static, Color> {
-    style(font, chrome::BLACK, 16, FRAKTION_SANS_LIGHT)
+    style(font, chrome::BLACK, 16, SANS)
 }
 
 fn band_line_pen(baseline: i32) -> Point {

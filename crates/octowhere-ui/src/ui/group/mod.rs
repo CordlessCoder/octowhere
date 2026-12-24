@@ -218,7 +218,7 @@ impl Slider {
         let handle = Rectangle::new(HANDLE.top_left + Point::new(travel, 0), HANDLE.size);
         list.fill(handle, chrome::ORANGE);
         list.text(
-            Text::new(">", Face::Kh, 44, chrome::BLACK)
+            Text::new(">", Face::Heavy, 44, chrome::BLACK)
                 .at(handle.top_left.x + 51, 353)
                 .vertical(Vertical::Middle)
                 .on(chrome::ORANGE),
@@ -882,7 +882,7 @@ impl Flow {
                         &format(format_args!("{:02} MEMBERS", group.count())),
                         CENTRE,
                         159,
-                        Face::Kh,
+                        Face::Heavy,
                         29,
                         chrome::WHITE,
                     );
@@ -1004,7 +1004,7 @@ impl Flow {
             Screen::LeaveSlide { slider, asked, .. } => {
                 let nav = asked.is_none().then_some("BACK");
                 head(l, "LEAVE", "GROUP / CONFIRM", nav, GROUP, chrome::ORANGE);
-                l.centred("LEAVE GROUP", CENTRE, 188, Face::Kh, 30, chrome::ORANGE);
+                l.centred("LEAVE GROUP", CENTRE, 188, Face::Heavy, 30, chrome::ORANGE);
                 copy_at(
                     l,
                     &["NAME IS KEPT", "YOU WILL NEED TO BE ADDED AGAIN"],
@@ -1079,7 +1079,7 @@ impl Flow {
             Screen::JoinSlide { slider, asked } => {
                 let nav = asked.is_none().then_some("BACK");
                 head(l, "PAIRING", "JOIN", nav, GROUP, chrome::ORANGE);
-                l.centred("LEAVE FIRST", CENTRE, 188, Face::Kh, 30, chrome::ORANGE);
+                l.centred("LEAVE FIRST", CENTRE, 188, Face::Heavy, 30, chrome::ORANGE);
                 copy_at(
                     l,
                     &[
@@ -1249,7 +1249,7 @@ fn head(
 /// A screen's status heading, smaller when long.
 fn big(list: &mut List, text: &str, color: Color) {
     let size = if text.len() < 12 { 35 } else { 28 };
-    list.centred(text, CENTRE, 185, Face::Kh, size, color);
+    list.centred(text, CENTRE, 185, Face::Heavy, size, color);
 }
 
 fn copy(list: &mut List, lines: &[&str]) {
@@ -1303,7 +1303,7 @@ fn action_label(list: &mut List, label: &str, area: Rectangle, ink: Color, on: C
         area.top_left.y + area.size.height as i32 / 2,
     );
     list.text(
-        Text::new(label, Face::Kh, 20, ink)
+        Text::new(label, Face::Heavy, 20, ink)
             .at(middle.x, middle.y)
             .vertical(Vertical::Middle)
             .on(on),
@@ -1592,7 +1592,7 @@ fn remove_unavailable(
         "REMOVE UNAVAILABLE",
         parts::CENTRE,
         226,
-        Face::Kh,
+        Face::Heavy,
         20,
         chrome::GRAY,
     ));
@@ -1652,7 +1652,7 @@ fn pending_member(
         "REMOVAL PENDING",
         parts::CENTRE,
         224,
-        Face::Kh,
+        Face::Heavy,
         22,
         chrome::ORANGE,
     ));
@@ -2050,7 +2050,7 @@ fn pairing(list: &mut List, session: &Session, mesh: &MeshView, now: Micros) {
             }
             list.fill(CODE_SLAB, chrome::WHITE);
             list.text(
-                Text::new(&words::code(code), Face::Kh, 69, chrome::BLACK)
+                Text::new(&words::code(code), Face::Heavy, 69, chrome::BLACK)
                     .at(CENTRE, 229)
                     .on(chrome::WHITE),
             );
@@ -2147,7 +2147,7 @@ fn discovery(
     head(list, "PAIRING", caption, cancel, WAIT, chrome::GRAY);
     match session.role {
         Role::Add => {
-            list.centred("SEARCHING", CENTRE, 177, Face::Kh, 30, chrome::WHITE);
+            list.centred("SEARCHING", CENTRE, 177, Face::Heavy, 30, chrome::WHITE);
             list.centred(
                 "OTHER DEVICE: CHOOSE JOIN",
                 CENTRE,
@@ -2158,7 +2158,7 @@ fn discovery(
             );
             list.fill(COUNT_SLAB, chrome::WHITE);
             list.text(
-                Text::new(&left, Face::Kh, 43, chrome::BLACK)
+                Text::new(&left, Face::Heavy, 43, chrome::BLACK)
                     .at(CENTRE, 276)
                     .on(chrome::WHITE),
             );
@@ -2258,14 +2258,14 @@ fn progress(
             session.parts.map_or((0, 0), |(_, total)| (total, total)),
         ),
     };
-    list.centred(heading, CENTRE, 174, Face::Kh, 32, chrome::WHITE);
+    list.centred(heading, CENTRE, 174, Face::Heavy, 32, chrome::WHITE);
     name(list, &other(pairing), CENTRE, 220, true, 20);
     list.centred(label, CENTRE, 256, Face::Mono, 13, chrome::GRAY);
     list.fill(PROGRESS_SLAB, chrome::WHITE);
     list.text(
         Text::new(
             &format(format_args!("{done:02} / {total:02}")),
-            Face::Kh,
+            Face::Heavy,
             36,
             chrome::BLACK,
         )
@@ -2363,7 +2363,7 @@ fn member_done(list: &mut List, caption: &str, word: &str, who: &str, id: u8, co
         &format(format_args!("MEMBER {id:02}")),
         CENTRE,
         243,
-        Face::Kh,
+        Face::Heavy,
         25,
         chrome::WHITE,
     );
@@ -2412,7 +2412,7 @@ fn status(list: &mut List, status: &Status) {
         status.heading.0,
         CENTRE,
         166,
-        Face::Kh,
+        Face::Heavy,
         28,
         status.heading.1,
     );
@@ -2462,7 +2462,14 @@ fn pending_hub(list: &mut List, recovery: &RecoveryView, now: Micros) {
         WAIT,
         chrome::ORANGE,
     );
-    list.centred("GROUP PENDING", CENTRE, 163, Face::Kh, 28, chrome::ORANGE);
+    list.centred(
+        "GROUP PENDING",
+        CENTRE,
+        163,
+        Face::Heavy,
+        28,
+        chrome::ORANGE,
+    );
     list.centred(
         "NOT STORED ON THIS DEVICE",
         CENTRE,

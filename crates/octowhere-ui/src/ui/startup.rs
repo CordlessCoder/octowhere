@@ -22,8 +22,8 @@ use super::{
     identity, screens, text,
 };
 use crate::chrome::{
-    self, Color, CoverageTarget, FRAKTION, FRAKTION_BOLD, FontdueRenderer, INTERFERENCE_BOLD,
-    Knockout, OnBackground, SHAPIRO, Window,
+    self, Color, CoverageTarget, DISPLAY, FontdueRenderer, Knockout, MONO, MONO_BOLD, MONO_HEAVY,
+    OnBackground, Window,
 };
 
 /// How many parts the self-test waits for.
@@ -651,7 +651,7 @@ fn centred<D: CoverageTarget<Color = Color>>(
 }
 
 fn counter_style(font: &FontdueRenderer<'static, Color>) -> FontdueRenderer<'static, Color> {
-    small(font, chrome::GRAY, 13, FRAKTION)
+    small(font, chrome::GRAY, 13, MONO)
 }
 
 /// Where the counter's ink can land, whatever it counts.
@@ -676,13 +676,13 @@ fn draw_self_test<D: CoverageTarget<Color = Color>>(
     screens::clear(target)?;
     let field = &mut OnBackground::new(&mut *target, chrome::BLACK);
     centred(
-        &small(font, chrome::WHITE, 27, SHAPIRO),
+        &small(font, chrome::WHITE, 27, DISPLAY),
         TITLE,
         TITLE_TOP,
         field,
     )?;
     centred(&counter_style(font), &counter(cells), COUNTER_TOP, field)?;
-    let index_style = small(font, chrome::GRAY, 13, FRAKTION);
+    let index_style = small(font, chrome::GRAY, 13, MONO);
     let list = &mut Window::new(&mut *field, Point::zero(), LIST);
     for (i, (part, cell)) in Part::ALL.into_iter().zip(cells).enumerate() {
         let (left, right) = row_columns(i, scroll);
@@ -723,7 +723,7 @@ fn draw_self_test<D: CoverageTarget<Color = Color>>(
                 ("FAIL", chrome::RED, chrome::RED)
             }
         };
-        let name_style = small(font, name_color, 18, INTERFERENCE_BOLD);
+        let name_style = small(font, name_color, 18, MONO_HEAVY);
         let name = part.name();
         // Its visible ink starts at (left + 82, top + 12); the ink box takes in a faint column
         // and row before it.
@@ -732,7 +732,7 @@ fn draw_self_test<D: CoverageTarget<Color = Color>>(
             text::baseline_for_ink_top(&name_style, name, top + 11),
         );
         name_style.draw_on_baseline(name, pen, list)?;
-        let status_style = small(font, color, 16, FRAKTION_BOLD);
+        let status_style = small(font, color, 16, MONO_BOLD);
         let pen = Point::new(
             text::pen_x_for_ink_right(&status_style, status, right - 13),
             text::baseline_for_ink_middle(&status_style, status, (top + 23) as f32),
@@ -747,7 +747,7 @@ fn draw_self_test<D: CoverageTarget<Color = Color>>(
         )?;
     }
     centred(
-        &small(font, chrome::GRAY, 13, FRAKTION),
+        &small(font, chrome::GRAY, 13, MONO),
         version,
         VERSION_TOP,
         field,
@@ -1046,7 +1046,7 @@ const NAME_SPEED: i32 = 1;
 /// whatever its line holds, how fast it moves left in px a frame, and how many frames each of
 /// its two lines shows before the other.
 const TICKER_PX: u32 = 34;
-const TICKER_BASELINE: i32 = 268;
+const TICKER_BASELINE: i32 = 267;
 const TICKER_SPEED: i32 = 4;
 const TICKER_TURN: u32 = 36;
 const FAULT_HATCH: Rectangle = Rectangle::new(Point::new(290, 164), Size::new(29, 27));
@@ -1130,7 +1130,7 @@ fn draw_fault<D: CoverageTarget<Color = Color>>(
     {
         let mut band = Knockout::new(&mut *target, BAND_ROWS, STRIP_ROWS, chrome::BLACK);
         // Drawn doubled from half its size, with its ink measured at that size.
-        let style = small(font, chrome::RED, NAME_PX / 2, SHAPIRO);
+        let style = small(font, chrome::RED, NAME_PX / 2, DISPLAY);
         let name = first.name();
         let ink = style.baseline_bounds(name, Point::zero());
         let x = (CENTER.x + NAME_START - NAME_SPEED * frame) as f32;
@@ -1155,7 +1155,7 @@ fn draw_fault<D: CoverageTarget<Color = Color>>(
             chrome::FAULT_YELLOW
         };
         let mut strip = Knockout::new(&mut *target, STRIP_ROWS, 0..0, chrome::BLACK);
-        let style = small(font, color, TICKER_PX, SHAPIRO);
+        let style = small(font, color, TICKER_PX, DISPLAY);
         let baseline = TICKER_BASELINE;
         let period = libm::roundf(style.advance(&line)) as i32;
         let mut pen = (-TICKER_SPEED * frame).rem_euclid(period) - period;
@@ -1167,8 +1167,8 @@ fn draw_fault<D: CoverageTarget<Color = Color>>(
     }
 
     let field = &mut OnBackground::new(&mut *target, chrome::RED);
-    let bold = small(font, chrome::BLACK, 12, FRAKTION_BOLD);
-    let regular = small(font, chrome::BLACK, 12, FRAKTION);
+    let bold = small(font, chrome::BLACK, 12, MONO_BOLD);
+    let regular = small(font, chrome::BLACK, 12, MONO);
     let mut count = heapless::String::<24>::new();
     let _ = write!(count, "SELF TEST {}/{PARTS} OK", startup.answered());
     let failures = startup.failed().count();
@@ -1674,7 +1674,7 @@ mod tests {
     /// there can fail.
     #[test]
     fn every_giant_glyph_fits_the_raster_reserved_at_boot() {
-        let font = chrome::FONTS[SHAPIRO];
+        let font = chrome::FONTS[DISPLAY];
         for c in Part::ALL.into_iter().flat_map(|part| part.name().chars()) {
             let metrics = font.metrics(c, (NAME_PX / 2) as f32);
             chrome::fits(metrics.width, metrics.height);
@@ -1714,7 +1714,7 @@ mod tests {
             chrome::WHITE,
             chrome::FONTS,
         );
-        let style = small(&font, chrome::WHITE, TICKER_PX, SHAPIRO);
+        let style = small(&font, chrome::WHITE, TICKER_PX, DISPLAY);
         let middle = (STRIP_ROWS.start + STRIP_ROWS.end) as f32 / 2.0;
         assert_eq!(
             TICKER_BASELINE,

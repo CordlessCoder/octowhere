@@ -942,7 +942,7 @@ fn empty(list: &mut List, title: &str, line: &str) {
         title,
         parts::CENTRE,
         231,
-        Face::Kh,
+        Face::Heavy,
         29,
         chrome::GRAY,
     ));
@@ -984,7 +984,7 @@ fn manage(list: &mut List, context: &Context) {
         };
         list.outline(area, outline);
         let top = area.top_left.y;
-        list.text(parts::text(title, 105, top + 21, Face::Kh, 21, ink));
+        list.text(parts::text(title, 105, top + 21, Face::Heavy, 21, ink));
         list.text(parts::text(line, 105, top + 62, Face::Sans, 15, note));
     }
     parts::button(list, FOOTER, "BACK TO EVENTS", true);

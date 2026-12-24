@@ -17,8 +17,8 @@ use super::{
     text::{self, style},
 };
 use crate::chrome::{
-    self, Color, CoverageTarget, FRAKTION, FRAKTION_BOLD, FontdueRenderer, INTERFERENCE_BOLD,
-    OnBackground, SHAPIRO, Window,
+    self, Color, CoverageTarget, DISPLAY, FontdueRenderer, MONO, MONO_BOLD, MONO_HEAVY,
+    OnBackground, Window,
 };
 
 /// Distance between the two complete pages during a sideways drag.
@@ -342,26 +342,26 @@ fn content(cell: Cell, peripherals: &PeripheralState) -> Content {
 }
 
 fn index_style(font: &FontdueRenderer<'static, Color>) -> FontdueRenderer<'static, Color> {
-    style(font, chrome::GRAY, 12, FRAKTION)
+    style(font, chrome::GRAY, 12, MONO)
 }
 
 fn name_style(font: &FontdueRenderer<'static, Color>) -> FontdueRenderer<'static, Color> {
-    style(font, chrome::WHITE, 20, INTERFERENCE_BOLD)
+    style(font, chrome::WHITE, 20, MONO_HEAVY)
 }
 
 fn value_style(
     font: &FontdueRenderer<'static, Color>,
     color: Color,
 ) -> FontdueRenderer<'static, Color> {
-    style(font, color, 20, FRAKTION_BOLD)
+    style(font, color, 20, MONO_BOLD)
 }
 
 fn title_style(font: &FontdueRenderer<'static, Color>) -> FontdueRenderer<'static, Color> {
-    style(font, chrome::WHITE, 27, SHAPIRO)
+    style(font, chrome::WHITE, 27, DISPLAY)
 }
 
 pub fn hint_style(font: &FontdueRenderer<'static, Color>) -> FontdueRenderer<'static, Color> {
-    style(font, chrome::GRAY, 12, FRAKTION)
+    style(font, chrome::GRAY, 12, MONO)
 }
 
 fn title_pen(font: &FontdueRenderer<'static, Color>) -> Point {

@@ -145,9 +145,10 @@ have screens, and have run between two boards. These things are still open, and
 The code is under the [MIT licence](LICENSE), except where a crate's manifest says otherwise. Some
 of what is bundled with it has its own terms:
 
-- The fonts in [`assets/`](assets) belong to their makers and are not covered by the MIT licence.
-  KH Interference is a trial version and PP Fraktion is free for personal use only; their
-  agreements are beside them.
+- Martian Mono, Hanken Grotesk and Saira, in [`assets/fonts/`](assets/fonts), are under the SIL Open
+  Font License. Each family's copy of it is beside the fonts.
+- Maratype, which sets the name on the start-up screen, is by Artyom Galinov. It is published as
+  free for commercial use, and its file carries no licence text.
 - The time zone boundaries come from OpenStreetMap, © OpenStreetMap contributors, under the [Open
   Database License](https://opendatacommons.org/licenses/odbl/1-0/). [The
   notice](crates/tz/data/NOTICE.md) has the details.

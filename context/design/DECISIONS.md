@@ -210,3 +210,12 @@ Recorded 2026-09-26. These override the hand-off where they differ.
     the one recorded roll crossed the 16 px on its last report before the lift. On the keyboard,
     a long press that rolls off its key as it lifts now types it. It felt right on a board
     (owner). The design has not seen it.
+37. **Open fonts replace the licensed ones** (owner, 2026-12-24). The KH Interference and PP
+    Fraktion agreements forbid putting the font files in a public repository, and Marathon
+    Shapiro is marked all rights reserved with no licence beside it. The owner chose the faces of
+    the design system they built for the Escapement project over closer matches: Saira Expanded
+    SemiBold for Shapiro, Martian Mono for KH Interference and Fraktion Mono, and Hanken Grotesk
+    Light for Fraktion Sans Light, all under the SIL Open Font License. Martian Mono is cut so
+    that its capitals' height and its pen step are KH Interference's, which keeps the layouts;
+    `INTERFERENCE` on the compass went from 24 px to 23 px to stay in its band. Earlier entries
+    name the faces of their day. Maratype stays, on entry 13's clearance.

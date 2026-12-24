@@ -21,8 +21,7 @@ use super::{
     text::{self, style},
 };
 use crate::chrome::{
-    self, Color, CoverageTarget, FRAKTION, FRAKTION_BOLD, FontdueRenderer, INTERFERENCE_BOLD,
-    OnBackground, Window,
+    self, Color, CoverageTarget, FontdueRenderer, MONO, MONO_BOLD, MONO_HEAVY, OnBackground, Window,
 };
 
 const CENTER: Point = Point::new(233, 233);
@@ -210,7 +209,7 @@ impl Page {
 }
 
 pub fn hint_style(font: &FontdueRenderer<'static, Color>) -> FontdueRenderer<'static, Color> {
-    style(font, chrome::GRAY, 14, FRAKTION)
+    style(font, chrome::GRAY, 14, MONO)
 }
 
 /// The common title, page label, action and status icon.
@@ -246,7 +245,7 @@ pub fn draw_heading<D: CoverageTarget<Color = Color>>(
     target: &mut D,
 ) -> Result<(), D::Error> {
     panel::draw_scatter(&panel::Accents::FULL, target)?;
-    let style = style(font, chrome::WHITE, 27, crate::chrome::SHAPIRO);
+    let style = style(font, chrome::WHITE, 27, crate::chrome::DISPLAY);
     let pen = Point::new(
         text::pen_x_for_ink_centre(&style, title, CENTER.x as f32),
         text::baseline_for_ink_top(&style, title, 29),
@@ -314,7 +313,7 @@ pub fn draw_button<D: CoverageTarget<Color = Color>>(
         target.fill_solid(&bounds.offset(-2), chrome::BLACK)?;
         (chrome::BLACK, chrome::WHITE)
     };
-    let style = style(font, color, 16, FRAKTION_BOLD);
+    let style = style(font, color, 16, MONO_BOLD);
     let middle = bounds.top_left + Point::new(bounds.size.width as i32, bounds.size.height as i32);
     let pen = Point::new(
         text::pen_x_for_ink_centre(&style, label, (bounds.top_left.x + middle.x) as f32 / 2.0),
@@ -332,7 +331,7 @@ fn draw_action_button<D: CoverageTarget<Color = Color>>(
 ) -> Result<(), D::Error> {
     target.fill_solid(&bounds, color)?;
     target.fill_solid(&bounds.offset(-1), chrome::BLACK)?;
-    let style = style(font, color, 16, FRAKTION_BOLD);
+    let style = style(font, color, 16, MONO_BOLD);
     let middle =
         bounds.top_left + Point::new(bounds.size.width as i32 / 2, bounds.size.height as i32 / 2);
     let pen = Point::new(
@@ -471,7 +470,7 @@ impl Brightness {
         let percent = panel::percent(self.level);
         let mut level = String::<4>::new();
         _ = write!(level, "{percent}%");
-        let big = style(font, chrome::BLACK, 54, INTERFERENCE_BOLD);
+        let big = style(font, chrome::BLACK, 54, MONO_HEAVY);
         let pen = Point::new(
             text::pen_x_for_ink_left(&big, &level, TEXT_LEFT),
             text::baseline_for_ink_middle(&big, &level, 228.0),
@@ -493,7 +492,7 @@ impl Brightness {
                 &mut OnBackground::new(&mut *target, chrome::BLACK),
             )?;
         }
-        let live = style(font, chrome::BLACK, 14, FRAKTION_BOLD);
+        let live = style(font, chrome::BLACK, 14, MONO_BOLD);
         let pen = Point::new(
             text::pen_x_for_ink_right(&live, "LIVE", 365),
             text::baseline_for_ink_top(&live, "LIVE", 239),
@@ -727,7 +726,7 @@ impl Device {
             let clip =
                 Rectangle::with_corners(Point::new(0, LIST_TOP), Point::new(465, LIST_BOTTOM));
             let list = &mut Window::new(&mut *target, Point::zero(), clip);
-            let key_style = style(font, chrome::GRAY, 14, FRAKTION_BOLD);
+            let key_style = style(font, chrome::GRAY, 14, MONO_BOLD);
             let rule = chrome::shade(chrome::GRAY, 145);
             for (i, (key, value)) in Self::rows(peripherals).into_iter().enumerate() {
                 let top = Self::row_top(i) - self.scroll;
@@ -742,7 +741,7 @@ impl Device {
                 } else {
                     chrome::WHITE
                 };
-                let value_style = style(font, color, 16, FRAKTION_BOLD);
+                let value_style = style(font, color, 16, MONO_BOLD);
                 let pen = Point::new(
                     text::pen_x_for_ink_right(&value_style, &value, ROW_VALUE_RIGHT - 1),
                     text::baseline_for_ink_top(&value_style, &value, top),
@@ -903,14 +902,14 @@ impl Stepper {
         } else {
             43
         };
-        let big = style(font, chrome::BLACK, size, INTERFERENCE_BOLD);
+        let big = style(font, chrome::BLACK, size, MONO_HEAVY);
         let pen = Point::new(
             text::pen_x_for_ink_left(&big, &chosen, TEXT_LEFT),
             text::baseline_for_ink_middle(&big, &chosen, CHOICE_MIDDLE),
         );
         big.draw_on_baseline(&chosen, pen, &mut OnBackground::new(&mut *target, accent))?;
         if replay && !failure {
-            let note = style(font, chrome::BLACK, 12, FRAKTION_BOLD);
+            let note = style(font, chrome::BLACK, 12, MONO_BOLD);
             let pen = Point::new(
                 text::pen_x_for_ink_right(&note, "SUCCESSFUL BOOT", 370),
                 text::baseline_for_ink_top(&note, "SUCCESSFUL BOOT", 249),
@@ -921,12 +920,7 @@ impl Stepper {
                 &mut OnBackground::new(&mut *target, accent),
             )?;
         }
-        let small = style(
-            font,
-            chrome::GRAY,
-            if replay { 20 } else { 23 },
-            FRAKTION_BOLD,
-        );
+        let small = style(font, chrome::GRAY, if replay { 20 } else { 23 }, MONO_BOLD);
         let neighbours = if replay {
             [
                 Some((self.index + len - 1) % len),
@@ -964,7 +958,7 @@ impl Stepper {
             } else {
                 chrome::GRAY
             };
-            let style = style(font, color, 12, FRAKTION);
+            let style = style(font, color, 12, MONO);
             let pen = Point::new(
                 text::pen_x_for_ink_right(&style, &position, 371),
                 text::baseline_for_ink_top(&style, &position, 337),

@@ -27,8 +27,8 @@ use super::{
     text,
 };
 use crate::chrome::{
-    self, Color, CoverageTarget, Dirty, FontdueRenderer, INTERFERENCE, INTERFERENCE_BOLD, MARATYPE,
-    OnBackground, Part, Recording,
+    self, Color, CoverageTarget, Dirty, FontdueRenderer, MARATYPE, MONO, MONO_HEAVY, OnBackground,
+    Part, Recording,
 };
 
 /// The identity's frames, then the card's.
@@ -487,7 +487,7 @@ fn draw_opening<D: CoverageTarget<Color = Color>>(
         } else {
             chrome::shade(chrome::DEEP_BLUE, BOOT_DIM)
         };
-        let style = style(font, color, BOOT_PX, INTERFERENCE_BOLD);
+        let style = style(font, color, BOOT_PX, MONO_HEAVY);
         // Upright, the ink's top-left is at (left, top) from the pen; turned, it runs down from
         // the pen with the ink's top to the right.
         let ink = style.baseline_bounds(BOOT, Point::zero());
@@ -817,7 +817,7 @@ fn draw_row<D: CoverageTarget<Color = Color>>(
         }
     }
     if shown(4) {
-        let style = style(font, chrome::LIME, 18, INTERFERENCE);
+        let style = style(font, chrome::LIME, 18, MONO);
         let mut version = heapless::String::<32>::new();
         let _ = write!(version, "VERSION {}", context.firmware);
         let mut count = heapless::String::<24>::new();

@@ -28,20 +28,12 @@ are relative to this folder, which mirrors the backup's layout so they resolve.
 | `inputs/briefs/SCREEN-DESIGN-BRIEF_4_2026-09-25-round4.md` | The screen brief the design agent worked from, second in the hand-off's order of authority. It records the firmware as of 25 Sep; `context/SCREEN-DESIGN-BRIEF.md` is the current one |
 | `PROJECT-MAP.md`, `SCREEN-SYSTEM-REVIEW.md` | The design agent's map of its own work and its review of the screen family. Paths they name outside this folder (`DESIGN-LOG.md`, `renders/`, `history/`, `glitch-package/`) are only in the backup |
 
-The renderer's fonts are the same files as those committed under `assets/`, under short names.
-To run a renderer, link them into `renderer/fonts/` first:
-
-```sh
-cd context/design/renderer && mkdir -p fonts && cd fonts
-ln -sf "../../../../assets/KH Interference TRIAL/OTF/KHInterferenceTRIAL-Bold.otf" KHB.otf
-ln -sf "../../../../assets/KH Interference TRIAL/OTF/KHInterferenceTRIAL-Light.otf" KHL.otf
-ln -sf "../../../../assets/KH Interference TRIAL/OTF/KHInterferenceTRIAL-Regular.otf" KH.otf
-ln -sf "../../../../assets/PPFraktion-Free for personal use v1.1/Mono/PPFraktionMono-Bold.otf" MonoB.otf
-ln -sf "../../../../assets/PPFraktion-Free for personal use v1.1/Mono/PPFraktionMono-Regular.otf" MonoR.otf
-ln -sf "../../../../assets/PPFraktion-Free for personal use v1.1/Sans/PPFraktionSans-Bold.otf" SansB.otf
-ln -sf "../../../../assets/PPFraktion-Free for personal use v1.1/Sans/PPFraktionSans-Light.otf" SansL.otf
-ln -sf ../../../../assets/MarathonShapiro_Wide65.ttf Shapiro.ttf
-```
+The renderers and their renders use the fonts the design was drawn in, KH Interference, PP
+Fraktion and Marathon Shapiro, whose licences keep them out of this repository; the firmware sets
+its screens in open ones since `DECISIONS.md` 37. The owner's backup, below, has the originals. To
+run a renderer, put them in `renderer/fonts/` first, which git ignores, as `KHB.otf`, `KHL.otf` and
+`KH.otf` (KH Interference Bold, Light and Regular), `MonoB.otf` and `MonoR.otf` (Fraktion Mono Bold
+and Regular), `SansB.otf` and `SansL.otf` (Fraktion Sans Bold and Light) and `Shapiro.ttf`.
 
 Then run a renderer from `renderer/`, giving it an output folder so it leaves the hand-off's
 renders alone: `PYTHONPATH=. uv run --no-project --with pillow --with numpy python

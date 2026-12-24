@@ -417,7 +417,7 @@ impl Page {
         }
     }
 
-    /// Sets `text` with its pen starting at `x` on `baseline`, in PP Fraktion Mono.
+    /// Sets `text` with its pen starting at `x` on `baseline`, in Martian Mono.
     fn text(&mut self, x: usize, baseline: usize, text: &str, size: u32, color: Rgb888) {
         let style = style(size);
         let mut ink = Ink::new(
@@ -472,7 +472,7 @@ fn style(size: u32) -> FontdueRenderer<'static, Color> {
         chrome::WHITE,
         chrome::FONTS,
     );
-    text::style(&font, chrome::WHITE, size, chrome::FRAKTION)
+    text::style(&font, chrome::WHITE, size, chrome::MONO)
 }
 
 fn mix(under: Rgb888, over: Rgb888, coverage: u8) -> Rgb888 {

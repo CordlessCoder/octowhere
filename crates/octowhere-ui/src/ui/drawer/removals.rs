@@ -267,12 +267,12 @@ fn lines(list: &mut List, lines: &[&str], top: i32, size: u8) {
 /// size before it is cut short.
 pub fn target(list: &mut List, name: &Name, under: &str, font: &FontdueRenderer<'static, Color>) {
     let name = upper(name.as_str());
-    let (size, name) = if measure(font, Face::Kh, 35, &name) <= CENTRED {
+    let (size, name) = if measure(font, Face::Heavy, 35, &name) <= CENTRED {
         (35, name)
     } else {
-        (28, fitted(font, &name, Face::Kh, 28, CENTRED))
+        (28, fitted(font, &name, Face::Heavy, 28, CENTRED))
     };
-    centred(list, &name, 132, Face::Kh, size, chrome::ORANGE);
+    centred(list, &name, 132, Face::Heavy, size, chrome::ORANGE);
     centred(list, under, 178, Face::Mono, 11, chrome::GRAY);
 }
 
@@ -324,7 +324,7 @@ pub fn detail(list: &mut List, removal: &RemovalView, show: &Show) {
             match switch {
                 Some(at) => {
                     let text = switch_in(at, now, list);
-                    centred(list, &text, 230, Face::Kh, 43, chrome::WHITE);
+                    centred(list, &text, 230, Face::Heavy, 43, chrome::WHITE);
                     list.fill(RAIL, chrome::TRACK);
                     let whole = (at - since).max(1);
                     let done = (now as i64 - since).clamp(0, whole);
@@ -336,7 +336,7 @@ pub fn detail(list: &mut List, removal: &RemovalView, show: &Show) {
                         );
                     }
                 }
-                None => centred(list, "UNAVAILABLE", 236, Face::Kh, 30, chrome::GRAY),
+                None => centred(list, "UNAVAILABLE", 236, Face::Heavy, 30, chrome::GRAY),
             }
             centred(
                 list,
@@ -447,7 +447,7 @@ pub fn detail(list: &mut List, removal: &RemovalView, show: &Show) {
                         list,
                         &format(format_args!("{text} LEFT")),
                         281,
-                        Face::Kh,
+                        Face::Heavy,
                         32,
                         chrome::WHITE,
                     );
@@ -463,7 +463,14 @@ pub fn detail(list: &mut List, removal: &RemovalView, show: &Show) {
                     parts::consequential(list, PAIR[1], "DECLINE");
                 }
                 _ => {
-                    centred(list, "DECLINE UNAVAILABLE", 267, Face::Kh, 20, chrome::GRAY);
+                    centred(
+                        list,
+                        "DECLINE UNAVAILABLE",
+                        267,
+                        Face::Heavy,
+                        20,
+                        chrome::GRAY,
+                    );
                     centred(
                         list,
                         why_not(removal, own),
@@ -625,14 +632,14 @@ pub fn confirm(list: &mut List, removal: &RemovalView, slide: &Slide, show: &Sho
             ],
         ),
     };
-    centred(list, heading, 139, Face::Kh, 21, chrome::ORANGE);
+    centred(list, heading, 139, Face::Heavy, 21, chrome::ORANGE);
     lines(list, &prose, 191, 16);
     slider(list, "SLIDE TO DECLINE", slide, show.now);
 }
 
 /// The slide's prompt over its track, the box at its end, the handle, and CANCEL under it.
 pub fn slider(list: &mut List, prompt: &str, slide: &Slide, now: Micros) {
-    centred(list, prompt, 320, Face::Kh, 16, chrome::ORANGE);
+    centred(list, prompt, 320, Face::Heavy, 16, chrome::ORANGE);
     list.outline(TRACK, chrome::GRAY);
     list.outline(TARGET, chrome::ORANGE);
     let travel = slide.travel(now, &SLIDE);
@@ -668,10 +675,10 @@ pub fn rivals(list: &mut List, requests: [&RemovalView; 2], selected: usize, sho
             removal.removed
         ));
         list.text(parts::text(
-            &fitted(show.font, &title, Face::Kh, 23, COLUMN),
+            &fitted(show.font, &title, Face::Heavy, 23, COLUMN),
             88,
             top + 25,
-            Face::Kh,
+            Face::Heavy,
             23,
             chrome::ORANGE,
         ));

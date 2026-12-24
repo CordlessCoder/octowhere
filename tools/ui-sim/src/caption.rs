@@ -90,7 +90,7 @@ fn render(text: &str) -> Vec<u32> {
         chrome::WHITE,
         chrome::FONTS,
     );
-    let style = text::style(&font, chrome::WHITE, SIZE, chrome::FRAKTION);
+    let style = text::style(&font, chrome::WHITE, SIZE, chrome::MONO);
     let mut lines: Vec<String> = Vec::new();
     for word in text.split(' ') {
         match lines.last_mut() {

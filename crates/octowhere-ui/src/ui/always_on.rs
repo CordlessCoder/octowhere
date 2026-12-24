@@ -17,13 +17,12 @@ use super::{
     screens::{self, Battery},
 };
 use crate::chrome::{
-    self, Color, CoverageTarget, FRAKTION, FRAKTION_BOLD, FRAKTION_SANS_LIGHT, FontdueRenderer,
-    INTERFERENCE_BOLD, SHAPIRO,
+    self, Color, CoverageTarget, DISPLAY, FontdueRenderer, MONO, MONO_BOLD, MONO_HEAVY, SANS,
 };
 
 const CENTER: Point = Point::new(233, 233);
 const DIGITS_PX: u32 = 136;
-/// Each digit's pen, where the clock face's digits sit: KH, or Mono for the unknown time's
+/// Each digit's pen, where the clock face's digits sit: Mono ExtraBold, or Bold for the unknown time's
 /// dashes.
 const DIGIT_PENS: [i32; 2] = [62, 144];
 const HOURS_BASELINE: i32 = 184;
@@ -199,12 +198,12 @@ pub fn draw<D: CoverageTarget<Color = Color>>(
         for dash in NO_DATA_DASHES {
             target.fill_solid(&dash, chrome::RED)?;
         }
-        let word = clock_screen::style(font, chrome::RED, 28, SHAPIRO);
+        let word = clock_screen::style(font, chrome::RED, 28, DISPLAY);
         let ink = word.baseline_bounds("NO DATA", Point::zero());
         let top = libm::roundf(NO_DATA_MIDDLE - ink.size.height as f32 / 2.0) as i32;
         centred(&word, "NO DATA", top, target)?;
         return centred(
-            &clock_screen::style(font, chrome::GRAY, 14, INTERFERENCE_BOLD),
+            &clock_screen::style(font, chrome::GRAY, 14, MONO_HEAVY),
             "CLOCK",
             NO_DATA_CAPTION_TOP,
             target,
@@ -246,9 +245,9 @@ pub fn draw<D: CoverageTarget<Color = Color>>(
     }
 
     let face = if view.clock.is_some() {
-        INTERFERENCE_BOLD
+        MONO_HEAVY
     } else {
-        FRAKTION_BOLD
+        MONO_BOLD
     };
     let digits = clock_screen::style(font, chrome::WHITE, DIGITS_PX, face);
     for (text, baseline) in view.time.iter().zip([HOURS_BASELINE, MINUTES_BASELINE]) {
@@ -257,9 +256,9 @@ pub fn draw<D: CoverageTarget<Color = Color>>(
         }
     }
     let (line, color, face) = match view.state {
-        State::Local => (view.date.as_deref().unwrap_or(""), chrome::GRAY, FRAKTION),
-        State::NoZone => ("UTC / NO ZONE", chrome::GRAY, INTERFERENCE_BOLD),
-        State::Stopped | State::NoData => ("STOPPED", chrome::ORANGE, INTERFERENCE_BOLD),
+        State::Local => (view.date.as_deref().unwrap_or(""), chrome::GRAY, MONO),
+        State::NoZone => ("UTC / NO ZONE", chrome::GRAY, MONO_HEAVY),
+        State::Stopped | State::NoData => ("STOPPED", chrome::ORANGE, MONO_HEAVY),
     };
     centred(
         &clock_screen::style(font, color, SMALL_PX, face),
@@ -328,9 +327,9 @@ fn draw_battery<D: CoverageTarget<Color = Color>>(
             (None, chrome::GRAY)
         }
     };
-    // `BAT` in KH, then its value in Sans a KH space on, the pair ending on the right edge.
-    let label = clock_screen::style(font, color, 14, INTERFERENCE_BOLD);
-    let figures = clock_screen::style(font, color, 14, FRAKTION_SANS_LIGHT);
+    // `BAT` in Mono ExtraBold, then its value in Sans a Mono space on, the pair ending on the right edge.
+    let label = clock_screen::style(font, color, 14, MONO_HEAVY);
+    let figures = clock_screen::style(font, color, 14, SANS);
     let step = libm::roundf(label.advance("BAT ")) as i32;
     let ink = figures.baseline_bounds(&value, Point::zero());
     let baseline = BATTERY_TOP - label.baseline_bounds("BAT", Point::zero()).top_left.y;

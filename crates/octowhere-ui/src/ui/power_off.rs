@@ -14,9 +14,7 @@ use super::{
     smooth,
     text::{self, style},
 };
-use crate::chrome::{
-    self, Color, CoverageTarget, FRAKTION, FRAKTION_BOLD, FontdueRenderer, OnBackground,
-};
+use crate::chrome::{self, Color, CoverageTarget, FontdueRenderer, MONO, MONO_BOLD, OnBackground};
 
 /// Left untouched this long, the confirmation cancels itself.
 pub const TIMEOUT: Micros = 10_000_000;
@@ -126,7 +124,7 @@ impl PowerOff {
         let confirmed = self.confirmed.is_some();
         if !confirmed {
             second::draw_button("CANCEL", second::BUTTON, false, font, target)?;
-            let action = style(font, chrome::ORANGE, 14, FRAKTION);
+            let action = style(font, chrome::ORANGE, 14, MONO);
             let line = "SLIDE TO POWER OFF";
             let pen = Point::new(
                 text::pen_x_for_ink_left(&action, line, 91),
@@ -140,7 +138,7 @@ impl PowerOff {
         }
         self.draw_slider(target)?;
         if confirmed {
-            let status = style(font, chrome::WHITE, 23, FRAKTION_BOLD);
+            let status = style(font, chrome::WHITE, 23, MONO_BOLD);
             let line = "POWERING OFF";
             let pen = Point::new(
                 text::pen_x_for_ink_centre(&status, line, CENTER_X),
@@ -152,7 +150,7 @@ impl PowerOff {
                 &mut OnBackground::new(&mut *target, chrome::BLACK),
             );
         }
-        let help = style(font, chrome::GRAY, 13, FRAKTION);
+        let help = style(font, chrome::GRAY, 13, MONO);
         for (line, top) in HELP {
             let pen = Point::new(
                 text::pen_x_for_ink_centre(&help, line, CENTER_X),
