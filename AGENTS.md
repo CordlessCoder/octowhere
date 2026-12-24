@@ -682,8 +682,8 @@ I2C bus, so any timing the protocol depends on includes an I2C transaction and w
 `radio_task` runs the mesh, `octowhere-node`'s node on `crates/octowhere-mesh` with the
 board's seams in `firmware/src/mesh.rs`. It contends for the channel (owner, 2026-10-05; the
 protocol's "Medium access"): the radio receives throughout, and a packet goes after a random
-backoff once the modem's status shows no packet under way, at once for a record or message, a
-round after the last for news of positions, and at the floor otherwise. The radio holds the I2C
+backoff once the modem's status shows no packet under way, at once for a record or message, 20 s
+after the last for news of positions, and at the floor otherwise. The radio holds the I2C
 bus from that check until its transmission has started, since the switch to transmit is a
 write on it (`LoraPath::lock`, whose `HeldPath` the radio's own switches cannot run beside). The modem's RX on-going bit holds throughout continuous
 receive, so the check reads only a preamble detected, the modem synchronised or a header read.

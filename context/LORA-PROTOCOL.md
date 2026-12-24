@@ -53,9 +53,8 @@ pairing uses it.
 - **LNA boost.** On since 2026-12-24 (owner). The SX1272's LoRa sensitivity, -124 dBm at SF7, is
   specified with it on, and so is the constant the packets' RSSI is worked out from (datasheet
   table 10 and section 5.5.5). It costs 1.1 mA in receive, 10.8 against 9.7. What it gains
-  here is unmeasured:
-  a link weak enough to lose packets, with it on and off, would show it. RSSI logged before it
-  went on is not comparable.
+  here is unmeasured: a link weak enough to lose packets, with it on and off, would show it. RSSI
+  logged before it went on is not comparable.
 - **Close neighbours.** Two nodes under a metre apart at +17 dBm hear each other at about
   -21 dBm, which overloads the receiver: about 1% of packets fail their CRC, against none at
   -45 dBm (`docs/logs/lora/crc-2026-10-02/`), with the AGC on. A node still sends at full power
@@ -76,7 +75,7 @@ pairing uses it.
   required nor forbidden.
 - **Headroom.** A node rests nine airtimes after each packet but its own key messages, and holds
   its airtime in any hour under 360 s. EN 300 220-2 V3.3.1 measures band O's 10% over an hour
-  (clause 4.4.3) and sets no limit on a single transmission there. A packet a round, at the largest, is 0.89%; messages and records use the rest.
+  (clause 4.4.3) and sets no limit on a single transmission there. A packet every 20 s, at the largest, is 2%; messages and records use the rest.
 - **Fallback.** Band M, 868.0–868.6 MHz, allows 1% at 25 mW e.r.p., at 14 dBm e.r.p. The rest after
   each packet would have to be 99 airtimes there. Moving a running group to it is deferred.
 - **Today.** The driver default, 868.0 MHz at 125 kHz, straddles the boundary between bands L and M.
@@ -93,7 +92,8 @@ With 32 nodes the whole table no longer fits a packet (23 entries do), and sendi
 round would grow channel load with the square of the group. So a packet carries a partial digest:
 the sender's own entry and the entries that most need spreading, chosen as described under "Packet".
 
-A relay passes an entry on in its next packet: at most a round after its last, or at once beside
+A relay passes an entry on in its next packet: at most 20 s after its last, up to 10 s more
+where it learns the entry later than that, or at once beside
 a record (see "Medium access").
 
 Messages cannot ride the digest's merge, since each one must arrive, and arrive once. They are
@@ -113,13 +113,16 @@ the channel is clear (`octowhere-node`'s `access`).
   a request or a summary, which ask for what it lacks: nodes that cannot hear each other often
   answer one packet together, and the backoff below keeps a node apart only from those it
   hears. Two such nodes, both answering a packet from a node between them, collided in the
-  simulator. A round after its last
-  packet when it holds only news: its own position moved more than ~25 m, which is above GPS
+  simulator. 20 s after its last packet when it holds only news: its own position moved more than ~25 m, which is above GPS
   noise, it learned an entry materially newer than what it last relayed, a node appeared, or
   its word that it is on a new key is to go in its first packets after a switch. And at the
-  floor, 130 s after its last packet, with nothing new. The round and the floor each come up to
+  floor, 130 s after its last packet, with nothing new. The 20 s and the floor each come up to
   10 s early, drawn at each packet, so that nodes that started together drift apart rather than
   contend at every floor.
+- **News found overdue** waits a time drawn up to 10 s (owner, 2026-12-24). A node looks for news
+  only when it wakes, at a packet heard or a round's end, and those come to many nodes at once:
+  in the simulator, 32 nodes in reach, each moving every 30 s, lost 16.6% of receptions without
+  the draw, and 0.9% with it.
 - **The backoff.** Once due, a packet waits a random 0 to 31 steps of 10 ms, listening. A packet
   heard meanwhile ends the wait, and the node looks again at what is due, since the cancel rule
   below may have taken its news. At the end of the wait it checks the channel, and sends at once
@@ -166,11 +169,17 @@ looser bounds on nodes without fixes.
 - Along a line of twelve, each node in reach of the next only, it takes 3.4 to 4.3 s from end to
   end, about 0.35 s a hop.
 - 32 nodes in reach that stay put keep the channel 2% busy, and lose 0.3% of receptions to two
-  nodes sending at once. Moving 44 m every 30 s, they keep it 8% busy and lose 0.9%.
+  nodes sending at once. Moving 44 m every 30 s, they keep it 10% busy and lose 0.9%.
 - In grids and scattered groups, where most nodes reach only a few others, 2 to 3% of
   receptions are lost to packets that overlap. Two nodes that cannot hear each other both find
   the channel clear, and the longer their packets, the more often they overlap at a node
   between them.
+
+News waited a round, 45 s, until 2026-12-24 (owner). With six scattered groups of 32 moving 44 m
+every 30 s, the positions each node held of the others were 56 s old at the median and 223 s at
+p95; at 20 s they are 30 s and 69 s. It costs airtime: the busiest node sends 1.9% of the time
+against 1.0%, the channel is 9% busy against 5, and 6.7% of receptions are lost to overlaps
+against 3.5%.
 
 Every header names its sender's timebase and when the packet started on it (see "Keeping time
 without a fix"). Nothing else ties a packet to a time.
@@ -520,7 +529,7 @@ key, and a removal.
 - **Capacity.** Every node carries every message once, so each message costs the channel a
   packet's room for every node that relays it. A node's rest holds it under 10% of the air; the
   channel, shared by every relay in reach, is the bound. Positions alone keep it 2% busy in
-  reach, and 8% with every node moving (see "Medium access"). What messages add is
+  reach, and 10% with every node moving (see "Medium access"). What messages add is
   unmeasured.
 - **Pruning.** A node skips relaying what a packet it heard already carried to all its
   neighbours: that is the cancel rule (step 7, closed by the owner on 2026-10-07). In the

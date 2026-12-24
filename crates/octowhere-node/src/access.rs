@@ -3,7 +3,7 @@
 //! and goes if the channel is clear then, or backs off again.
 
 use octowhere_mesh::packet::MAX_PACKET;
-use octowhere_mesh::schedule::{FLOOR_US, REST_TIMES, ROUND_US, airtime_us};
+use octowhere_mesh::schedule::{FLOOR_US, REST_TIMES, airtime_us};
 
 /// One step of a backoff: long enough for a node to detect another's preamble and for its own
 /// transmission to start, so that two nodes a step apart do not both send.
@@ -16,6 +16,12 @@ pub const BUSY_STEPS: u32 = 64;
 /// A node's floor and its news come up to this much early, drawn at each of its packets, so that
 /// nodes that started together drift apart rather than contend at every floor.
 pub const SPREAD_US: i64 = 10_000_000;
+/// How long after a node's last packet its news may go, less the spread drawn for it.
+pub const NEWS_US: i64 = 20_000_000;
+/// News found already due waits up to this long, drawn once. A node looks for news when it hears
+/// a packet or a round ends, which many nodes do at once, and the backoff alone is too short to
+/// keep them all apart.
+pub const NEWS_SPREAD_US: i64 = 10_000_000;
 /// A summary or a request, which asks for what a node lacks, waits up to this long once due,
 /// drawn once. Nodes that cannot hear each other often answer one packet together, and the
 /// backoff keeps a node apart only from those it hears.
@@ -36,8 +42,8 @@ pub struct Holding {
     pub records: bool,
     /// A summary or a request, which go at the time drawn for them.
     pub repair: bool,
-    /// Positions or a word worth sending before the floor, which wait a round after the last
-    /// packet.
+    /// Positions or a word worth sending before the floor, which wait [`NEWS_US`] after the last
+    /// packet, or a time drawn for them where that has passed.
     pub news: bool,
     /// The local time a packet is due in a sweep round under way.
     pub sweep: Option<i64>,
@@ -52,6 +58,8 @@ pub struct Access {
     quiet_until: i64,
     /// When the repair it holds is due, once drawn.
     repair_at: Option<i64>,
+    /// When the news it holds is due, once drawn.
+    news_at: Option<i64>,
     ledger: Ledger,
 }
 
@@ -99,25 +107,36 @@ impl Ledger {
 
 impl Access {
     /// When the node's own packet is due at local time `now`, holding `holding`: its first at
-    /// once. `spread` is a draw below [`REPAIR_SPREAD_US`], taken if a repair is new.
-    pub fn own_due(&mut self, holding: Holding, now: i64, spread: impl FnOnce() -> i64) -> i64 {
+    /// once. `draw` gives a random time below its bound, taken where a repair is new or news is
+    /// found already due.
+    pub fn own_due(&mut self, holding: Holding, now: i64, mut draw: impl FnMut(i64) -> i64) -> i64 {
         let repair = match holding.repair {
-            true => Some(*self.repair_at.get_or_insert_with(|| now + spread())),
+            true => Some(
+                *self
+                    .repair_at
+                    .get_or_insert_with(|| now + draw(REPAIR_SPREAD_US)),
+            ),
             false => {
                 self.repair_at = None;
                 None
             }
         };
+        if !holding.news {
+            self.news_at = None;
+        } else if let (Some((at, spread)), None) = (self.own, self.news_at) {
+            let due = at - spread + NEWS_US;
+            self.news_at = Some(if due > now {
+                due
+            } else {
+                now + draw(NEWS_SPREAD_US)
+            });
+        }
         let due = match self.own {
             None => now,
             Some(_) if holding.records => now,
             Some((at, spread)) => {
-                let last = at - spread;
-                let mut due = last + FLOOR_US;
-                if holding.news {
-                    due = due.min(last + ROUND_US);
-                }
-                due
+                let floor = at - spread + FLOOR_US;
+                self.news_at.map_or(floor, |news| news.min(floor))
             }
         };
         let due = [holding.sweep, repair]
@@ -153,6 +172,7 @@ impl Access {
         if let Some(spread) = own {
             self.own = Some((at, spread));
             self.repair_at = None;
+            self.news_at = None;
         }
         self.quiet_until = at + (1 + rest) * airtime_us(len);
         self.ledger.add(at, airtime_us(len));
@@ -179,34 +199,62 @@ mod tests {
     #[test]
     fn the_first_packet_and_records_go_at_once() {
         let mut access = Access::default();
-        assert_eq!(access.own_due(Holding::default(), NOW, || 0), NOW);
+        assert_eq!(access.own_due(Holding::default(), NOW, |_| 0), NOW);
         access.sent(NOW, 40, Some(0));
         let later = NOW + 10 * 1_000_000;
         let records = Holding {
             records: true,
             ..Holding::default()
         };
-        assert_eq!(access.own_due(records, later, || 0), later);
+        assert_eq!(access.own_due(records, later, |_| 0), later);
     }
 
     #[test]
-    fn news_waits_a_round_and_the_floor_comes_without_it() {
+    fn news_waits_its_time_and_the_floor_comes_without_it() {
         let mut access = Access::default();
         access.sent(NOW, 40, Some(0));
         let news = Holding {
             news: true,
             ..Holding::default()
         };
-        assert_eq!(access.own_due(news, NOW + 1, || 0), NOW + ROUND_US);
+        assert_eq!(access.own_due(news, NOW + 1, |_| 0), NOW + NEWS_US);
         assert_eq!(
-            access.own_due(Holding::default(), NOW + 1, || 0),
+            access.own_due(Holding::default(), NOW + 1, |_| 0),
             NOW + FLOOR_US
         );
         let sweep = Holding {
             sweep: Some(NOW + 5_000_000),
             ..news
         };
-        assert_eq!(access.own_due(sweep, NOW + 1, || 0), NOW + 5_000_000);
+        assert_eq!(access.own_due(sweep, NOW + 1, |_| 0), NOW + 5_000_000);
+    }
+
+    #[test]
+    fn news_found_overdue_waits_the_time_drawn_for_it_once() {
+        let mut access = Access::default();
+        access.sent(NOW, 40, Some(0));
+        let news = Holding {
+            news: true,
+            ..Holding::default()
+        };
+        let late = NOW + NEWS_US + 5_000_000;
+        assert_eq!(access.own_due(news, late, |_| 4_000_000), late + 4_000_000);
+        assert_eq!(
+            access.own_due(news, late + 1, |_| 0),
+            late + 4_000_000,
+            "drawn once"
+        );
+        assert_eq!(
+            access.own_due(Holding::default(), late + 2, |_| 0),
+            NOW + FLOOR_US,
+            "another node's packet carried it"
+        );
+        let near = NOW + FLOOR_US - 1_000_000;
+        assert_eq!(
+            access.own_due(news, near, |_| 4_000_000),
+            NOW + FLOOR_US,
+            "the floor does not wait for it"
+        );
     }
 
     #[test]
@@ -218,17 +266,17 @@ mod tests {
             ..Holding::default()
         };
         assert_eq!(
-            access.own_due(repair, NOW + 1, || 3_000_000),
+            access.own_due(repair, NOW + 1, |_| 3_000_000),
             NOW + 3_000_001
         );
         assert_eq!(
-            access.own_due(repair, NOW + 2, || 0),
+            access.own_due(repair, NOW + 2, |_| 0),
             NOW + 3_000_001,
             "drawn once"
         );
         access.sent(NOW + 3_000_001, 40, Some(0));
         assert_eq!(
-            access.own_due(repair, NOW + 4_000_000, || 0),
+            access.own_due(repair, NOW + 4_000_000, |_| 0),
             NOW + 4_000_000
         );
     }
@@ -237,7 +285,7 @@ mod tests {
     fn a_spread_brings_the_floor_early() {
         let mut access = Access::default();
         access.sent(NOW, 40, Some(3_000_000));
-        let floor = access.own_due(Holding::default(), NOW + 1, || 0);
+        let floor = access.own_due(Holding::default(), NOW + 1, |_| 0);
         assert_eq!(floor, NOW + FLOOR_US - 3_000_000);
         assert!(access.sent_since(NOW));
     }
@@ -251,8 +299,8 @@ mod tests {
             ..Holding::default()
         };
         let quiet = NOW + 10 * airtime_us(255);
-        assert_eq!(access.own_due(records, NOW + 1, || 0), quiet);
-        assert_eq!(access.own_due(Holding::default(), NOW + 1, || 0), quiet);
+        assert_eq!(access.own_due(records, NOW + 1, |_| 0), quiet);
+        assert_eq!(access.own_due(Holding::default(), NOW + 1, |_| 0), quiet);
         assert!(
             !access.sent_since(NOW),
             "an old key's packet is not its own"
@@ -276,7 +324,7 @@ mod tests {
             ..Holding::default()
         };
         assert_eq!(
-            access.own_due(records, NOW + 1, || 0),
+            access.own_due(records, NOW + 1, |_| 0),
             NOW + airtime_us(255)
         );
     }

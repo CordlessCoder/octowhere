@@ -1287,8 +1287,10 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
         let round_ends = now + (round + 1) * ROUND_US - time;
         let old = self.old_due(round, now, time, own);
         let holding = self.holding(round, now, time, own);
-        let spread = self.draw(REPAIR_SPREAD_US, own);
-        let own_at = self.access.own_due(holding, now, || spread);
+        let random = &mut self.random;
+        let own_at = self
+            .access
+            .own_due(holding, now, |bound| draw(random, bound, own));
         let (at, old) = match old {
             Some(at) if at <= own_at => (at, true),
             _ => (own_at, false),
@@ -1357,10 +1359,7 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
 
     /// A random number below `bound`, or without a random source one that differs for each id.
     fn draw(&mut self, bound: i64, own: u8) -> i64 {
-        match self.random.bytes::<4>() {
-            Some(bytes) => i64::from(u32::from_le_bytes(bytes)) % bound,
-            None => bound * i64::from(own) / i64::from(IDS),
-        }
+        draw(&mut self.random, bound, own)
     }
 
     /// Sends the gone record of the group this device left, [`LEAVE_REPEATS`] times, and
@@ -2909,6 +2908,15 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
         if let Some(recovery) = &mut self.shown.recovery {
             recovery.phase = phase;
         }
+    }
+}
+
+/// A random number below `bound`, or where `random` has no source one that differs for each id
+/// `own`.
+fn draw(random: &mut impl Random, bound: i64, own: u8) -> i64 {
+    match random.bytes::<4>() {
+        Some(bytes) => i64::from(u32::from_le_bytes(bytes)) % bound,
+        None => bound * i64::from(own) / i64::from(IDS),
     }
 }
 
