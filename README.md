@@ -57,9 +57,10 @@ flowchart LR
     core1 -- QSPI --> amoled
 ```
 
-The device is a Waveshare development board with an extension board of our own, which adds the
-radio and the magnetometer. Core 0 reads the sensors, runs the mesh and draws. Core 1 does nothing
-but send finished frames to the panel.
+The device is a Waveshare development board with an [extension board of our
+own](https://github.com/sean-o-sullivan/octowhere-pcb), which adds the radio and the magnetometer.
+Core 0 reads the sensors, runs the mesh and draws. Core 1 does nothing but send finished frames to
+the panel.
 
 The mesh node, the user interface and most of the drivers know nothing of the board. They take
 their radio, clock, bus and storage through traits, so the same code runs in the firmware, in the
@@ -142,7 +143,8 @@ have screens, and have run between two boards. These things are still open, and
 
 ## Credits
 
-- **Sean O'Sullivan** designed the extension board and the case, and assembled the devices.
+- **[Seán O'Sullivan](https://github.com/sean-o-sullivan)** designed the [extension
+  board](https://github.com/sean-o-sullivan/octowhere-pcb) and the case, and assembled the devices.
 - **Roman Moisieiev** wrote the firmware and the rest of the software.
 
 ## Licence
@@ -150,8 +152,8 @@ have screens, and have run between two boards. These things are still open, and
 The code is under the [MIT licence](LICENSE), except where a crate's manifest says otherwise. Some
 of what is bundled with it has its own terms:
 
-- Martian Mono, Hanken Grotesk and Saira, in [`assets/fonts/`](assets/fonts), are under the SIL Open
-  Font License. Each family's copy of it is beside the fonts.
+- Martian Mono, Hanken Grotesk and Saira, in [`assets/fonts/`](assets/fonts), are under the SIL
+  Open Font License. Each family's copy of it is beside the fonts.
 - Maratype, which sets the name on the start-up screen, is by Artyom Galinov. It is published as
   free for commercial use, and its file carries no licence text.
 - The time zone boundaries come from OpenStreetMap, © OpenStreetMap contributors, under the [Open

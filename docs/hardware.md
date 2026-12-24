@@ -8,9 +8,15 @@ datasheets](datasheets/README.md) are in the repository.
 
 The device is a [Waveshare
 ESP32-S3-Touch-AMOLED-1.75](https://www.waveshare.com/esp32-s3-touch-amoled-1.75.htm) with an
-extension board of our own, in a case made for it. Sean O'Sullivan designed the board and the case,
-and assembled the devices. The extension board plugs into the 8-pin header and meets five pads
-beside it.
+[extension board of our own](https://github.com/sean-o-sullivan/octowhere-pcb), in a case made for
+it. [Seán O'Sullivan](https://github.com/sean-o-sullivan) designed the board and the case, and
+assembled the devices.
+
+The extension board is a four-layer KiCad design, about 36 x 45 mm. It plugs into the Waveshare
+board's 8-pin header, which carries power and the radio's SPI bus, and meets five pads beside it,
+which carry I2C and the radio's reset and antenna switch. It has its own 1.8 V regulator for the
+magnetometer and a U.FL socket for the antenna. Resistors hold the antenna switch on receive until
+the firmware drives it.
 
 | Part | Does | On | Connects by |
 | --- | --- | --- | --- |
@@ -24,7 +30,7 @@ beside it.
 | TCA9554 | I/O expander: resets, interrupts and the antenna switch | Waveshare | I2C |
 | RF-LORA-868-SO | LoRa radio module, on an SX1272 | Extension | SPI |
 | BMM350 | Magnetometer | Extension | I2C |
-| TE 2195835-3 | Flexible antenna for 863 to 928 MHz, 1.4 dBi at its peak | Extension | Cable |
+| TE 2195835-3 | Flexible antenna for 863 to 928 MHz, 1.4 dBi at its peak | Extension | Cable, to U.FL |
 
 The Waveshare board also has a microphone and speaker codec and an SD card slot, which the firmware
 does not use.
@@ -58,9 +64,9 @@ The full [pin map](hardware-notes.md#pin-map) is in the hardware notes.
 ## What the hardware taught us
 
 **The radio that read all zeros.** Every SX1272 register read back as zero. The firmware had MOSI
-one header pin out of place, and the extension board's printed schematic has that header's labels
-shifted against the connector's real pin order. The board's netlist gave the true mapping. MOSI
-moved by one pin and the chip identified itself.
+one header pin out of place. The schematic to hand, a PDF, was no help: it shows an earlier wiring
+of that header. The board's layout file gave the true mapping. MOSI moved by one pin and the chip
+identified itself.
 
 **The antenna on the other amplifier.** The SX1272 has two outputs, and the module's datasheet did
 not say which one reaches the antenna pin. Two boards on one bench heard each other at about -100
