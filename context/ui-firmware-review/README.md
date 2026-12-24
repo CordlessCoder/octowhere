@@ -68,6 +68,18 @@ frame figures in them are the reviewers' (list sizes on wasm32, frames from thei
   `crates/octowhere-ui-script` rather than behind a feature (owner's choice; ui-runtime, Public
   surface), so the firmware no longer links either.
 
+- 2026-12-24, line numbers in the findings being older than the split of `main.rs` below:
+  - Each task in a module of its own, the display core's start a function that names its pins,
+    and the group writes' numbering in `saves` alone (firmware, Structure, Names and types).
+  - `StaticCell`s for core 0's executor and core 1's stack, `SwapThread`'s derived `Send` and
+    `Sync`, and SAFETY comments (firmware, Structure, Unstated invariants).
+  - One conversion to and from the RTC's two-digit year, one update of `GNSS_HEALTH`, and
+    `log_gnss_error` used throughout (firmware, Duplication).
+  - One set of vector helpers and one heading in `octowhere-motion` (firmware, Duplication).
+  - `text::largest_fitting` for `parts::title` and `members::fit`, one `upper`, one place that
+    builds the drawer's `Context`, `Mail::own` used where it was derived again, and `action`
+    without its dead parameter (UI, Duplication, Names and types).
+
 ## Worth acting on first, besides the bugs
 
 - `async_main`'s poll frame, 15,920 bytes, sits under the frame loop for the device's life and
@@ -77,8 +89,6 @@ frame figures in them are the reviewers' (list sizes on wasm32, frames from thei
   is 11,312 bytes on wasm32, not `AGENTS.md`'s 8,848 (ui-runtime, Work and stack).
 - The 2026-10-04 screens' damage tests never check what the flush sends (ui-runtime, Tests).
 - Two `Slide` types confirm the same gesture by different rules (both UI reports).
-- The board's group-write store is split between `main.rs` and `mesh/device.rs`, with the write
-  numbering worked out in three places (firmware, Structure).
 
 ## Not reviewed
 
