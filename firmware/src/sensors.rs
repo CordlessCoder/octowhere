@@ -25,7 +25,7 @@ use crate::gnss::{GPS_TIME, GpsTime, update_health};
 use crate::{
     SharedI2cDevice,
     gnss::{GNSS_PARKED, GNSS_STATE},
-    mesh, saves,
+    mesh, saves, sound,
     zone::{ZONE_FIX, ZONE_STATE},
 };
 
@@ -326,9 +326,9 @@ pub async fn sensor_task(task: SensorTask) {
     }
 }
 
-/// Powers the board off once the settings queued before it are saved, through the PMIC where
-/// there is one, and restarts the board if it is still running after. `gnss_task` has parked
-/// the GNSS module first.
+/// Powers the board off once the settings queued before it are saved and its sound has ended,
+/// through the PMIC where there is one, and restarts the board if it is still running after.
+/// `gnss_task` has parked the GNSS module first.
 async fn power_off(power: Option<&mut Axp2101Power<SharedI2cDevice>>) -> ! {
     let settled = with_timeout(SETTINGS_SETTLE, async {
         while !saves::all_done() {
@@ -339,6 +339,7 @@ async fn power_off(power: Option<&mut Axp2101Power<SharedI2cDevice>>) -> ! {
     if settled.is_err() {
         warn!("[SETTINGS] still saving; powering off anyway");
     }
+    sound::ended().await;
     info!("[POWER] powering off");
     // The log line gets out before the rails drop.
     Timer::after(Duration::from_millis(50)).await;

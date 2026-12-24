@@ -128,6 +128,10 @@ impl<I: I2c> Es8311<I> {
         self.write(REG_RESET, 0x00).await?;
         self.write(REG_RESET, RESET_RUN).await?;
         self.write_all(&WAKE).await?;
+        self.set_volume(decibels).await
+    }
+
+    pub async fn set_volume(&mut self, decibels: i8) -> Result<(), I::Error> {
         self.write(REG_DAC_VOLUME, volume(decibels)).await
     }
 

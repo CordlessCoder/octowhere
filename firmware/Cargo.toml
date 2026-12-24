@@ -61,6 +61,8 @@ fontdue-target-bench = []
 fontdue-target-bench-gcc = ["fontdue-target-bench"]
 lora-link-tx = []
 lora-link-rx = []
+# Plays the next of the device's sounds at each short press of the BOOT key.
+sound-demo = []
 # Lets a debugger set the RTC, as GNSS or as the RTC's own time; see `tools/rtc-inject.py`.
 rtc-inject = []
 # Lets a debugger stand a position in for a GNSS fix; see `tools/fix-inject.py`.

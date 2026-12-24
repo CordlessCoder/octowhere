@@ -71,7 +71,7 @@ jobs:
       # The features no normal build turns on. The link test's ends exclude each other.
       - run: |
           for features in \
-            timing-log,damage-debug,gnss-raw-log,gnss-full-power \
+            timing-log,damage-debug,gnss-raw-log,gnss-full-power,sound-demo \
             rtc-inject,fix-inject,pair-inject,touch-inject \
             fontdue-target-bench lora-link-tx lora-link-rx
           do

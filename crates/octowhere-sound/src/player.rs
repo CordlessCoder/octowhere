@@ -124,6 +124,15 @@ impl Player {
         }
     }
 
+    /// Lets go of the notes sounding, which then end in a moment without a click, and drops the
+    /// rest.
+    pub fn stop(&mut self) {
+        self.waiting = &[];
+        for voice in self.voices.iter_mut().flatten() {
+            voice.length = voice.length.min(voice.age + samples(RELEASE_MS));
+        }
+    }
+
     /// Writes the next samples, and returns how many there were: fewer than `out` holds once the
     /// cue has ended.
     pub fn fill(&mut self, out: &mut [i16]) -> usize {
@@ -226,6 +235,24 @@ mod tests {
             let last = all.last().expect("a cue has samples");
             assert!(last.abs() < 50, "{cue:?} ends at {last}");
         }
+    }
+
+    #[test]
+    fn stopping_ends_a_cue_soon_and_without_a_click() {
+        // Partway into its last note.
+        let mut player = Player::new(Cue::GroupMessage);
+        let mut played = vec![0; samples(200) as usize];
+        player.fill(&mut played);
+        player.stop();
+        played.extend(player);
+        assert_eq!(played.len() as u32, samples(200 + RELEASE_MS));
+        let steps = |samples: &[i16]| {
+            let step = |pair: &[i16]| pair[0].abs_diff(pair[1]);
+            samples.windows(2).map(step).max()
+        };
+        let (before, after) = played.split_at(samples(200) as usize);
+        assert!(steps(&played[before.len() - 1..]) <= steps(before));
+        assert!(after[after.len() - 1].abs() < 50);
     }
 
     #[test]

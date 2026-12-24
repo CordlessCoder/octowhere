@@ -67,6 +67,7 @@ mod mesh;
 mod motion;
 mod saves;
 mod sensors;
+mod sound;
 mod touch;
 #[cfg(feature = "touch-inject")]
 mod touch_inject;
@@ -80,6 +81,7 @@ use crate::{
     motion::{MotionTask, motion_task},
     saves::settings_task,
     sensors::{SensorSnapshot, SensorTask, sensor_task},
+    sound::{Speaker, sound_task},
     touch::touch_task,
     zone::{ZONE_STATE, ZoneTracker, zone_task},
 };
@@ -192,6 +194,7 @@ struct Parts {
     touch_rst: peripherals::GPIO40<'static>,
     touch_int: peripherals::GPIO11<'static>,
     imu_int2: peripherals::GPIO21<'static>,
+    sound: sound::Parts,
 }
 
 #[embassy_executor::task]
@@ -319,6 +322,15 @@ async fn async_main(spawner: Spawner) {
         touch_rst: peripherals.GPIO40,
         touch_int: peripherals.GPIO11,
         imu_int2: peripherals.GPIO21,
+        sound: sound::Parts {
+            i2s: peripherals.I2S0,
+            dma: peripherals.DMA_CH0,
+            mclk: peripherals.GPIO42,
+            bclk: peripherals.GPIO9,
+            ws: peripherals.GPIO45,
+            dout: peripherals.GPIO8,
+            amplifier: peripherals.GPIO46,
+        },
     };
     let zones = ZoneTracker::new(saved.zone_mode, saved.manual_zone, saved.automatic_zone);
     ZONE_STATE.lock(|state| state.set(zones.state()));
@@ -407,6 +419,8 @@ async fn bring_up(bring_up_with: BringUp) {
     let i2c_bus: &'static Mutex<CriticalSectionRawMutex, I2cBus> =
         I2C_BUS.init(Mutex::<CriticalSectionRawMutex, _>::new(i2c));
     let i2c = I2cDevice::new(i2c_bus);
+    // Not a part of the self-test: a device that cannot be heard is still whole.
+    bus.spawn(sound_task(Speaker::new(parts.sound, i2c.clone())).unwrap());
 
     let mut power = Axp2101Power::new(i2c.clone());
     let answered = probe(Part::Power, POWER_DEADLINE, async {

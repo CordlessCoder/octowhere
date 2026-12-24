@@ -37,6 +37,7 @@ use crate::{
     motion::{COMPASS_ACTIVE, COMPASS_RECALIBRATE, MOTION_STATE},
     saves,
     sensors::{KEY_PRESSES, SENSOR_STATE, SensorSnapshot},
+    sound,
     touch::{TOUCH_POLL, TOUCH_WAKE_GESTURES, TouchRead, take_touch_read},
     zone::{ZONE_CHOICE, ZoneChoice},
 };
@@ -266,6 +267,8 @@ pub async fn frame_loop(mut stage: Stage, mut fb_st: Frames) {
     let mut messages_seen = 0;
     // A motion sample the stage had no use for yet, for the next step.
     let mut kept_motion = None;
+    #[cfg(feature = "sound-demo")]
+    let mut demo = sound::Demo::default();
     #[cfg(feature = "touch-inject")]
     let mut injector = touch_inject::Injector::default();
     // The start-up's sequence runs from the stage's first step, so that step waits for a panel
@@ -350,6 +353,13 @@ pub async fn frame_loop(mut stage: Stage, mut fb_st: Frames) {
                 if !mesh::request(request) {
                     warn!("[MESH] command queue full; {} dropped", request);
                 }
+            }
+            if let Some(sound) = update.sound {
+                sound::play(sound);
+            }
+            #[cfg(feature = "sound-demo")]
+            if input.boot_key == Some(StageKey::Short) {
+                sound::play(demo.next(stage.peripherals().volume));
             }
             if update.recalibrate {
                 info!("[COMPASS] recalibrating on request");
