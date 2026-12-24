@@ -544,3 +544,11 @@ fn members_in_one_half_of_the_horizon_keep_their_own_nodes() {
         );
     }
 }
+
+#[test]
+fn a_cover_on_the_member_face_goes_to_the_clock() {
+    let mut driver = start(|now| Some(group(&PLACED, now)));
+    driver.cover();
+    driver.settle();
+    assert_eq!(driver.stage.screen(), Screen::Clock);
+}

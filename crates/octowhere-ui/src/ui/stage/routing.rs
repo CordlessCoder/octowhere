@@ -392,8 +392,13 @@ impl Stage {
         if !self.sheet.is_closed() {
             self.face(Screen::Clock);
             self.sheet.go(false, now);
-        } else if Screen::ALL[self.pager.page()] != Screen::Clock {
-            self.pager.advance(false, now);
+        } else {
+            // The faces are a ring of three, so the clock is one page from either of the others.
+            match Screen::ALL[self.pager.page()] {
+                Screen::Clock => {}
+                Screen::Compass => self.pager.advance(false, now),
+                Screen::Members => self.pager.advance(true, now),
+            }
         }
     }
 }
