@@ -116,6 +116,7 @@ These features are all off by default. Some let a script act on a running board 
 | `fix-inject`, `rtc-inject` | Standing in for a GNSS fix or a set clock, indoors |
 | `lora-link-tx`, `lora-link-rx` | The two ends of a plain radio link test |
 | `timing-log`, `damage-debug` | Timing frames, and showing what each one redraws |
+| `sound-demo` | Hearing the sounds: each short press of the BOOT key plays the next |
 | `gnss-raw-log`, `gnss-full-power` | Looking into satellite reception |
 
 Read [the working notes](../context/WORKING-NOTES.md) before using a board for the first time. They

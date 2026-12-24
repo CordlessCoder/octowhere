@@ -118,8 +118,9 @@ and the tests.
 | [`crates/octowhere-ui`](crates/octowhere-ui) | The screens, gestures and renderer |
 | [`crates/octowhere-ui-script`](crates/octowhere-ui-script) | Drives the screens on a simulated clock, for tests and recordings |
 | [`crates/octowhere-motion`](crates/octowhere-motion) | Compass calibration, sensor fusion, magnetic declination |
+| [`crates/octowhere-sound`](crates/octowhere-sound) | The device's sounds, as notes and the samples that play them |
 | [`crates/tz`](crates/tz) | The time zone at a position, and local time from UTC |
-| [`crates/co5300`](crates/co5300), [`crates/lc76g`](crates/lc76g), [`crates/octowhere-peripherals`](crates/octowhere-peripherals) | Drivers for the panel, the GNSS module, and the touch, power, clock and magnetometer chips |
+| [`crates/co5300`](crates/co5300), [`crates/lc76g`](crates/lc76g), [`crates/octowhere-peripherals`](crates/octowhere-peripherals) | Drivers for the panel, the GNSS module, and the touch, power, clock, magnetometer and audio chips |
 | [`crates/sx127x-lora`](crates/sx127x-lora), [`crates/sx127x-common`](crates/sx127x-common) | The radio's driver, forked from [ardentTech/sx127x](https://github.com/ardentTech/sx127x) to support the SX1272 |
 | [`tools/ui-sim`](tools/ui-sim), [`tools/ui-web`](tools/ui-web) | The desktop and browser simulators |
 | [`host-tests/`](host-tests) | Tests of the firmware modules that also build on a PC |

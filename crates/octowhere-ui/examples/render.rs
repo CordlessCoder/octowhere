@@ -326,6 +326,12 @@ fn settings_frames() -> Vec<(String, Stage)> {
         driver.settle();
         tap(driver, 300, 330);
     };
+    // Its actions are at the end of its list, further than one drag goes.
+    let scroll_to_end = |driver: &mut Driver| {
+        for _ in 0..2 {
+            driver.swipe(Point::new(233, 440), Point::new(233, 80), 300_000);
+        }
+    };
     let mut frames = Vec::new();
 
     let mut pulling = start();
@@ -364,11 +370,16 @@ fn settings_frames() -> Vec<(String, Stage)> {
     frames.push(("panel-device".into(), device.stage));
     let mut device_end = open();
     open_device(&mut device_end);
-    device_end.swipe(Point::new(233, 440), Point::new(233, 80), 300_000);
+    scroll_to_end(&mut device_end);
     frames.push(("panel-device-end".into(), device_end.stage));
+    let mut sound = open();
+    open_device(&mut sound);
+    scroll_to_end(&mut sound);
+    tap(&mut sound, 233, 240);
+    frames.push(("settings-sound".into(), sound.stage));
     let mut clear = open();
     open_device(&mut clear);
-    clear.swipe(Point::new(233, 440), Point::new(233, 80), 300_000);
+    scroll_to_end(&mut clear);
     tap(&mut clear, 233, 342);
     frames.push(("settings-clear".into(), clear.stage));
     let mut power_off = start();
@@ -388,7 +399,7 @@ fn settings_frames() -> Vec<(String, Stage)> {
     let chooser = |steps: i32| {
         let mut driver = open();
         open_device(&mut driver);
-        driver.swipe(Point::new(233, 440), Point::new(233, 80), 300_000);
+        scroll_to_end(&mut driver);
         tap(&mut driver, 233, 298);
         if steps > 0 {
             driver.swipe(

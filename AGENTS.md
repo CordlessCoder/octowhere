@@ -21,10 +21,15 @@ initialization or peripheral mappings.
   and a delay, so it builds and tests on the host. `firmware/src/drivers/` holds the display path on the board:
   that trait on esp-hal's SPI DMA, and flushing the framebuffer to the panel.
 - `crates/octowhere-peripherals/` owns the I2C devices' drivers: touch, power, RTC,
-  magnetometer, and their shared register helper. They are generic over `embedded-hal-async`'s
+  magnetometer, audio codec, and their shared register helper. They are generic over `embedded-hal-async`'s
   I2C and build and test on the host; the firmware reaches them as `octowhere::peripherals`,
   and keeps their bring-up and the shared bus. The IMU comes from `ph-qmi8658` rather than a
   local module.
+- `crates/octowhere-sound/` owns the device's sounds (`Cue`): what each tells, its notes, the
+  samples that play them, made as they are needed (`Player`), and the volumes (`Volume`). It has
+  no board dependency and builds for the host. `cargo run -p octowhere-sound --example wav --
+  <directory>` writes each as a WAV file. The stage decides when one rings
+  (`ui/stage/sound.rs`), and `firmware/src/sound.rs` plays it.
 - `crates/octowhere-motion/` owns compass calibration, sensor fusion, IMU unit conversion, and
   the magnetic declination from the World Magnetic Model 2025 (`declination`), which holds
   until 2030. It has no board or renderer dependency and builds for the host.
@@ -557,6 +562,13 @@ Core 1 owns the display SPI/DMA path.
   copies them into the stage's own with `mesh::messages_since`; each copy holds a critical
   section for as long as the messages held take to copy, a millisecond or two with the store
   full.
+- `sound_task`, on `BUS_EXECUTOR`, owns the ES8311 codec, the I2S output and the speaker's
+  amplifier. It plays the stage's `Update::sound`, which the frame loop passes to
+  `sound::play`; a newer sound ends the one playing. Each time it starts the clocks with
+  silence, wakes the codec, switches the amplifier on, and undoes it all after. It keeps 128 ms
+  of samples ahead, since a flash write stops core 0. The power-off waits for its sound
+  (`sound::ended`). The self-test does not cover it: a codec that does not answer is logged and
+  the device stays silent. It has not run on a board.
 - `zone_task`, in thread mode, looks the zone up again whenever a fix moves about a kilometre
   in automatic mode, a zone at a time with a yield between, takes the settings panel's choice
   from `ZONE_CHOICE`, publishes the zone through `ZONE_STATE`, and queues a new zone for
@@ -566,7 +578,7 @@ Core 1 owns the display SPI/DMA path.
   queued through `saves`.
 - `boot_key_task`, in thread mode, owns GPIO0 and passes the BOOT key's short and long presses
   to the frame loop through `BOOT_KEY_PRESSES`. The stage takes them as `Input::boot_key` and
-  does nothing with them yet.
+  does nothing with them yet; `sound-demo` plays a sound for each short one.
 - `second_core` on core 1 starts the panel's controller once the reset `async_main` pulsed has
   run out, and swaps away the buffer it starts with until the frame loop has drawn it. It waits
   for display TE with a timeout, flushes the handed-off regions
@@ -752,7 +764,7 @@ errata workaround, are in [`docs/hardware-notes.md`](docs/hardware-notes.md).
 - The internal heap is 192 KiB, from two `esp_alloc::heap_allocator!` calls in `main`: 72 KiB
   in the RAM the second-stage bootloader frees after boot (`#[esp_hal::ram(reclaimed)]`), and
   120 KiB as a static in `.bss`. Core 0's stack is whatever DRAM `.data` and `.bss` leave,
-  119,556 bytes at `da41826`; `_stack_end_cpu0` and `_stack_start_cpu0` in the ELF give it
+  119,556 bytes at `da41826`, and 87,788 with the sound, which took 5,768; `_stack_end_cpu0` and `_stack_start_cpu0` in the ELF give it
   exactly. The tasks' futures are statics, so the stack shrinks as they grow. It was about
   19 KiB with the whole heap in `.bss`, and the clock face overflowed it. The mesh's work took
   it to about 60 KB, and the radio task overflowed it from under a group screen. Tasks on
@@ -831,6 +843,8 @@ All default off. None belongs in normal firmware behavior.
 
 - `damage-debug`, `timing-log` visualize or log dirty regions and frame timings.
 - `gnss-raw-log` dumps raw NMEA; `gnss-full-power` skips the low-power GNSS configuration.
+- `sound-demo` plays the next of the device's sounds at each short press of the BOOT key, and logs
+  its name, for judging them on the board's speaker.
 - `rtc-inject` lets `tools/rtc-inject.py` set the RTC over the USB JTAG with probe-rs, either as
   though GNSS set it or as the RTC's own unconfirmed time, without a reset. After one, GNSS no
   longer sets the clock until the firmware restarts.

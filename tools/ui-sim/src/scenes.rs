@@ -819,10 +819,12 @@ fn tour(driver: &mut Driver) {
     driver.wait(ms(1_500));
     close_settings(driver);
     driver.wait(HOLD);
-    say("DEVICE. AT THE END OF ITS PAGE, REPLAY START-UP.");
+    say("DEVICE. AT THE END OF ITS PAGE, THE SOUND'S VOLUME AND REPLAY START-UP.");
     open_settings(driver);
     tap_row(driver, Cell::Device);
-    driver.swipe(Point::new(233, 440), Point::new(233, 80), ms(1_200));
+    for _ in 0..2 {
+        driver.swipe(Point::new(233, 440), Point::new(233, 80), ms(1_200));
+    }
     driver.wait(ms(2_000));
     slow_tap(driver, 233, 298);
     say("A REPLAY CAN DEMONSTRATE A PART FAILING. HERE, THE MAGNETOMETER.");

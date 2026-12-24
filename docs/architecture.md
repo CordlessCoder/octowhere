@@ -37,17 +37,20 @@ flowchart TD
     mesh["octowhere-mesh<br/>the protocol"]
     motion["octowhere-motion<br/>compass and fusion"]
     tz["octowhere-tz<br/>time zones"]
+    sound["octowhere-sound<br/>the sounds' samples"]
     drivers["drivers<br/>co5300, lc76g, sx127xlora,<br/>octowhere-peripherals"]
 
     fw --> ui
     fw --> node
     fw --> drivers
+    fw --> sound
     sims --> sim
     sims --> script
     sims --> ui
     sim --> node
     script --> ui
     ui --> node
+    ui --> sound
     ui --> motion
     ui --> tz
     node --> mesh
@@ -88,6 +91,7 @@ flowchart LR
             m["motion_task<br/>IMU, magnetometer"]
             t["touch_task"]
             r["radio_task<br/>the mesh node"]
+            a["sound_task<br/>codec, amplifier"]
         end
         subgraph thr["Thread-mode executor"]
             f["frame_loop<br/>steps the UI and draws"]
@@ -101,6 +105,7 @@ flowchart LR
     end
     s & g & m & t & r -- latest state --> f
     f -- requests --> r
+    f -- sounds --> a
     r -- writes --> st
     f <-- two framebuffers --> d
 ```

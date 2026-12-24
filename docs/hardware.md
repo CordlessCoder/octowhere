@@ -28,12 +28,13 @@ the firmware drives it.
 | PCF85063A | Real-time clock | Waveshare | I2C |
 | AXP2101 | Power, battery charging and the power key | Waveshare | I2C |
 | TCA9554 | I/O expander: resets, interrupts and the antenna switch | Waveshare | I2C |
+| ES8311 | Audio codec, which plays the sounds through an NS4150B amplifier to a speaker on the board's 2-pin connector | Waveshare | I2C, and I2S for the samples |
 | RF-LORA-868-SO | LoRa radio module, on an SX1272 | Extension | SPI |
 | BMM350 | Magnetometer | Extension | I2C |
 | TE 2195835-3 | Flexible antenna for 863 to 928 MHz, 1.4 dBi at its peak | Extension | Cable, to U.FL |
 
-The Waveshare board also has a microphone and speaker codec and an SD card slot, which the firmware
-does not use.
+The Waveshare board also has two microphones, on a codec of their own, and an SD card slot, which
+the firmware does not use.
 
 ## Connections
 
@@ -44,6 +45,7 @@ flowchart LR
     panel["CO5300 panel"]
     radio["SX1272 module"]
     bus["CST9217, LC76G, QMI8658,<br/>PCF85063A, AXP2101, BMM350"]
+    audio["ES8311 codec,<br/>amplifier and speaker"]
 
     mcu -- "QSPI, 80 MHz" --> panel
     panel -- "TE" --> mcu
@@ -51,11 +53,12 @@ flowchart LR
     radio -- "DIO0" --> mcu
     mcu -- "I2C, 400 kHz" --> bus
     mcu -- "I2C" --> exp
+    mcu -- "I2S, I2C" --> audio
     exp -- "reset, antenna switch" --> radio
     exp -- "reset" --> bus
 ```
 
-Seven devices share one I2C bus. That matters most to the radio: its antenna switch hangs off the
+Eight devices share one I2C bus. That matters most to the radio: its antenna switch hangs off the
 I/O expander, so changing between receive and transmit waits its turn behind whatever else is on
 the bus. [Architecture](architecture.md#cores-and-tasks) says how the firmware deals with that.
 

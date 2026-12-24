@@ -219,3 +219,9 @@ Recorded 2026-09-26. These override the hand-off where they differ.
     that its capitals' height and its pen step are KH Interference's, which keeps the layouts;
     `INTERFERENCE` on the compass went from 24 px to 23 px to stay in its band. Earlier entries
     name the faces of their day. Maratype stays, on entry 13's clearance.
+38. **Sound, and where its setting is** (built 2026-12-24; the owner asked for sound, and has not
+    yet reviewed or heard this). The device rings for messages, removals, pairings, faults, the
+    start-up and the power-off, never for a touch. `SCREEN-DESIGN-BRIEF.md`, "Sounds", has the
+    list. The panel's two pages are full and its captions are numbered, so SOUND is a box on the
+    DEVICE page above REPLAY START-UP, with its value in it, rather than a ninth cell. It opens the
+    timeout screen's stepper. The design has not seen it.

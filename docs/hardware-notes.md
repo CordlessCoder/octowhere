@@ -95,13 +95,21 @@ transcribed from the firmware, which is the live record: `main.rs` hands the pin
 | Touch reset / INT | GPIO40 / GPIO11 | `touch_rst` / `touch_int` |
 | IMU INT2 | GPIO21 | `imu_int2` |
 | BOOT key | GPIO0 | `boot_key_task` |
+| Codec MCLK / BCLK / LRCK / data | GPIO42 / GPIO9 / GPIO45 / GPIO8 | `sound::Parts` |
+| Speaker amplifier enable | GPIO46, high for on, 10 kΩ to ground | `sound::Parts` |
 | LoRa SCLK / MISO / MOSI / NSS / DIO0 | GPIO16 / GPIO17 / GPIO43 / GPIO18 / GPIO44 | LoRa SPI setup |
 
 The IMU has two interrupt lines: INT1 reaches the TCA9554 as `EXIO_QMI_INT1`, INT2 is GPIO21. The
 RTC interrupt is on the expander as `EXIO_RTC_INT`, not a GPIO.
 
+The audio pins are from the board's schematic and have not been tried on a board. One of
+Waveshare's Arduino `pin_config.h` files puts MCLK on GPIO16, which here is the radio's SCLK; the
+schematic has it on GPIO42. The ES8311 answers at 0x18, its CE pulled low. GPIO45 and GPIO46 are
+strapping pins, read only at reset. The microphones' ES7210, at 0x40 with its data on GPIO10, is
+left alone.
+
 Unbound in firmware, recorded from the Waveshare `pin_config.h` and not verified against this
-board: SD CLK/CMD/DATA GPIO2/GPIO1/GPIO3 with CS GPIO41, and the ES8311 audio codec. No
+board: SD CLK/CMD/DATA GPIO2/GPIO1/GPIO3 with CS GPIO41. No
 firmware drives any of these. The same list puts the power button on GPIO10, but the board
 schematic has GPIO10 as `I2S_ASDOUT`; the power key is the AXP2101's, below.
 

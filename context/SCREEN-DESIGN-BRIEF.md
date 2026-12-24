@@ -90,7 +90,8 @@ The device is a round 1.75-inch touch module: a Waveshare ESP32-S3-Touch-AMOLED-
 | Buttons | A power key, read through the power controller as a short or a long press (1 s), up to about 250 ms late. A 512 ms hold powers the board on. A BOOT key, read as a short or a long press (1 s) on its own; the long press is reported once held, and nothing uses either yet |
 | Sensors | 6-axis IMU (QMI8658), magnetometer (BMM350), GNSS receiver (LC76G), real-time clock (PCF85063A), battery and USB power (AXP2101) |
 | Radio | LoRa (SX1272). The location mesh runs on it, under the group key a pairing gives. "Data a screen can show" lists what of it reaches the screens |
-| Not driven | Audio codec, SD card slot. No speaker, buzzer or vibration motor is in use |
+| Sound | A small speaker, driven through the audio codec; not yet heard on a board. "Sounds" lists what rings |
+| Not driven | SD card slot, microphones. No vibration motor |
 
 Geometry a layout must respect:
 
@@ -146,8 +147,10 @@ the panel. Touch targets are no smaller than about 10 mm.
   each level from 5 % to 50 %, a choice every 20 px of drag counted from where the drag starts;
   the cell reads `OFF`, or `ON` with `DIM` or the level. COMPASS restarts calibration and closes to the compass. GROUP opens
   the group screen and NAME the keyboard ("Group and pairing as built").
-  DEVICE opens the device page, which ends with the attribution, `CLEAR SETTINGS` and
-  `REPLAY START-UP`, which opens a chooser: the identity and logo card again, or a marked
+  DEVICE opens the device page, which ends with the attribution, `SOUND`,
+  `CLEAR SETTINGS` and `REPLAY START-UP`. SOUND shows the volume and opens a chooser on the timeout
+  screen's stepper: OFF, LOW, MEDIUM (the default) and HIGH. A tap keeps one, plays a sound at it
+  and goes back to the page's end. REPLAY START-UP opens a chooser: the identity and logo card again, or a marked
   demonstration of one part failing. The inner screens use D3's violet active fields and
   orange failure demonstration; CLEAR keeps its orange two-stage drag.
 - **Brightness:** any whole percentage from 10 to 100, set from the finger's x over the track:
@@ -166,7 +169,7 @@ which also lays a frame of each state out in `screen-atlas.png`, kept in
 It draws the faces' stills, the member face's, the messages' and the removals' states
 (`members-*`, `messages-*`, `removal-*`), and `panel-rest`, `settings-always-on`, `panel-end`,
 `panel-scrolling`, `panel-pulling`, `panel-device`, `panel-device-end`, `settings-brightness`,
-`settings-timeout`, `settings-clear`, `picker-offset`,
+`settings-timeout`, `settings-sound`, `settings-clear`, `picker-offset`,
 `picker-zone`, `power-off`, `power-off-sliding` and `power-off-confirmed`, and the start-up's `startup-selftest-*`, `startup-frame-*` and `startup-fault-*`;
 `examples/outline.rs` draws the outline samples, which `context/screen-captures/` keeps as
 `outline-display-40`, `outline-mono-bold-136` and `outline-mono-16`;
@@ -282,7 +285,7 @@ widest names, `BAHIA BANDERAS`, `PORT-AU-PRINCE` and `DUMONTDURVILLE`, overhang 
 px, and the 30-character identifiers overhang too. A run redraws only the two lines; `ui-sim
 --record zone-scroll` shows it. A simulated replay failure has an orange field and a DEMO label. The device page shows
 version, battery and GNSS first; power and satellite detail follow as it scrolls, then the
-bundled zone-data attribution, REPLAY START-UP and CLEAR SETTINGS. The clear confirmation keeps
+bundled zone-data attribution, SOUND, REPLAY START-UP and CLEAR SETTINGS. The clear confirmation keeps
 its orange drag. The routes, saves, cancel and cover behavior are unchanged. Host stills are
 `panel-rest`, `panel-end`, `settings-brightness`, `settings-timeout`, `picker-offset`,
 `picker-zone`, `panel-device`, `panel-device-end`, `replay-chooser` and
@@ -1007,6 +1010,27 @@ plumbing it is firmware work. There are three grades.
    spec); units, languages, sounds or vibration; Wi-Fi or Bluetooth; alarms, timers, step
    counting; and an uncertainty for a position: HDOP alone does not give one.
 
+## Sounds
+
+What rings, from the least to the most important. Of two at once the more important plays, and for
+3 s after one only a more important one does, so that a run of messages rings once.
+
+| Sound | When |
+| --- | --- |
+| Start-up | the self-test ends with every part answering, in a replay too |
+| Group message | one arrives, unless the group's conversation is open on a lit screen |
+| Private message | one arrives, unless its conversation is open on a lit screen |
+| Notice | another member asks for a removal, or this device switches to one |
+| Pairing failed | a pairing ends without a group, unless it was cancelled here |
+| Paired | a pairing ends well |
+| Warning | the GNSS receiver has not come back after three resets, or this device was removed |
+| Start-up fault | the fault screen shows |
+| Power off | the slide confirms it |
+
+A sound follows its event, not the toast, which does not show over the drawer. Nothing rings for a
+touch, for a message recovered after a restart, for the receiver being reset or answering again, or
+for an event during the start-up and the power-off confirmation.
+
 ## Settings
 
 | Setting | Stored | On the panel |
@@ -1018,11 +1042,13 @@ plumbing it is firmware work. There are three grades.
 | Compass calibration | no. It is learned at run time and restarted from the COMPASS cell | COMPASS |
 | Screen timeout | yes | TIMEOUT, then the timeout screen |
 | Always-on face | yes | ALWAYS ON |
+| Sound's volume, or off | yes | DEVICE, then SOUND |
 | This device's name | yes, kept by CLEAR SETTINGS | NAME, then the keyboard |
 | The group: its key, this device's id and the members | yes, kept by CLEAR SETTINGS | GROUP |
 
-- Settings live in an ekv database in flash. Clearing erases all six stored keys. The device
-  returns to its defaults: automatic zone, brightness 120, a 1 min timeout, and ALWAYS ON off.
+- Settings live in an ekv database in flash. Clearing erases all seven stored keys. The device
+  returns to its defaults: automatic zone, brightness 120, a 1 min timeout, ALWAYS ON off
+  and medium sound.
 - Adding a setting is a new key.
 - A save erases one or more 4 KiB flash pages, and the display waits through it: about 23 ms
   usually, up to 85 ms. It follows tapping to keep a brightness, a timeout or ALWAYS ON,
