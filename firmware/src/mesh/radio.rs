@@ -12,7 +12,7 @@ use sx127xlora::{
 use octowhere_node::{Radio, Received, Sent};
 
 use super::time::{local, until};
-use crate::{HeldPath, LoraPath, SensorLora};
+use crate::lora::{HeldPath, LoraPath, SensorLora};
 
 /// The longest a transmission can take, with margin for `DIO0`.
 const SEND_TIMEOUT_US: i64 = 500_000;

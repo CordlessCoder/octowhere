@@ -113,7 +113,7 @@ impl Device for BoardDevice {
     }
 
     fn gps_time(&self) -> Option<GpsTime> {
-        crate::GPS_TIME.lock(Cell::get).map(|gps| GpsTime {
+        crate::gnss::GPS_TIME.lock(Cell::get).map(|gps| GpsTime {
             offset: gps.offset,
             updated: gps.updated.as_micros() as i64,
         })

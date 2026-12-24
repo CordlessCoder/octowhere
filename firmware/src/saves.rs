@@ -6,13 +6,18 @@ use core::{
     sync::atomic::{AtomicU32, Ordering},
 };
 
+use defmt::{info, warn};
 use embassy_futures::select::{Either, select};
 use embassy_sync::{
     blocking_mutex::{Mutex, raw::CriticalSectionRawMutex},
     channel::Channel,
     signal::Signal,
 };
-use octowhere::{settings, settings_queue::SettingsQueue};
+use embassy_time::Instant;
+use octowhere::{
+    settings::{self, Store},
+    settings_queue::SettingsQueue,
+};
 
 /// The settings changes waiting, and whether one taken is still being saved.
 static SETTINGS: Mutex<CriticalSectionRawMutex, RefCell<(SettingsQueue, bool)>> =
@@ -123,5 +128,33 @@ pub async fn take() -> Taken {
         if let Either::Second(write) = select(SETTINGS_QUEUED.wait(), GROUP.receive()).await {
             return Taken(Either::Second(write));
         }
+    }
+}
+
+/// Saves settings and the mesh's state as they change. Each write holds the display core for
+/// its length.
+#[embassy_executor::task]
+pub async fn settings_task(mut store: Store) {
+    loop {
+        let taken = take().await;
+        let started = Instant::now();
+        let saved = match taken.write() {
+            Either::First(write) => settings::with_display_core_held(|| store.save(*write)).await,
+            Either::Second(write) => {
+                settings::with_display_core_held(|| store.save_mesh(write)).await
+            }
+        };
+        let took = started.elapsed().as_micros();
+        match (taken.write(), saved) {
+            (Either::First(write), true) => info!("[SETTINGS] {} saved in {}us", write, took),
+            (Either::First(write), false) => {
+                warn!("[SETTINGS] {} not saved, after {}us", write, took);
+            }
+            (Either::Second(write), true) => info!("[SETTINGS] {} saved in {}us", write, took),
+            (Either::Second(write), false) => {
+                warn!("[SETTINGS] {} not saved, after {}us", write, took);
+            }
+        }
+        taken.done(saved);
     }
 }

@@ -93,11 +93,15 @@ initialization or peripheral mappings.
   other side of a pairing and synthetic names and positions. It is a crate of its own so that
   the firmware does not link it; `octowhere-ui`'s tests and examples take it as a
   dev-dependency.
-- `firmware/src/main.rs` holds both cores, the bring-up of the parts behind the self-test, the
-  sensor and motion tasks, and the frame loop, which feeds the stage and flushes what it draws.
+- `firmware/src/main.rs` starts the board: the heaps, the executors, and `bring_up`, which
+  checks each part behind the self-test and spawns the task that owns it. Each task is in a
+  module with the signals others reach it by: `display`, core 1 and the panel; `frame_loop`,
+  which feeds the stage and hands on what it draws; `sensors`, the PMIC and RTC, and powering
+  off; `gnss`; `motion`, the IMU and magnetometer; `touch`; `zone`; `boot_key`; `lora`, the
+  radio and its RF switch, which `mesh` runs the node on; and `saves`, the flash's writes.
 - `firmware/src/board.rs` holds display geometry, the TCA9554 line indices, and the I2C
   addresses that external crates take. GPIO numbers are not there: they live at the binding
-  sites in `main.rs`, and `docs/hardware-notes.md` has the pin map.
+  sites in `main.rs`, where the pins are handed out, and `docs/hardware-notes.md` has the pin map.
 - `crates/tz/` finds the time zone under a position and converts UTC to local time, from zone
   data built into the binary. `tools/tz-data.py` rebuilds `crates/tz/data/zones.bin` and the
   crate's test vectors from timezone-boundary-builder's boundaries and the IANA rules; its header
@@ -804,7 +808,8 @@ errata workaround, are in [`docs/hardware-notes.md`](docs/hardware-notes.md).
   4 KiB. The firmware formats it when it finds no database. `espflash erase-region 0xF00000
   0x100000` clears it. The 24 KiB `nvs` partition at `0x9000` held settings before and is unused.
 
-Check the allocator and framebuffer definitions in [`firmware/src/main.rs`](firmware/src/main.rs) and
+Check the allocators in [`firmware/src/main.rs`](firmware/src/main.rs), the framebuffers in
+[`firmware/src/display.rs`](firmware/src/display.rs) and
 [`crates/octowhere-ui/src/chrome.rs`](crates/octowhere-ui/src/chrome.rs) when changing memory
 placement.
 
