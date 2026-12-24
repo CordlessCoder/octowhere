@@ -89,7 +89,7 @@ The device is a round 1.75-inch touch module: a Waveshare ESP32-S3-Touch-AMOLED-
 | Touch | CST9217 capacitive, in the same 466 × 466 coordinates. Two contacts, plus a recognised "hand covers the screen" report. No hover, no pressure. A held finger stays held however still it is |
 | Buttons | A power key, read through the power controller as a short or a long press (1 s), up to about 250 ms late. A 512 ms hold powers the board on. A BOOT key, read as a short or a long press (1 s) on its own; the long press is reported once held, and nothing uses either yet |
 | Sensors | 6-axis IMU (QMI8658), magnetometer (BMM350), GNSS receiver (LC76G), real-time clock (PCF85063A), battery and USB power (AXP2101) |
-| Radio | LoRa (SX1272). The location mesh runs on it, with a key compiled in and ids from the hardware address until pairing is built. Nothing about it reaches the screens |
+| Radio | LoRa (SX1272). The location mesh runs on it, under the group key a pairing gives. "Data a screen can show" lists what of it reaches the screens |
 | Not driven | Audio codec, SD card slot. No speaker, buzzer or vibration motor is in use |
 
 Geometry a layout must respect:
