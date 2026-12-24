@@ -136,8 +136,13 @@ initialization or peripheral mappings.
   `build.sh` writes the static site to `dist/`, `deploy.sh` copies it to a server over SSH,
   and `.github/workflows/ui-web.yml` publishes it to GitHub Pages. `tools/design-compare.py`
   puts screens beside the design's renders. `tools/` also holds the bench scripts.
-- `docs/` holds hardware reference: the topology notes, the datasheet pack, and captured GNSS,
-  LoRa and compass traces under `docs/logs/`.
+- `README.md` and the guides in `docs/`, which [`docs/README.md`](docs/README.md) lists, are for
+  people new to the project: the architecture, the mesh, the hardware, what is verified and how
+  to build. They explain, and this file and `context/` stay the authority. Change them when what
+  they say changes, above all "Not yet verified" in `docs/verification.md`.
+  `tools/readme-images.py` redraws their pictures from the `render` example.
+- `docs/` also holds hardware reference: the topology notes, the datasheet pack, and captured
+  GNSS, LoRa and compass traces under `docs/logs/`.
 - `context/` holds the agent-facing documents below. This file stays at the root.
 
 `context/` carries what is not in the code:
