@@ -45,8 +45,6 @@ pub struct Holding {
     /// Positions or a word worth sending before the floor, which wait [`NEWS_US`] after the last
     /// packet, or a time drawn for them where that has passed.
     pub news: bool,
-    /// The local time a packet is due in a sweep round under way.
-    pub sweep: Option<i64>,
 }
 
 /// What a node has sent, on its local timer.
@@ -139,11 +137,7 @@ impl Access {
                 self.news_at.map_or(floor, |news| news.min(floor))
             }
         };
-        let due = [holding.sweep, repair]
-            .into_iter()
-            .flatten()
-            .fold(due, i64::min);
-        self.after_quiet(due)
+        self.after_quiet(repair.map_or(due, |repair| repair.min(due)))
     }
 
     /// When a transmission due at local time `at` may go: after the rest, and once the hour
@@ -182,12 +176,6 @@ impl Access {
     pub fn busy(&mut self, now: i64, wait: i64) {
         self.quiet_until = self.quiet_until.max(now + wait);
     }
-
-    /// Whether the node's own packet went out at or after local time `since`.
-    #[must_use]
-    pub fn sent_since(&self, since: i64) -> bool {
-        self.own.is_some_and(|(at, _)| at >= since)
-    }
 }
 
 #[cfg(test)]
@@ -222,11 +210,6 @@ mod tests {
             access.own_due(Holding::default(), NOW + 1, |_| 0),
             NOW + FLOOR_US
         );
-        let sweep = Holding {
-            sweep: Some(NOW + 5_000_000),
-            ..news
-        };
-        assert_eq!(access.own_due(sweep, NOW + 1, |_| 0), NOW + 5_000_000);
     }
 
     #[test]
@@ -287,7 +270,6 @@ mod tests {
         access.sent(NOW, 40, Some(3_000_000));
         let floor = access.own_due(Holding::default(), NOW + 1, |_| 0);
         assert_eq!(floor, NOW + FLOOR_US - 3_000_000);
-        assert!(access.sent_since(NOW));
     }
 
     #[test]
@@ -301,10 +283,6 @@ mod tests {
         let quiet = NOW + 10 * airtime_us(255);
         assert_eq!(access.own_due(records, NOW + 1, |_| 0), quiet);
         assert_eq!(access.own_due(Holding::default(), NOW + 1, |_| 0), quiet);
-        assert!(
-            !access.sent_since(NOW),
-            "an old key's packet is not its own"
-        );
         access.busy(NOW + 1, 1);
         assert_eq!(
             access.after_quiet(NOW),

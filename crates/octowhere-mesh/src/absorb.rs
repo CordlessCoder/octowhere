@@ -324,7 +324,6 @@ mod tests {
                     hops: 0,
                 },
                 base: NOW,
-                phase: 0,
             };
             let mut builder = Builder::new(&mut buf, &header);
             fill(&mut builder);

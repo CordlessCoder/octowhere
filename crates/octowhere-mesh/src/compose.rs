@@ -204,7 +204,6 @@ mod tests {
                 hops: 0,
             },
             base: NOW,
-            phase: 0,
         }
     }
 

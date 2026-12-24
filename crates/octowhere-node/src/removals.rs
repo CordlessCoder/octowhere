@@ -15,21 +15,21 @@ use octowhere_mesh::{
     messages::{Message, To},
     pair::Identity,
     rekey::{KEPT_ROW_MAX, Kept, OnKey, Rekey, Switched},
-    schedule::{SWEEP_EVERY, is_sweep_round},
+    schedule::REPEAT_US,
     seal::Key,
 };
 
 /// How many times a removal notice is sent.
 const NOTICE_SENDS: u8 = 3;
-/// A member waiting for its key message is sent it under an old key again only after a gap of
-/// sweep rounds that doubles with each send, up to 2 to this power, about ten hours: one that
-/// declined the removal never takes it, and replays of one of its packets would otherwise spend
-/// every send before it is back (owner, 2026-10-04).
+/// A member waiting for its key message is sent it under an old key again only after a gap that
+/// starts at [`REPEAT_US`] and doubles with each send, up to 2 to this power of it, about ten
+/// hours: one that declined the removal never takes it, and replays of one of its packets would
+/// otherwise spend every send before it is back (owner, 2026-10-04).
 const CATCH_UP_DOUBLINGS: u32 = 6;
-/// The packets after a switch that carry this node's word that it is on the new key, beside
-/// those in sweep rounds.
+/// The packets after a switch that carry this node's word that it is on the new key, before
+/// it goes in one every [`REPEAT_US`].
 const ON_KEY_FIRST: u8 = 3;
-/// How long after a switch its sweep rounds' packets carry that word.
+/// How long after a switch its packets carry that word.
 const ON_KEY_US: i64 = 24 * 3_600 * 1_000_000;
 
 /// The members one packet under an old key catches up, each with the generation of the key
@@ -48,9 +48,11 @@ struct CatchUp {
 /// This node's signed word that it is on the group's key, while it is to send it.
 struct OnKeySend {
     record: OnKey,
-    /// The packets left to carry it whatever the round.
+    /// The packets left to carry it one after another.
     first: u8,
-    /// Until when, on the local timer, sweep rounds' packets carry it.
+    /// The local time from which the next packet after those carries it.
+    next: i64,
+    /// Until when, on the local timer, packets carry it.
     until: i64,
 }
 
@@ -73,15 +75,16 @@ pub struct Removals<A: Allocator> {
     catch_up: heapless::Vec<CatchUp, 4>,
     /// The message telling the member this device removed that it was, until it has gone.
     removal_notice: Option<Box<RemovalNotice>>,
-    /// The round the last header under an old key went out in.
-    beacon_round: i64,
+    /// The local time a header under an old key is next due, once drawn, while a member is
+    /// waited for.
+    beacon_at: Option<i64>,
     /// The members this device's own removal under way has posted key messages to.
     keys_posted: Ids,
     /// The member this device removed at the last switch, to tell, with the old key and its
     /// generation.
     notify: Option<(u8, Key, u16)>,
     /// How many times each member has been sent its key message under the newest old key, and
-    /// the round of the last.
+    /// the local time of the last.
     caught_up: [(u8, i64); IDS as usize],
     on_key: Option<OnKeySend>,
     /// A switch's generation and remover, whose key messages are to be kept for catch-up.
@@ -101,7 +104,7 @@ impl<A: Allocator> Removals<A> {
             kept,
             catch_up: heapless::Vec::new(),
             removal_notice: None,
-            beacon_round: i64::MIN,
+            beacon_at: None,
             keys_posted: Ids::EMPTY,
             notify: None,
             caught_up: [(0, 0); IDS as usize],
@@ -295,40 +298,36 @@ impl<A: Allocator> Removals<A> {
     }
 
     /// Starts carrying this node's word that it is on `group`'s key: in its next few packets,
-    /// and in sweep rounds' for a day from local time `now`.
+    /// and in one every [`REPEAT_US`] for a day from local time `now`.
     pub fn carry_on_key(&mut self, group: &Group, me: &Identity, now: i64) {
         self.on_key = Some(OnKeySend {
             record: OnKey::new(group.own(), group.generation(), group.key(), me),
             first: ON_KEY_FIRST,
+            next: now,
             until: now + ON_KEY_US,
         });
     }
 
-    /// The word that this node is on the group's key, if the packet of `round`, sent at local
-    /// time `send_at`, is to carry it.
-    pub fn on_key_for(&self, round: i64, send_at: i64) -> Option<&OnKey> {
+    /// The word that this node is on the group's key, if a packet sent at local time
+    /// `send_at` is to carry it.
+    pub fn on_key_for(&self, send_at: i64) -> Option<&OnKey> {
         self.on_key
             .as_ref()
-            .filter(|on| on.first > 0 || (is_sweep_round(round) && send_at < on.until))
+            .filter(|on| on.first > 0 || (on.next..on.until).contains(&send_at))
             .map(|on| &on.record)
     }
 
     /// Whether this node's word that it is on the group's key is still to go in its next
-    /// packets, whatever the round.
+    /// packets, one after another.
     #[must_use]
     pub fn on_key_first(&self) -> bool {
         self.on_key.as_ref().is_some_and(|on| on.first > 0)
     }
 
-    /// Whether a sweep round's packet sent at local time `now` carries that word.
-    #[must_use]
-    pub fn on_key_in_sweeps(&self, now: i64) -> bool {
-        self.on_key.as_ref().is_some_and(|on| now < on.until)
-    }
-
-    /// A packet carried the word that this node is on the group's key.
-    pub fn carried_on_key(&mut self) {
+    /// A packet sent at local time `now` carried the word that this node is on the group's key.
+    pub fn carried_on_key(&mut self, now: i64) {
         if let Some(on) = &mut self.on_key {
+            on.next = now + REPEAT_US;
             on.first = on.first.saturating_sub(1);
         }
     }
@@ -365,9 +364,15 @@ impl<A: Allocator> Removals<A> {
         });
     }
 
-    /// Whether a packet under an old key may be due: a member is to be caught up, or waited for.
-    pub fn sends_old(&self) -> bool {
-        !self.catch_up.is_empty() || self.rekey.is_waiting()
+    /// The local time a header under an old key is next due while a member is waited for: the
+    /// first at a time `draw` gives below its bound, so that the nodes that switched together
+    /// spread out.
+    pub fn beacon_due(&mut self, now: i64, draw: impl FnOnce(i64) -> i64) -> Option<i64> {
+        if !self.rekey.is_waiting() {
+            self.beacon_at = None;
+            return None;
+        }
+        Some(*self.beacon_at.get_or_insert_with(|| now + draw(REPEAT_US)))
     }
 
     /// Whether a member is to be sent a message under an old key.
@@ -375,11 +380,11 @@ impl<A: Allocator> Removals<A> {
         !self.catch_up.is_empty()
     }
 
-    /// The old key a packet under one goes out under, with whom it catches up and the generation
-    /// of the key message each is sent: the key a member waiting for its key message is on, or
-    /// in a sweep round while any member is waited for, the newest old key, so that parts of the
-    /// group on rival keys still hear each other.
-    pub fn old_packet(&self, round: i64) -> Option<(&Key, u16, Catching)> {
+    /// The old key a packet under one goes out under at local time `now`, with whom it catches up
+    /// and the generation of the key message each is sent: the key a member waiting for its key
+    /// message is on, or once [`Removals::beacon_due`] has passed, the newest old key, so that parts of the group on
+    /// rival keys still hear each other.
+    pub fn old_packet(&self, now: i64) -> Option<(&Key, u16, Catching)> {
         if let Some(first) = self.catch_up.first() {
             let ids = self
                 .catch_up
@@ -389,7 +394,7 @@ impl<A: Allocator> Removals<A> {
                 .collect();
             return Some((&first.key, first.generation, ids));
         }
-        (is_sweep_round(round) && round != self.beacon_round && self.rekey.is_waiting())
+        (self.beacon_at.is_some_and(|at| at <= now) && self.rekey.is_waiting())
             .then(|| self.rekey.old().next())
             .flatten()
             .map(|old| (&old.key, old.generation, heapless::Vec::new()))
@@ -404,14 +409,14 @@ impl<A: Allocator> Removals<A> {
         }
     }
 
-    /// A packet under an old key went out in `round` with the messages of the members in
+    /// A packet under an old key went out at local time `now` with the messages of the members in
     /// `caught`; those in `lost` had none left to send.
-    pub fn sent_old(&mut self, caught: Ids, lost: Ids, round: i64) {
+    pub fn sent_old(&mut self, caught: Ids, lost: Ids, now: i64) {
         self.catch_up.retain(|up| !(caught | lost).contains(up.id));
         for id in caught.iter() {
             let (sends, last) = &mut self.caught_up[usize::from(id)];
             *sends = sends.saturating_add(1);
-            *last = round;
+            *last = now;
         }
         if let Some(notice) = &mut self.removal_notice
             && let To::Member(id) = notice.message.to()
@@ -422,17 +427,17 @@ impl<A: Allocator> Removals<A> {
                 self.removal_notice = None;
             }
         }
-        self.beacon_round = round;
+        self.beacon_at = Some(now + REPEAT_US);
     }
 
-    /// Takes word, in `round`, of `sender` on the old key `key` of `generation`: unless it is the
-    /// member removed, which is sent its notice, the key message of `catches_up_with` goes to it
-    /// when it is waited for and not sent it too recently.
+    /// Takes word, at local time `now`, of `sender` on the old key `key` of `generation`: unless it
+    /// is the member removed, which is sent its notice, the key message of `catches_up_with` goes
+    /// to it when it is waited for and not sent it too recently.
     pub fn heard_on_old(
         &mut self,
         sender: u8,
         (key, generation, catches_up_with): (Key, u16, u16),
-        round: i64,
+        now: i64,
     ) {
         if let Some(notice) = &self.removal_notice
             && notice.message.to() == To::Member(sender)
@@ -464,11 +469,14 @@ impl<A: Allocator> Removals<A> {
         }
         let (sends, last) = self.caught_up[usize::from(sender)];
         let due =
-            last + SWEEP_EVERY * (1 << u32::from(sends.saturating_sub(1)).min(CATCH_UP_DOUBLINGS));
-        if sends > 0 && round < due {
+            last + REPEAT_US * (1 << u32::from(sends.saturating_sub(1)).min(CATCH_UP_DOUBLINGS));
+        if sends > 0 && now < due {
             info!(
-                "[REKEY] {} is on generation {}; sent its key message {} times, again from round {}",
-                sender, generation, sends, due
+                "[REKEY] {} is on generation {}; sent its key message {} times, next in {} s",
+                sender,
+                generation,
+                sends,
+                (due - now) / 1_000_000
             );
             return;
         }

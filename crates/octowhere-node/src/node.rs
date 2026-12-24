@@ -23,9 +23,7 @@ use octowhere_mesh::{
     pair::{Done, End, Identity, MAX_FRAME, Pairing, Phase, Role},
     rekey::{Learned, NewKey, OLD_KEYS, Rekey, key_fingerprint},
     relays::Relays,
-    schedule::{
-        ROUND_US, airtime_us, is_sweep_round, round_at, round_start_s, second_at, stored_round_at,
-    },
+    schedule::{ROUND_US, airtime_us, round_at, round_start_s, second_at, stored_round_at},
     seal::{self, Key, SIV_LEN},
     table::Table,
 };
@@ -59,20 +57,14 @@ const PAIR_FREQUENCY_HZ: u32 = 869_850_000;
 const PAIR_SYNC_WORD: u8 = 0xA6;
 /// PA_BOOST's lowest, about 1.3 mW e.r.p. at the antenna's peak gain. Two devices side by side overload each other's receiver at +17 dBm.
 const PAIR_POWER_DBM: u8 = 2;
-/// How long after a packet ends `DIO0`'s RxDone is seen, plus how long after the time its header
-/// names a sender's transmission begins: half how late a root heard the nodes timing from it, on
-/// two boards whose `DIO0` follows the radio, when packets went in slots (2026-10-01). A sender
-/// now also checks the channel and loads its packet after naming the time. Polling the flags
-/// adds half a poll.
-const ARRIVAL_LATENCY_US: i64 = 1_050;
 /// How long a pairing waits for the group to be stored before it counts as a failure.
 const STORE_TIMEOUT_US: i64 = 10 * 1_000_000;
 /// The longest a pairing listens before it runs its timers again.
 const PAIR_LISTEN_US: i64 = 250_000;
 /// How long a device that founded a group, without hearing the last acknowledgement, listens
 /// for the joining device under the group's key. That device waits 30 s for done, sweeps for
-/// three rounds for a timebase, then sends at once, since it starts its own: about 2¾ minutes in
-/// all.
+/// a timebase, for 10 s if its RTC holds the time and else for three rounds, then sends at once,
+/// since it starts its own: about 40 s in all, or 2¾ minutes.
 const FOUNDING_WAIT_US: i64 = 10 * 60 * 1_000_000;
 /// How long after a failed write a founding's wait tries to store its group again.
 const STORE_RETRY_US: i64 = 10 * 1_000_000;
@@ -84,9 +76,6 @@ const LEAVE_REPEATS: u8 = 2;
 const LEAVE_GAP_US: i64 = 10 * 1_000_000;
 /// How long a device that left tries to tell the others.
 const LEAVE_WAIT_US: i64 = 3 * ROUND_US;
-/// A sweep round's packets go at a time each node draws in its first half, so that they do not
-/// all meet at its start, and one that finds the channel busy still goes within the round.
-const SWEEP_SPREAD_US: i64 = ROUND_US / 2;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Fix {
@@ -566,8 +555,6 @@ pub trait Radio {
     async fn wait_received(&mut self, deadline: i64) -> bool;
     /// Reads the packet that arrived, and when its end was seen.
     async fn read_packet(&mut self) -> Option<(Received, i64)>;
-    /// How late, on average, a packet's end is seen after it ends.
-    fn seen_late_us(&self) -> i64;
     /// Sends `packet` at once, and leaves the radio as [`Radio::idle_receive`] does. Returns
     /// whether it was seen to finish, or `None` when nothing went, as [`Sent::Failed`].
     async fn transmit(&mut self, packet: &[u8]) -> Option<bool>;
@@ -663,8 +650,6 @@ pub struct Mesh<R, T, G, D, S, A: Allocator> {
     clock: Clock,
     table: Table,
     access: Access,
-    /// The sweep round this node last drew a time to send in, and that time on the local timer.
-    sweep_at: Option<(i64, i64)>,
     /// When a catch-up under an old key goes, on the local timer, drawn once within
     /// [`REPAIR_SPREAD_US`] of its being due.
     catch_up_at: Option<i64>,
@@ -744,7 +729,6 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
             clock: Clock::new(own, now),
             table: Table::new(own),
             access: Access::default(),
-            sweep_at: None,
             catch_up_at: None,
             timebase_shown: None,
             heard: [None; IDS as usize],
@@ -1258,7 +1242,9 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
             _ = self.remove(id).await;
         }
         self.retry_unread(own);
-        self.inbox.started(round_start_s(time));
+        if let Some(started) = self.clock.started() {
+            self.inbox.started(second_at(started));
+        }
         self.messages.expire(round_start_s(time), |_| {});
         self.inbox.prune(&self.messages);
         self.show_messages();
@@ -1285,8 +1271,8 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
         self.prepare_summary();
         let round = round_at(time);
         let round_ends = now + (round + 1) * ROUND_US - time;
-        let old = self.old_due(round, now, time, own);
-        let holding = self.holding(round, now, time, own);
+        let old = self.old_due(now, own);
+        let holding = self.holding();
         let random = &mut self.random;
         let own_at = self
             .access
@@ -1316,35 +1302,13 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
         }
     }
 
-    /// What this node holds to send in `round`, at local time `now` and timebase time `time`.
-    fn holding(&mut self, round: i64, now: i64, time: i64, own: u8) -> Holding {
-        let records =
-            self.group.as_ref().is_some_and(Group::has_unsent) || self.messages.has_unsent();
-        let repair = !self.requests.pending().is_empty() || self.summary.is_some();
-        let news = self.table.has_news() || self.removals.on_key_first();
-        let start = now - (time - round * ROUND_US);
-        let sweep = (is_sweep_round(round)
-            && self.removals.on_key_in_sweeps(now)
-            && !self.access.sent_since(start))
-        .then(|| self.sweep_at(round, start, own));
+    /// What this node holds to send.
+    fn holding(&self) -> Holding {
         Holding {
-            records,
-            repair,
-            news,
-            sweep,
-        }
-    }
-
-    /// When this node sends in sweep round `round`, which starts at local time `start`: a time
-    /// it draws once a round, in its first half.
-    fn sweep_at(&mut self, round: i64, start: i64, own: u8) -> i64 {
-        match self.sweep_at {
-            Some((drawn, at)) if drawn == round => at,
-            _ => {
-                let at = start + self.draw(SWEEP_SPREAD_US, own);
-                self.sweep_at = Some((round, at));
-                at
-            }
+            records: self.group.as_ref().is_some_and(Group::has_unsent)
+                || self.messages.has_unsent(),
+            repair: !self.requests.pending().is_empty() || self.summary.is_some(),
+            news: self.table.has_news() || self.removals.on_key_first(),
         }
     }
 
@@ -1410,24 +1374,18 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
 
     /// When a packet under an old key is due, on the local timer: at a time drawn to catch a
     /// member up, since every neighbour that heard it on the old key answers it and those hidden
-    /// from each other collide at it; and otherwise at this node's time in a sweep round while a
-    /// member is waited for, so that parts of the group on rival keys still hear each other.
-    fn old_due(&mut self, round: i64, now: i64, time: i64, own: u8) -> Option<i64> {
-        let due = self.removals.sends_old() && self.removals.old_packet(round).is_some();
-        if !(due && self.removals.catching_up()) {
+    /// from each other collide at it; and otherwise when the next header is due while a member is
+    /// waited for, so that parts of the group on rival keys still hear each other.
+    fn old_due(&mut self, now: i64, own: u8) -> Option<i64> {
+        let random = &mut self.random;
+        let at = if self.removals.catching_up() {
+            *self
+                .catch_up_at
+                .get_or_insert_with(|| now + draw(random, REPAIR_SPREAD_US, own))
+        } else {
             self.catch_up_at = None;
-        }
-        if !due {
-            return None;
-        }
-        let at = match self.catch_up_at {
-            Some(at) => at,
-            None if self.removals.catching_up() => {
-                let at = now + self.draw(REPAIR_SPREAD_US, own);
-                self.catch_up_at = Some(at);
-                at
-            }
-            None => self.sweep_at(round, now - (time - round * ROUND_US), own),
+            self.removals
+                .beacon_due(now, |bound| draw(random, bound, own))?
         };
         Some(self.access.after_quiet(at))
     }
@@ -1440,7 +1398,7 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
             return;
         };
         let round = round_at(time);
-        let Some((key, generation, ids)) = self.removals.old_packet(round) else {
+        let Some((key, generation, ids)) = self.removals.old_packet(now) else {
             return;
         };
         let key = key.clone();
@@ -1462,7 +1420,7 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
             return;
         };
         self.access.sent(started, len, None);
-        self.removals.sent_old(caught, lost, round);
+        self.removals.sent_old(caught, lost, started);
         self.catch_up_at = None;
         info!(
             "[REKEY] sent under generation {} round={} caught={:#010x} len={} done={}",
@@ -1528,11 +1486,6 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
         }
     }
 
-    /// When a packet of `len` bytes whose RxDone was seen at local time `done` started.
-    fn started(&self, len: usize, done: i64) -> i64 {
-        done - airtime_us(len) - ARRIVAL_LATENCY_US - self.radio.seen_late_us()
-    }
-
     /// Opens a sealed packet in place under the group's key. Says instead which other key
     /// opens it: the one the group is about to switch to, or an old one, which tells of a member
     /// that missed a switch.
@@ -1591,7 +1544,7 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
             }
         }
         let utc = self.utc_seconds(done);
-        let start = self.started(len, done);
+        let start = done - airtime_us(len);
         let Some(group) = &mut self.group else {
             return;
         };
@@ -1714,7 +1667,7 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
         {
             return;
         }
-        let start = self.started(len, done);
+        let start = done - airtime_us(len);
         let arrival = self.clock.arrival(header, start, done);
         info!(
             "[REKEY] clock from the key to switch to: {:?} late_us={:?}",
@@ -1783,7 +1736,7 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
                     .summary
                     .as_deref()
                     .map(|(summary, _)| summary.as_slice()),
-                on_key: self.removals.on_key_for(round, now),
+                on_key: self.removals.on_key_for(now),
             },
         );
         let len = builder.seal(group.key());
@@ -1804,7 +1757,7 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
         self.relays
             .sent(own, carried.neighbours, carried.messages(), started);
         if carried.on_key {
-            self.removals.carried_on_key();
+            self.removals.carried_on_key(started);
         }
         if let Some(group) = &mut self.group {
             carried.sent(
@@ -2514,7 +2467,7 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
             return;
         }
         self.removals
-            .heard_on_old(sender, (key, generation, catches_up_with), round_at(time));
+            .heard_on_old(sender, (key, generation, catches_up_with), done);
     }
 
     /// Queues text to `to`, a member, or the whole group with `None`.

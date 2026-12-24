@@ -178,16 +178,6 @@ impl Radio for BoardRadio {
         self.modem.wait_for::<RxDone>(deadline).await
     }
 
-    /// How late, on average, a packet's end is seen after it: half a poll where the flags are
-    /// polled.
-    fn seen_late_us(&self) -> i64 {
-        if self.modem.dio0_follows {
-            0
-        } else {
-            POLL_US as i64 / 2
-        }
-    }
-
     /// Reads the packet `DIO0` reported, and when its RxDone was seen.
     async fn read_packet(&mut self) -> Option<(Received, i64)> {
         let modem = &mut self.modem;
