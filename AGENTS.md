@@ -83,7 +83,9 @@ initialization or peripheral mappings.
   consistency rules (`parts`), `members`, the member face: the members' bearings round a ring
   turned to the true heading over a grid that keeps to true north, `stroke`, antialiased paths,
   arcs and polygons, and `stage`, which holds the screen state and turns touch and readings
-  into redraws and settings to store. `src/chrome.rs` is the font and draw-target layer, and
+  into redraws and settings to store, with a module
+  each for touch routing, resting and the power key, the drawer and toasts, the faces' entries,
+  the start-up and the damage. `src/chrome.rs` is the font and draw-target layer, and
   `src/framebuffer.rs` holds the pixels. The firmware re-exports its `chrome`, `framebuffer`,
   `motion` and `ui` modules. The UI keeps re-exporting the motion modules under `ui::` for
   existing screen and test paths.

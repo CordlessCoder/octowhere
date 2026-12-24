@@ -79,6 +79,11 @@ frame figures in them are the reviewers' (list sizes on wasm32, frames from thei
   - `text::largest_fitting` for `parts::title` and `members::fit`, one `upper`, one place that
     builds the drawer's `Context`, `Mail::own` used where it was derived again, and `action`
     without its dead parameter (UI, Duplication, Names and types).
+  - `frame_loop`'s wake an enum, its conversions functions, and one countdown for the settings
+    write and the power-off (firmware, Structure).
+  - `stage.rs` split by concern, the entry choreography in `stage/entry.rs`. The code is moved
+    as it was: `Stage` keeps its fields, and the entries are still its methods (ui-runtime,
+    Structure).
 
 ## Worth acting on first, besides the bugs
 
