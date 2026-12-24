@@ -1,6 +1,6 @@
 //! The pixels a step changed.
 
-use super::{Drawn, Stage};
+use super::{Drawn, Stage, WipeSides};
 use crate::ui::{
     clock_screen, compass_screen,
     group::layout::List,
@@ -23,8 +23,8 @@ impl Stage {
         let faces_settled = self.page.is_none()
             && self.sheet.is_closed()
             && self.drawer.is_none()
-            && view.offset == 0
-            && view.neighbour.is_none();
+            && view.wipe.is_none();
+        let faces_only = self.page.is_none() && self.sheet.is_closed() && self.drawer.is_none();
         let drawer_open = self.drawer_sheet.is_open()
             && self
                 .drawer
@@ -44,6 +44,16 @@ impl Stage {
             )))
         } else if faces_settled && self.screen == Screen::Members && self.members_list.is_some() {
             Some(Drawn::Members)
+        } else if let (true, Some(wipe)) = (faces_only, view.wipe) {
+            Some(Drawn::Wipe(
+                wipe,
+                WipeSides {
+                    left: self.screen,
+                    peripherals: self.peripherals,
+                    accents: self.accents,
+                    clock_accents: self.clock_accents,
+                },
+            ))
         } else if let Some(list) = group_list {
             Some(Drawn::Group(list))
         } else if let Some((page, _)) = &self.page {
@@ -96,6 +106,19 @@ impl Stage {
                     }
                     (None, Some(_)) if self.members_kept => {}
                     _ => self.changed.make_full(),
+                }
+            }
+            (Some(Drawn::Wipe(was, before)), Some(Drawn::Wipe(is, after))) => {
+                let members = match (&members_before, &self.members_list) {
+                    (Some(before), Some(after)) => **before == **after,
+                    (None, Some(_)) => self.members_kept,
+                    (None, None) => true,
+                    (Some(_), None) => false,
+                };
+                if was.to == is.to && before == *after && members {
+                    is.slab.damage(was.slab, &mut self.changed);
+                } else {
+                    self.changed.make_full();
                 }
             }
             (

@@ -1,9 +1,9 @@
 //! The screens in the pager's ring, and drawing one frame of them: the settled screen, or two
-//! screens while a swipe moves between them.
+//! screens on either side of the slab that crosses between them.
 
 use embedded_graphics::{
     draw_target::DrawTarget,
-    prelude::{Point, Size},
+    prelude::{Point, Size, Transform},
     primitives::Rectangle,
 };
 
@@ -15,6 +15,7 @@ use super::{
     compass::CompassView,
     compass_screen,
     group::layout::List,
+    motion::wipe::{self, Slab},
     panel,
     rest::{AlwaysOn, Timeout},
 };
@@ -150,13 +151,11 @@ impl Default for PeripheralState {
 pub struct State {
     pub screen: Screen,
     pub peripherals: PeripheralState,
-    /// How far right `screen` is shifted, while a page switch moves it.
-    pub offset: i32,
-    /// The screen a shift uncovers, and its own offset.
-    pub neighbour: Option<(Screen, i32)>,
+    /// The screen a page change brings, and the slab that crosses to it.
+    pub wipe: Option<(Screen, Slab)>,
     /// How far the compass's accents have come in, when `screen` is the compass.
     pub compass_accents: compass_screen::Accents,
-    /// How far the clock face's accents have come in, when `screen` is the clock.
+    /// How far the clock face's accents have come in, whichever side of a page change it is on.
     pub clock_accents: clock_screen::Accents,
     /// How far the settings panel has come down over the faces, which move down with it.
     pub sheet: i32,
@@ -177,19 +176,22 @@ where
     let bounds = target.bounding_box();
     let height = board::LCD_HEIGHT as i32;
     // The settled compass paints its slab over whatever is there, and the clock face its band
-    // wherever the page is, so the clear leaves them.
-    let settled = state.offset == 0 && state.neighbour.is_none() && state.sheet == 0;
-    let clock_offset = match (state.screen, state.neighbour) {
-        (Screen::Clock, _) => Some(state.offset),
-        (_, Some((Screen::Clock, offset))) => Some(offset),
+    // wherever it shows, so the clear leaves them.
+    let page = Rectangle::new(Point::zero(), chrome::DISPLAY_SIZE);
+    let sides = state
+        .wipe
+        .map_or([page, Rectangle::zero()], |(_, slab)| slab.sides());
+    let clock = match (state.screen, state.wipe) {
+        (Screen::Clock, _) => Some(sides[0]),
+        (_, Some((Screen::Clock, _))) => Some(sides[1]),
         _ => None,
     };
-    let painted = if state.screen == Screen::Compass && settled {
+    let painted = if state.screen == Screen::Compass && state.wipe.is_none() && state.sheet == 0 {
         Some(compass_screen::SLAB)
     } else {
-        clock_offset.filter(|_| state.sheet < height).map(|offset| {
-            let band = clock_screen::solid_band();
-            Rectangle::new(band.top_left + Point::new(offset, state.sheet), band.size)
+        clock.filter(|_| state.sheet < height).map(|side| {
+            let band = clock_screen::solid_band().intersection(&side);
+            Rectangle::new(band.top_left + Point::new(0, state.sheet), band.size)
         })
     };
     clear_visible(target, &bounds, painted, chrome::BLACK)?;
@@ -211,20 +213,19 @@ where
     if state.sheet >= height {
         return Ok(());
     }
-    render_page(state, members, state.offset, font, target)?;
-    if let Some((screen, offset)) = state.neighbour {
-        render_page(
-            // A page crossing into view has not settled, so its accents have not begun.
-            State {
-                screen,
-                compass_accents: compass_screen::Accents::HIDDEN,
-                clock_accents: clock_screen::Accents::HIDDEN,
-                ..state
-            },
-            members,
-            offset,
-            font,
-            target,
+    render_page(state, members, sides[0], font, target)?;
+    if let Some((screen, slab)) = state.wipe {
+        // The page to come stands whole behind the slab.
+        let state = State {
+            screen,
+            compass_accents: compass_screen::Accents::FULL,
+            ..state
+        };
+        render_page(state, members, sides[1], font, target)?;
+        let offset = Point::new(0, state.sheet);
+        slab.draw(
+            wipe::color(screen),
+            &mut chrome::Window::new(target, offset, page.translate(offset)),
         )?;
     }
     Ok(())
@@ -337,23 +338,23 @@ fn fill_around<D: DrawTarget<Color = Color>>(
     Ok(())
 }
 
-/// Draws one screen shifted right by `offset`, clipped to the part of it that is on the panel.
+/// Draws the part of one screen in `side`, moved down with the settings panel.
 fn render_page<D>(
     state: State,
     members: Option<&List>,
-    offset: i32,
+    side: Rectangle,
     font: &chrome::FontdueRenderer<'static, Color>,
     target: &mut D,
 ) -> Result<(), D::Error>
 where
     D: chrome::CoverageTarget<Color = Color>,
 {
-    let page = Rectangle::new(Point::new(offset, state.sheet), chrome::DISPLAY_SIZE);
-    let visible = page.intersection(&target.bounding_box());
+    let offset = Point::new(0, state.sheet);
+    let visible = side.translate(offset).intersection(&target.bounding_box());
     if visible.is_zero_sized() {
         return Ok(());
     }
-    let target = &mut chrome::Window::new(target, Point::new(offset, state.sheet), visible);
+    let target = &mut chrome::Window::new(target, offset, visible);
     let peripherals = &state.peripherals;
     match state.screen {
         Screen::Clock => clock_screen::draw(

@@ -48,8 +48,8 @@ pub(super) struct CompassTimes<T = Option<Micros>> {
     pub(super) texture: T,
 }
 
-/// Dragging the compass or the clock this fraction of the panel's width takes its accents out
-/// entirely.
+/// Moving the panel over a face, or off it, this fraction of the display's width takes the accents
+/// of what leaves out entirely.
 pub(super) const SWIPE_FADE: f32 = 0.35;
 /// When each of the clock face's accents starts after the page settles. The icon's modules land
 /// a row per step, and the reveals run over their durations.
@@ -147,7 +147,7 @@ pub(super) fn rows_built(now: Micros, start: Option<Micros>) -> u8 {
     }
 }
 
-/// How far a page at `offset` has gone towards hiding its accents: 0 at rest, 1 at
+/// How far what has moved by `offset` has gone towards hiding its accents: 0 at rest, 1 at
 /// `SWIPE_FADE` of the panel's width.
 pub(super) fn swipe_progress(offset: i32) -> f32 {
     offset.unsigned_abs() as f32 / board::LCD_WIDTH as f32 / SWIPE_FADE
@@ -163,6 +163,44 @@ pub(super) fn rows_leaving(p: f32, from: f32, over: f32) -> u8 {
 }
 
 impl Stage {
+    /// Whether a page change is bringing `screen`.
+    pub(super) fn wipes_to(&self, screen: Screen) -> bool {
+        self.pager
+            .view()
+            .wipe
+            .is_some_and(|wipe| Screen::ALL[wipe.to] == screen)
+    }
+
+    /// The clock face's accents with nothing left to come in, as a page change brings it.
+    fn whole_clock(&self, now: Micros) -> clock_screen::Accents {
+        let exposed = libm::roundf(self.charge.exposed(now) * 255.0) as u8;
+        clock_screen::Accents {
+            bands: if exposed > 0 {
+                self.charge.phase(now)
+            } else {
+                charging::OPEN
+            },
+            exposed,
+            breath: self.breath,
+            ..clock_screen::Accents::FULL
+        }
+    }
+
+    /// Shows `screen`, which a page change has brought whole, with no entry to run.
+    pub(super) fn arrive(&mut self, screen: Screen, now: Micros) {
+        match screen {
+            Screen::Clock => self.settle_clock(now),
+            Screen::Compass => {
+                self.compass_settled = Some(CompassSettled {
+                    times: CompassTimes::default(),
+                    shown: Mode::of(&self.peripherals.compass),
+                    change: None,
+                });
+            }
+            Screen::Members => {}
+        }
+    }
+
     /// Advances the panel's builds and reveals to `now`, and returns how far each has come.
     pub(super) fn advance_panel_accents(&mut self, now: Micros) -> panel::Accents {
         let entry = match self.panel_settled {
@@ -316,7 +354,12 @@ impl Stage {
         use clock_screen::Accents;
         if self.screen != Screen::Clock {
             self.clock_settled = None;
-            return Accents::FULL;
+            let comes = self.wipes_to(Screen::Clock);
+            return if comes {
+                self.whole_clock(now)
+            } else {
+                Accents::FULL
+            };
         }
         let offset = self.face_offset();
         let keys = clock_screen::Keys::of(&self.peripherals.clock);

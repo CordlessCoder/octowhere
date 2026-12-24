@@ -1,7 +1,11 @@
-//! Horizontal switching between a ring of pages, driven by drags and animated to rest.
+//! Horizontal switching between a ring of pages, driven by drags. The pages stand still: a slab
+//! crosses from the page being left to the one to come.
 
-use super::ease::Ease;
 use super::gesture::{Drag, GestureEvent, Micros};
+use super::motion::{
+    self,
+    wipe::{BACK_STEPS, LAND_STEPS, Slab},
+};
 
 /// A release past this fraction of the width moves to the next page.
 const COMMIT_FRACTION: i32 = 4;
@@ -18,21 +22,28 @@ enum Motion {
     },
     /// A vertical drag, which the pager leaves alone until it lifts.
     Ignoring,
-    /// Moving toward `target`: 0 to stay, or one width either way to change page.
+    /// Let go after `moved` columns, toward `target`: 0 to stay, or one width either way to
+    /// change page. The slab has made `step` cuts since `start`.
     Settling {
-        ease: Ease,
-        offset: f32,
+        moved: i32,
+        target: i32,
+        start: Micros,
+        step: u32,
     },
 }
 
-/// What to draw: the current page shifted right by `offset` pixels, and while it is shifted, the
-/// neighbour that the shift uncovers.
+/// What to draw: the current page, and while a slab crosses it, the page that comes behind it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PagerView {
     pub page: usize,
-    pub offset: i32,
-    /// The uncovered page and its own offset.
-    pub neighbour: Option<(usize, i32)>,
+    pub wipe: Option<Wipe>,
+}
+
+/// A page change under way.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Wipe {
+    pub to: usize,
+    pub slab: Slab,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -71,8 +82,8 @@ impl Pager {
 
     /// Settles any motion in progress at once, as though it had finished.
     fn finish(&mut self) {
-        if let Motion::Settling { ease, .. } = self.motion {
-            self.land(ease.to());
+        if let Motion::Settling { target, .. } = self.motion {
+            self.land(target);
         }
         self.motion = Motion::Rest;
     }
@@ -86,23 +97,29 @@ impl Pager {
         self.motion = Motion::Rest;
     }
 
-    fn settle(&mut self, offset: f32, target: i32, now: Micros) {
-        self.motion = Motion::Settling {
-            ease: Ease::new(offset, target, now),
-            offset,
+    fn settle(&mut self, moved: i32, target: i32, now: Micros) {
+        self.motion = if (moved, target) == (0, 0) {
+            Motion::Rest
+        } else {
+            Motion::Settling {
+                moved,
+                target,
+                start: now,
+                step: 0,
+            }
         };
     }
 
-    /// Animates one page along, as a drag released past the commit point would.
+    /// Goes one page along, as a drag released past the commit point would.
     pub fn advance(&mut self, forward: bool, now: Micros) {
         self.finish();
-        self.settle(0.0, if forward { -self.width } else { self.width }, now);
+        self.settle(0, if forward { -self.width } else { self.width }, now);
     }
 
     /// Lets go of a drag its gesture will not end, settling back to the page it started on.
     pub fn cancel(&mut self, now: Micros) {
         match self.motion {
-            Motion::Dragging { offset } => self.settle(offset as f32, 0, now),
+            Motion::Dragging { offset } => self.settle(offset, 0, now),
             Motion::Ignoring => self.motion = Motion::Rest,
             Motion::Rest | Motion::Settling { .. } => {}
         }
@@ -130,7 +147,7 @@ impl Pager {
                 Motion::Dragging { .. } => {
                     let offset = drag.offset().x.clamp(-self.width, self.width);
                     let target = self.release_target(offset, &drag);
-                    self.settle(offset as f32, target, now);
+                    self.settle(offset, target, now);
                 }
                 _ => self.motion = Motion::Rest,
             },
@@ -156,31 +173,45 @@ impl Pager {
 
     /// Advances a settle to `now`. Call it before taking each frame's view.
     pub fn step(&mut self, now: Micros) {
-        let Motion::Settling { ease, .. } = self.motion else {
+        let Motion::Settling {
+            target,
+            start,
+            step,
+            ..
+        } = &mut self.motion
+        else {
             return;
         };
-        match ease.at(now) {
-            (_, true) => self.land(ease.to()),
-            (offset, false) => self.motion = Motion::Settling { ease, offset },
+        *step = motion::steps(*start, now);
+        let last = if *target == 0 { BACK_STEPS } else { LAND_STEPS };
+        if *step >= last {
+            let target = *target;
+            self.land(target);
         }
     }
 
     #[must_use]
     pub fn view(&self) -> PagerView {
-        let offset = match self.motion {
-            Motion::Dragging { offset } => offset,
-            Motion::Settling { offset, .. } => libm::roundf(offset) as i32,
-            Motion::Rest | Motion::Ignoring => 0,
+        let (toward, slab) = match self.motion {
+            Motion::Dragging { offset } => (offset, Slab::following(offset)),
+            Motion::Settling {
+                moved,
+                target: 0,
+                step,
+                ..
+            } => (moved, Slab::returning(moved, step)),
+            Motion::Settling {
+                moved,
+                target,
+                step,
+                ..
+            } => (target, Some(Slab::landing(target < 0, moved, step))),
+            Motion::Rest | Motion::Ignoring => (0, None),
         };
-        let neighbour = match offset {
-            0 => None,
-            offset if offset < 0 => Some((self.wrap(self.page as isize + 1), offset + self.width)),
-            offset => Some((self.wrap(self.page as isize - 1), offset - self.width)),
-        };
+        let to = self.wrap(self.page as isize + if toward < 0 { 1 } else { -1 });
         PagerView {
             page: self.page,
-            offset,
-            neighbour,
+            wipe: slab.map(|slab| Wipe { to, slab }),
         }
     }
 }
@@ -190,7 +221,7 @@ mod tests {
     use embedded_graphics_core::geometry::Point;
 
     use super::*;
-    use crate::ui::ease::SETTLE;
+    use crate::ui::motion::STEP;
 
     const WIDTH: i32 = 466;
 
@@ -210,7 +241,7 @@ mod tests {
     }
 
     #[test]
-    fn a_drag_shows_the_neighbour_it_uncovers() {
+    fn a_drag_shows_the_page_it_uncovers() {
         let mut pager = Pager::new(0, 7, WIDTH);
         pager.handle(&GestureEvent::DragStart(drag(-20, 0, 0.0)), 0);
         pager.handle(&GestureEvent::DragMove(drag(-100, 5, 0.0)), 0);
@@ -218,12 +249,11 @@ mod tests {
             pager.view(),
             PagerView {
                 page: 0,
-                offset: -100,
-                neighbour: Some((1, WIDTH - 100)),
+                wipe: Slab::following(-100).map(|slab| Wipe { to: 1, slab }),
             }
         );
         pager.handle(&GestureEvent::DragMove(drag(60, 0, 0.0)), 0);
-        assert_eq!(pager.view().neighbour, Some((6, 60 - WIDTH)));
+        assert_eq!(pager.view().wipe.map(|wipe| wipe.to), Some(6));
     }
 
     #[test]
@@ -240,7 +270,7 @@ mod tests {
         pager.handle(&GestureEvent::DragEnd(drag(60, 0, 0.0)), 0);
         settle(&mut pager, 0);
         assert_eq!(pager.page(), 1);
-        assert_eq!(pager.view().offset, 0);
+        assert_eq!(pager.view().wipe, None);
     }
 
     #[test]
@@ -257,10 +287,11 @@ mod tests {
         let mut pager = Pager::new(0, 7, WIDTH);
         pager.handle(&GestureEvent::DragStart(drag(-20, 0, 0.0)), 0);
         pager.handle(&GestureEvent::DragEnd(drag(-200, 0, 0.0)), 0);
-        pager.step(SETTLE / 2);
+        let land = Micros::from(LAND_STEPS) * STEP;
+        pager.step(land - 1);
         assert!(pager.is_moving());
-        assert!(pager.view().offset > -WIDTH);
-        pager.step(SETTLE);
+        assert_eq!(pager.view().page, 0);
+        pager.step(land);
         assert!(!pager.is_moving());
         assert_eq!(pager.page(), 1);
     }
@@ -270,7 +301,7 @@ mod tests {
         let mut pager = Pager::new(3, 7, WIDTH);
         pager.handle(&GestureEvent::DragStart(drag(5, -30, 0.0)), 0);
         pager.handle(&GestureEvent::DragMove(drag(200, -40, 0.0)), 0);
-        assert_eq!(pager.view().offset, 0);
+        assert_eq!(pager.view().wipe, None);
         pager.handle(&GestureEvent::DragEnd(drag(200, -40, 0.0)), 0);
         assert_eq!(pager.page(), 3);
     }
@@ -286,13 +317,11 @@ mod tests {
     }
 
     #[test]
-    fn advance_animates_one_page_either_way() {
+    fn advance_goes_one_page_either_way() {
         let mut pager = Pager::new(0, 7, WIDTH);
         pager.advance(false, 0);
-        assert_eq!(pager.view().offset, 0);
-        pager.step(20_000);
-        assert!(pager.view().offset > 0);
-        settle(&mut pager, 20_000);
+        assert_eq!(pager.view().wipe.map(|wipe| wipe.to), Some(6));
+        settle(&mut pager, 0);
         assert_eq!(pager.page(), 6);
     }
 }

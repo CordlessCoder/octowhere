@@ -29,7 +29,7 @@ use super::{
         view::{MeshView, MessagesView, Request},
     },
     identity, members,
-    pager::Pager,
+    pager::{Pager, Wipe},
     panel,
     power_off::{self, PowerOff},
     rest::{self, Fade, Rest},
@@ -154,6 +154,17 @@ enum Drawn {
     Drawer,
     /// The member face's, settled, which compares its lists of this step and the last.
     Members,
+    /// A page change's: where the slab is, and what the pages on either side show.
+    Wipe(Wipe, WipeSides),
+}
+
+/// What the pages on either side of the slab are drawn from, but for the member face's list.
+#[derive(Clone, Copy, PartialEq)]
+struct WipeSides {
+    left: Screen,
+    peripherals: PeripheralState,
+    accents: Accents,
+    clock_accents: clock_screen::Accents,
 }
 
 pub struct Stage {
@@ -688,12 +699,12 @@ impl Stage {
         Some(id)
     }
 
-    /// How far a face has moved off the panel, sideways or down.
+    /// How far a face has moved down off the display.
     fn face_offset(&self) -> i32 {
         if self.page.is_some() {
             return self.sheet.height();
         }
-        self.pager.view().offset.abs().max(self.sheet.offset())
+        self.sheet.offset()
     }
 
     /// Whether the drawer is open and at rest, when it is all that draws.
@@ -766,13 +777,8 @@ impl Stage {
         if *compass == self.peripherals.compass {
             return false;
         }
-        let neighbour = self
-            .pager
-            .view()
-            .neighbour
-            .map(|(page, _)| Screen::ALL[page]);
         if self.screen == Screen::Compass
-            || neighbour == Some(Screen::Compass)
+            || self.wipes_to(Screen::Compass)
             || self.page.is_some()
             || !self.sheet.is_closed()
         {
@@ -799,7 +805,7 @@ impl Stage {
             || turned
     }
 
-    /// A page slide or a fade is under way, so the next step should come without waiting for
+    /// A page change or a fade is under way, so the next step should come without waiting for
     /// input.
     #[must_use]
     pub fn is_animating(&self) -> bool {
@@ -847,7 +853,8 @@ impl Stage {
         self.fading = false;
         self.gauge_moving = false;
         self.breathing = false;
-        if self.rest == Rest::Awake {
+        // A page change holds the scatter still, so that only what the slab crosses is redrawn.
+        if self.rest == Rest::Awake && !self.pager.is_moving() {
             self.breath = scatter::breath(now);
             self.breath_due = scatter::next_breath(now);
         }
@@ -1047,14 +1054,17 @@ impl Stage {
         self.minute = minute;
 
         let view = self.pager.view();
-        self.screen = Screen::ALL[view.page];
+        let left = core::mem::replace(&mut self.screen, Screen::ALL[view.page]);
+        if left != self.screen {
+            self.arrive(self.screen, now);
+        }
         let face_shows = self.faces_show();
         let samples_fast = |screen: Screen| matches!(screen, Screen::Compass | Screen::Members);
         update.samples_fast = face_shows
             && (samples_fast(self.screen)
                 || view
-                    .neighbour
-                    .is_some_and(|(page, _)| samples_fast(Screen::ALL[page])));
+                    .wipe
+                    .is_some_and(|wipe| samples_fast(Screen::ALL[wipe.to])));
 
         let accents = self.compass_accents(now);
         if accents != self.accents {
@@ -1252,10 +1262,7 @@ impl Stage {
             screens::State {
                 screen: self.screen,
                 peripherals: self.peripherals,
-                offset: view.offset,
-                neighbour: view
-                    .neighbour
-                    .map(|(page, offset)| (Screen::ALL[page], offset)),
+                wipe: view.wipe.map(|wipe| (Screen::ALL[wipe.to], wipe.slab)),
                 compass_accents: self.accents,
                 clock_accents: self.clock_accents,
                 sheet: self.sheet.offset(),

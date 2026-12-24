@@ -15,6 +15,7 @@ pub mod icon;
 pub mod identity;
 pub mod members;
 pub use octowhere_motion::{compass, fusion, imu};
+pub mod motion;
 pub mod pager;
 pub mod panel;
 pub mod picker;

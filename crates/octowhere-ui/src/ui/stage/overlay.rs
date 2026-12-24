@@ -247,14 +247,10 @@ impl Stage {
     /// Builds the member face this step, while it shows on the faces, and returns what it drew
     /// the step before.
     pub(super) fn build_members(&mut self, now: Micros) -> Option<alloc::boxed::Box<List>> {
-        let view = self.pager.view();
         let shows = self.page.is_none()
             && !self.sheet.is_open()
             && !self.drawer_covers()
-            && (self.screen == Screen::Members
-                || view
-                    .neighbour
-                    .is_some_and(|(page, _)| Screen::ALL[page] == Screen::Members));
+            && (self.screen == Screen::Members || self.wipes_to(Screen::Members));
         self.true_heading = members::hold(
             self.true_heading,
             members::true_heading(&self.peripherals.compass, self.declination),

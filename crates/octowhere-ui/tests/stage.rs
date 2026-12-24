@@ -113,57 +113,78 @@ fn the_compass_accents_build_after_the_page_settles() {
 }
 
 #[test]
-fn a_swipe_off_the_compass_takes_its_accents_reversibly() {
+fn a_page_change_leaves_both_pages_whole() {
     let mut driver = settled_on_compass();
-    driver.touch(Some(Point::new(400, 233)));
-    driver.touch(Some(Point::new(360, 233)));
-    driver.touch(Some(Point::new(340, 233)));
-    let part = accents(&driver);
-    assert!(part.caption < 255 && part.icon_rows > 0, "{part:?}");
-    driver.touch(Some(Point::new(200, 233)));
-    assert_eq!(
-        accents(&driver),
-        Accents {
-            texture: 5,
-            field: 102,
-            ..Accents::HIDDEN
-        }
-    );
+    for x in [400, 360, 340, 200] {
+        driver.touch(Some(Point::new(x, 233)));
+        assert_eq!(accents(&driver), Accents::FULL);
+    }
     driver.touch(Some(Point::new(399, 233)));
-    driver.touch(None);
-    driver.touch(None);
-    driver.touch(None);
+    driver.lift();
     driver.settle();
     assert_eq!(driver.stage.screen(), Screen::Compass);
     assert_eq!(accents(&driver), Accents::FULL, "the entry replayed");
 }
 
 #[test]
-fn the_compass_accents_stay_hidden_while_it_slides_in() {
+fn a_page_a_change_brings_shows_whole_at_once() {
     let mut driver = Driver::on(Screen::Clock);
     driver.motion(heading(470));
     driver.wait(500_000);
     driver.touch(Some(Point::new(400, 233)));
     driver.touch(Some(Point::new(200, 233)));
-    driver.touch(Some(Point::new(10, 233)));
     driver.lift();
     for _ in 0..120 {
+        assert_eq!(accents(&driver), Accents::FULL);
         if driver.stage.screen() == Screen::Compass {
             break;
         }
-        assert_eq!(
-            driver.stage.accents().caption,
-            255,
-            "an unsettled compass changed its accents"
-        );
         driver.step(Input::default());
     }
     assert_eq!(driver.stage.screen(), Screen::Compass);
-    assert_eq!(
-        accents(&driver).caption,
-        0,
-        "the entry began before the page settled"
-    );
+    assert!(!driver.stage.is_changing());
+}
+
+/// The pages stand still, so once the slab has crossed part of the panel a step repaints only
+/// what it crosses next.
+#[test]
+fn a_page_change_repaints_only_what_the_slab_crosses() {
+    let mut driver = settled_on_compass();
+    for x in [440, 400, 380] {
+        driver.touch(Some(Point::new(x, 233)));
+    }
+    driver.touch(Some(Point::new(370, 233)));
+    let pixels = driver.stage.changed().pixels();
+    assert!(pixels > 0 && pixels < 466 * 466 / 3, "{pixels} px");
+}
+
+/// Redrawing only what each step marked leaves both buffers as a full redraw would, through
+/// changes between every two pages, let go early, let go late, and with readings coming in.
+#[test]
+fn page_change_damage_redraws_what_changed() {
+    let mut driver = settled_on_compass();
+    let mut buffers = Buffers::new();
+    let mut steps = 0;
+    driver.observe(move |stage, _| {
+        let partial = buffers.draw(stage, stage.changed());
+        let wrong = differing(partial, &render(stage));
+        assert_eq!(wrong, 0, "step {steps}: {wrong} pixels differ");
+        steps += 1;
+    });
+    for (from, to) in [(400, 370), (400, 60), (60, 400), (60, 400), (400, 20)] {
+        driver.swipe(Point::new(from, 233), Point::new(to, 233), 150_000);
+        driver.settle();
+        driver.wait(50_000);
+    }
+    driver.touch(Some(Point::new(400, 233)));
+    driver.touch(Some(Point::new(300, 233)));
+    driver.motion(heading(900));
+    driver.touch(Some(Point::new(250, 233)));
+    driver.touch(Some(Point::new(420, 233)));
+    driver.lift();
+    driver.settle();
+    driver.cover();
+    driver.settle();
 }
 
 #[test]
@@ -780,7 +801,7 @@ fn a_second_repaints_one_small_region() {
 }
 
 #[test]
-fn the_clock_accents_build_after_the_page_settles_and_leave_with_the_offset() {
+fn the_clock_accents_build_after_the_page_settles_and_stay_through_a_drag() {
     let dublin = zone("Europe/Dublin", ZoneMode::Automatic);
     let mut driver = Driver::on(Screen::Clock);
     driver.step(sensors(clock_at(12, 7, 42), dublin));
@@ -792,13 +813,10 @@ fn the_clock_accents_build_after_the_page_settles_and_leave_with_the_offset() {
     assert_eq!(clock_accents(&driver), ClockAccents::FULL);
     assert!(!driver.stage.is_changing());
 
-    driver.touch(Some(Point::new(400, 233)));
-    driver.touch(Some(Point::new(380, 233)));
-    let part = clock_accents(&driver);
-    assert!(part.zone < 255 && part.icon_rows == 5, "{part:?}");
-    driver.touch(Some(Point::new(200, 233)));
-    assert_eq!(clock_accents(&driver).icon_rows, 0);
-    driver.touch(Some(Point::new(399, 233)));
+    for x in [400, 380, 200, 399] {
+        driver.touch(Some(Point::new(x, 233)));
+        assert_eq!(clock_accents(&driver), ClockAccents::FULL);
+    }
     driver.lift();
     driver.settle();
     assert_eq!(driver.stage.screen(), Screen::Clock);
