@@ -177,6 +177,10 @@ const CASE: Point = Point::new(57, 296);
 const NUMBERS: Point = Point::new(120, 353);
 const SYMBOLS: Point = Point::new(344, 353);
 
+#[expect(
+    clippy::large_unopt_stack_frames,
+    reason = "runs on the host, on the main thread"
+)]
 pub fn frames() -> Vec<(String, Stage)> {
     let mut frames: Vec<(String, Stage)> = Vec::new();
     let mut push = |name: &str, driver: Driver| frames.push((name.into(), driver.stage));

@@ -282,6 +282,10 @@ fn main() {
 }
 
 /// The settings panel and the screens it opens, reached by the gestures that reach them.
+#[expect(
+    clippy::large_unopt_stack_frames,
+    reason = "runs on the host, on the main thread"
+)]
 fn settings_frames() -> Vec<(String, Stage)> {
     let calibrating = CompassView {
         live: true,
