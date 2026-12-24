@@ -9,7 +9,7 @@ pub mod removals;
 mod rows;
 
 pub use messages::{Coverage, Mail};
-pub use rows::{TOAST, TOAST_COMPACT, age, age_due, toast};
+pub use rows::{TOAST, TOAST_COMPACT, age, age_due, toast, toast_color};
 
 use embedded_graphics::{prelude::Point, primitives::Rectangle};
 use heapless::Vec;

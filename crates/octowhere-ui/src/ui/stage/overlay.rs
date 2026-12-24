@@ -18,6 +18,7 @@ use crate::ui::{
         view::{GroupView, Name, Request},
     },
     members::{self, NoHeading, Tap},
+    motion::{self, notice},
     power_off,
     rest::Rest,
     screens::{Gnss, Screen},
@@ -149,8 +150,18 @@ impl Stage {
             None => self.kept_draft.take(),
         };
         drawer.keep_draft(draft);
-        self.drawer = Some(drawer);
-        self.drawer_sheet.go(true, now);
+        let writing = self.drawer.replace(drawer).is_some();
+        let color = self
+            .events
+            .get(toast.event)
+            .map(|event| drawer::toast_color(&event, &self.drawer_context(now)));
+        match color {
+            Some(color) if color != chrome::RED => {
+                self.drawer_sheet.set(true);
+                self.open_from_notice(toast.event, color, writing, now);
+            }
+            _ => self.drawer_sheet.go(true, now),
+        }
         true
     }
 
@@ -405,7 +416,20 @@ impl Stage {
             && let Some(toast) = self.toast
             && let Some(event) = self.events.get(toast.event)
         {
-            drawer::toast(&mut list, &event, &self.drawer_context(now), self.typing());
+            let context = self.drawer_context(now);
+            drawer::toast(&mut list, &event, &context, self.typing());
+            let color = drawer::toast_color(&event, &context);
+            // The panel may still be waking. A fault shows at once.
+            let step = motion::steps(toast.since.max(self.entry_from), now);
+            if step < notice::ARRIVED && color != chrome::RED {
+                notice::arrive(&mut list, self.toast_area(), color, step);
+                self.fading = true;
+            }
+        } else if let Some((event, true)) = self.opening(now)
+            && let Some(event) = self.events.get(event)
+        {
+            drawer::toast(&mut list, &event, &self.drawer_context(now), false);
+            list.knock_out(chrome::WHITE);
         }
         if arc_before != arc {
             self.changed.add(crate::ui::stroke::arc_bounds(
@@ -415,14 +439,11 @@ impl Stage {
                 drawer::UNREAD_ARC.span,
             ));
         }
-        let toast_changed = match &before {
-            Some(before) => **before != *list,
-            None => !list.items().is_empty(),
-        };
-        if toast_changed {
-            // A toast that comes, goes or changes uncovers whatever lies under it.
-            self.changed.add(drawer::TOAST);
-            self.changed.add(drawer::TOAST_COMPACT);
+        // A toast that comes, goes or changes uncovers whatever lies under it.
+        match &before {
+            Some(before) => list.damage(before, &self.renderer, &mut self.changed),
+            None if list.items().is_empty() => {}
+            None => self.changed.make_full(),
         }
         self.overlay = Some((list, arc));
         self.overlay_spare = before;

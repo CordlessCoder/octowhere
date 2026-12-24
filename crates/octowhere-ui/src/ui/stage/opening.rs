@@ -7,6 +7,7 @@ use super::{
 use crate::ui::{
     clock_screen,
     gesture::Micros,
+    motion::{self, build},
     screens::Screen,
     startup::{self, Phase, Replay, Report, Startup},
 };
@@ -50,8 +51,14 @@ impl Stage {
                 if !entry {
                     self.settle_clock(now);
                 }
-                self.clock_types_in = after_card;
-                self.clock_builds_gauge = entry;
+                let builds = entry && self.build_clock(now, now);
+                if builds {
+                    // The gauge builds in too, once the big parts show.
+                    let big = Micros::from(build::BIG) * motion::STEP;
+                    self.charge.enter(now + big);
+                }
+                self.clock_types_in = after_card && !builds;
+                self.clock_builds_gauge = entry && !builds;
                 self.level = level;
                 level
             }
@@ -119,6 +126,7 @@ impl Stage {
             Replay::Good => self.last_boot.clone().unwrap_or_default().replay(now),
             Replay::Failing(part) => Startup::demo(part, now),
         };
+        self.cut = None;
         self.show(Screen::Clock);
         self.startup_due = startup.next_change(now);
         self.startup_view = startup.view(now);

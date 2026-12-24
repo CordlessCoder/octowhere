@@ -12,6 +12,7 @@ use octowhere_ui::{
         compass::CompassView,
         compass_screen::{Accents, CENTER as COMPASS_CENTER},
         gesture::{LIFT_GRACE, Micros, SILENT_LIFT},
+        motion::{STEP, build},
         screens::Screen,
         stage::{Input, Motion, Sensors, Stage, Touch, TouchGesture},
         startup::{Outcome, Part},
@@ -1724,7 +1725,7 @@ fn a_touch_during_the_identity_goes_to_the_settled_clock_and_is_not_a_swipe() {
 }
 
 #[test]
-fn after_the_card_the_clock_runs_its_entry_and_types_its_time_in() {
+fn after_the_card_the_clock_builds_in_whole() {
     let mut driver = Driver::starting();
     driver.sensors(
         sensors(
@@ -1738,11 +1739,17 @@ fn after_the_card_the_clock_runs_its_entry_and_types_its_time_in() {
     while driver.stage.starting_up() {
         driver.step(Input::default());
     }
+    let bars = render(&driver.stage).pixel(Point::new(10, 233));
+    assert_eq!(bars, Some(chrome::PURPLE));
     let accents = driver.stage.clock_accents();
-    assert!(
-        accents.time < u8::MAX && accents.icon_rows < 5,
-        "{accents:?}"
-    );
+    // All but the gauge, which builds in once the bars have gone.
+    let whole = ClockAccents {
+        breath: accents.breath,
+        bands: accents.bands,
+        exposed: accents.exposed,
+        ..ClockAccents::FULL
+    };
+    assert_eq!(accents, whole);
 }
 
 #[test]
@@ -2934,12 +2941,11 @@ fn after_the_start_up_the_gauge_builds_in_from_the_middle() {
             );
             whole
         };
-        let mut shown = step(&mut driver);
         for _ in 0..400 {
             if !driver.stage.starting_up() {
                 break;
             }
-            shown = step(&mut driver);
+            step(&mut driver);
         }
         assert!(!driver.stage.starting_up());
         // The fill runs from x 265 to 415 at 87 %, on rows 284 to 307.
@@ -2947,12 +2953,8 @@ fn after_the_start_up_the_gauge_builds_in_from_the_middle() {
             xs.filter(|&x| fb.pixel(Point::new(x, 295)) == Some(chrome::BLACK))
                 .count()
         };
-        assert_eq!(
-            dark(&shown, 265..415),
-            150,
-            "{charging}: the fill starts empty"
-        );
-        let handed_over = driver.now();
+        // It starts as the face's big parts show, under cells that are gone by its first frames.
+        let handed_over = driver.now() + Micros::from(build::BIG) * STEP;
         let mut at = |driver: &mut Driver, after: Micros| {
             let mut shown = None;
             while driver.now() < handed_over + after {
@@ -2961,17 +2963,17 @@ fn after_the_start_up_the_gauge_builds_in_from_the_middle() {
             shown.unwrap()
         };
         if charging {
-            let seeded = at(&mut driver, 160_000 + 150_000);
+            let seeded = at(&mut driver, 180_000);
             assert!(dark(&seeded, 330..360) < 30, "a seed grows in the middle");
             assert_eq!(dark(&seeded, 265..300), 35, "with nothing at the ends yet");
-            let built = at(&mut driver, 160_000 + 1_000_000);
+            let built = at(&mut driver, 1_000_000);
             assert_ne!(built.pixel(Point::new(265, 295)), Some(chrome::BLACK));
             assert!(dark(&built, 265..415) > 0, "the slices reach the start");
         } else {
-            let growing = at(&mut driver, 160_000 + 250_000);
+            let growing = at(&mut driver, 270_000);
             assert_eq!(dark(&growing, 320..360), 0, "the middle is solid");
             assert_eq!(dark(&growing, 265..280), 15, "with nothing beside it");
-            let grown = at(&mut driver, 160_000 + 600_000);
+            let grown = at(&mut driver, 600_000);
             assert_eq!(dark(&grown, 265..415), 0, "the solid fills it");
         }
     }

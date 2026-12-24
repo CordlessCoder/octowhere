@@ -7,12 +7,12 @@ use std::{cell::RefCell, rc::Rc};
 
 use embedded_graphics::prelude::Point;
 use octowhere_ui::{
-    chrome::{Clip, Dirty, FB},
+    chrome::{self, Clip, Dirty, FB},
     ui::{
         group::view::{Done, End, MeshView, Phase, Position, Reason, Refusal, Refused, Role},
         rest::{Rest, Timeout},
-        screens::{PeripheralState, Screen},
-        stage::{Key, Stage},
+        screens::{Gnss, GnssHealth, PeripheralState, Screen},
+        stage::{Key, Sensors, Stage},
     },
 };
 use octowhere_ui_script::{
@@ -132,11 +132,66 @@ fn a_member_added_offers_another_while_the_group_has_room() {
     until(&mut driver, |driver| {
         phase(driver).is_some_and(Phase::is_final)
     });
-    driver.wait(100_000);
+    driver.wait(1_000_000);
     assert!(shows(&driver, "ADD ANOTHER"), "{:?}", shown(&driver));
     tap(&mut driver, 233, 328);
     assert_eq!(view(&driver).sessions, 2);
     assert_eq!(phase(&driver), Some(Phase::Searching));
+}
+
+/// The tick covers the result for a moment, so a tap on it must not reach what it hides.
+#[test]
+fn a_pairing_done_shows_its_tick_and_a_tap_only_ends_it() {
+    let mut driver = adding_at_the_code();
+    accept(&mut driver);
+    until(&mut driver, |driver| {
+        phase(driver).is_some_and(Phase::is_final)
+    });
+    let field = |driver: &Driver| {
+        let mut fb = FB::boxed();
+        driver.stage.draw(&mut *fb);
+        fb.pixel(Point::new(233, 40))
+    };
+    assert_eq!(field(&driver), Some(chrome::LIME));
+    driver.wait(200_000);
+    assert_eq!(field(&driver), Some(chrome::LIME));
+    driver.tap(Point::new(233, 328));
+    assert!(!driver.stage.is_changing(), "the tap ends it");
+    assert_eq!(view(&driver).sessions, 1, "and does nothing else");
+    tap(&mut driver, 233, 328);
+    assert_eq!(view(&driver).sessions, 2);
+}
+
+/// A notice opens in its colour over whatever showed, which the group screens draw from a list
+/// that the drawer's takes the place of.
+#[test]
+fn a_notice_opens_over_the_group_screen_it_came_over() {
+    let mut driver = hub(Some(8));
+    driver.sensors(Sensors {
+        gnss: Gnss {
+            health: GnssHealth {
+                recovering: true,
+                ..GnssHealth::default()
+            },
+            ..Gnss::default()
+        },
+        ..Sensors::default()
+    });
+    driver.wait(1_000_000);
+    let top = |driver: &Driver| {
+        let mut fb = FB::boxed();
+        driver.stage.draw(&mut *fb);
+        fb.buffer()[..466 * 2 * 110].to_vec()
+    };
+    let before = top(&driver);
+    driver.tap(Point::new(233, 360));
+    assert!(driver.stage.drawer().is_some());
+    assert!(
+        top(&driver) == before,
+        "the group screen went before the colour covered it"
+    );
+    driver.settle();
+    assert!(top(&driver) != before);
 }
 
 #[test]

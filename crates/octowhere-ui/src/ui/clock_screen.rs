@@ -17,6 +17,7 @@ use super::{
     charging,
     clock::{ClockState, ClockView, DateTime, ZoneMode, ZoneState},
     icon::{self, Glyph, Tile},
+    motion::build,
     reveal::{Reveal, draw_revealed, revealed_bounds},
     scatter::{Changes, Field, Law, Look, Scatter, Tones},
     screens::Battery,
@@ -24,7 +25,7 @@ use super::{
 };
 use crate::chrome::{
     self, Color, CoverageTarget, DISPLAY, FontdueRenderer, MONO, MONO_BOLD, MONO_HEAVY,
-    OnBackground, SANS,
+    OnBackground, SANS, Window,
 };
 
 const CENTER: Point = Point::new(233, 233);
@@ -113,6 +114,11 @@ const SCATTER_LEVEL: u8 = 125;
 /// The chance at which the scatter's marks take its brighter purples: the densest tenth of its
 /// marks lie at it or above.
 const DENSE: f32 = 0.8;
+/// While the face builds in: the row the hours stretch about, the part of the band that fills in
+/// a cell at a time, and how bright its hairlines and outlines are.
+const BUILD_MIDDLE: i32 = 138;
+const BUILD_SMALL: Rectangle = Rectangle::new(Point::new(258, 198), Size::new(208, 120));
+const BUILD_HAIR_LEVEL: u8 = 101;
 const GNSS: Glyph = [0b00100, 0b01010, 0b10101, 0b01010, 0b00100];
 const RTC: Glyph = [0b11111, 0b10001, 0b10101, 0b10001, 0b11111];
 const STOPPED: Glyph = [0b01010, 0b01010, 0b01010, 0b01010, 0b01010];
@@ -918,6 +924,64 @@ where
     }
     if let Some((hour, open)) = parts.rail.filter(|_| target.visible(&RAIL)) {
         draw_rail(hour, open, target)?;
+    }
+    Ok(())
+}
+
+/// Draws `step` of the face building in, before [`build::WHOLE`].
+pub fn draw_building<D>(
+    view: &ClockView,
+    supply: Option<Battery>,
+    accents: Accents,
+    step: u32,
+    font: &FontdueRenderer<'static, Color>,
+    target: &mut D,
+) -> Result<(), D::Error>
+where
+    D: CoverageTarget<Color = Color>,
+{
+    let parts = parts(&(*view, supply, accents), font);
+    let hours = parts.hours.as_ref().map(|digits| hours(font, digits));
+    let (glyph, color, rows) = parts.icon;
+    let faint = chrome::shade(parts.band, BUILD_HAIR_LEVEL);
+    if step >= build::BIG {
+        super::screens::clear(target)?;
+        draw(view, supply, accents, font, target)?;
+        for area in [
+            Rectangle::new(Point::zero(), Size::new(466, BAND_ROWS.start as u32)),
+            Rectangle::new(
+                Point::new(0, BAND_ROWS.end),
+                Size::new(466, (466 - BAND_ROWS.end) as u32),
+            ),
+        ] {
+            build::cover(step, area, chrome::BLACK, target)?;
+        }
+        build::cover(step, BUILD_SMALL, parts.band, target)?;
+        // The hours and the icon are among the big parts, and the cells above went over them.
+        if let (Some((style, pen)), Some(digits)) = (hours, &parts.hours) {
+            style.draw_on_baseline(digits, pen, target)?;
+        }
+        return TILE.draw(glyph, color, rows, target);
+    }
+    super::screens::clear(target)?;
+    if step == build::OUTLINE {
+        build::draw_outline(&BAND_ROWS, faint, target)?;
+        if let (Some((mut style, pen)), Some(digits)) = (hours, &parts.hours) {
+            style.text_color = faint;
+            style.draw_hollow_on_baseline(digits, pen, 2, target)?;
+        }
+        return TILE.draw(glyph, faint, 0, target);
+    }
+    build::draw_bars(step, &BAND_ROWS, faint, target)?;
+    if step >= build::SNAP {
+        let above = Rectangle::new(Point::zero(), Size::new(466, BAND_ROWS.start as u32));
+        let above = &mut Window::new(target, Point::zero(), above);
+        let tall = &mut build::Tall::at(step, BUILD_MIDDLE, above);
+        if let (Some((mut style, pen)), Some(digits)) = (hours, &parts.hours) {
+            style.text_color = chrome::PURPLE;
+            style.draw_on_baseline(digits, pen, tall)?;
+        }
+        TILE.draw(glyph, chrome::PURPLE, rows, tall)?;
     }
     Ok(())
 }

@@ -2,6 +2,7 @@
 //! to be redrawn. The frame loop feeds it readings and draws it, and acts on the effects it
 //! returns. It never touches a device, so the host drives it the same way.
 
+mod cut;
 mod damage;
 mod entry;
 mod opening;
@@ -22,7 +23,7 @@ use super::{
     compass_screen::{Accents, DialFootprint},
     drawer::{self, Drawer},
     events::{self, Events},
-    gesture::{GestureTracker, Micros, SILENT_LIFT},
+    gesture::{GestureEvent, GestureTracker, Micros, SILENT_LIFT},
     group::{
         self,
         layout::List,
@@ -48,6 +49,7 @@ use crate::{
 };
 
 use self::{
+    cut::Cut,
     entry::{ClockSettled, CompassSettled},
     overlay::{MembersFrom, TOAST_FOR, Toast, new_list},
     routing::{Grid, Route},
@@ -277,6 +279,8 @@ pub struct Stage {
     /// A list to build the drawer into next. Lists are kilobytes, so they are swapped rather than
     /// copied.
     drawer_spare: Option<alloc::boxed::Box<List>>,
+    /// A sequence of cuts taking the whole panel, while one runs.
+    cut: Option<Cut>,
     toast: Option<Toast>,
     /// An event to tell of once the finger that was down when it came lifts.
     held_toast: Option<events::Id>,
@@ -400,6 +404,7 @@ impl Stage {
             drawer_sheet: Sheet::new(board::LCD_HEIGHT as i32),
             drawer_list: None,
             drawer_spare: None,
+            cut: None,
             toast: None,
             held_toast: None,
             overlay: None,
@@ -709,7 +714,7 @@ impl Stage {
 
     /// Whether the drawer is open and at rest, when it is all that draws.
     fn drawer_covers(&self) -> bool {
-        self.drawer.is_some() && self.drawer_sheet.is_open()
+        self.drawer.is_some() && self.drawer_sheet.is_open() && !self.opens_over()
     }
 
     /// Whether the faces show: nothing the panel opened, nor the panel or the drawer open over
@@ -913,6 +918,7 @@ impl Stage {
             (self.raw_touch[0].is_some() && now.saturating_sub(self.touched_at) >= SILENT_LIFT)
                 .then_some(Touch::Contacts([None; 2]))
         });
+        let was_down = self.raw_touch[0].is_some();
         if let Some(touch) = touch {
             self.raw_touch = match touch {
                 Touch::Contacts(contacts) => contacts,
@@ -958,7 +964,14 @@ impl Stage {
             self.page.is_some(),
             self.drawer_sheet.offset(),
         );
+        if contact && !was_down {
+            self.skip_paired();
+        }
         let event = self.gesture(touch, now);
+        if matches!(event, GestureEvent::Down(_)) {
+            // A sequence never holds up what the user does next.
+            self.end_cut();
+        }
         let mut effects = Effects::default();
         self.step_toast(&event, now, &mut update);
         if self.toast_tapped(&event, now) {
@@ -1121,6 +1134,7 @@ impl Stage {
             self.members_from = None;
         }
         self.track_overlay(now);
+        self.step_cut(now);
 
         let moved = current != previous
             || self.pager.is_moving()
@@ -1189,6 +1203,9 @@ impl Stage {
                 .expect("drawing the power-off confirmation failed");
             return;
         }
+        if self.draw_cut(target) {
+            return;
+        }
         if self.drawer_covers()
             && let Some(list) = &self.drawer_list
         {
@@ -1223,6 +1240,15 @@ impl Stage {
             )
             .expect("drawing the drawer failed");
         }
+        self.draw_overlay(target);
+    }
+
+    /// Draws the toast and the unread arc over what shows.
+    fn draw_overlay<D>(&self, target: &mut D)
+    where
+        D: CoverageTarget<Color = Color>,
+        D::Error: core::fmt::Debug,
+    {
         if let Some((list, arc)) = &self.overlay {
             list.draw(&self.renderer, target)
                 .expect("drawing the toast failed");

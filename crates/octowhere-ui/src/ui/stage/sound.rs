@@ -73,7 +73,10 @@ impl Stage {
         match pairing.phase {
             Phase::Ended(End::Cancelled) => {}
             Phase::Ended(_) => self.ring(Cue::PairingFailed, now, update),
-            _ => self.ring(Cue::Paired, now, update),
+            _ => {
+                self.ring(Cue::Paired, now, update);
+                self.mark_paired(now);
+            }
         }
     }
 

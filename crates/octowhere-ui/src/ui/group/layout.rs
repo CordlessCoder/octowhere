@@ -397,6 +397,30 @@ impl List {
         self.push(Shape::Text(text));
     }
 
+    /// Keeps the first `count` items.
+    pub fn truncate(&mut self, count: usize) {
+        self.laid = Laid::default();
+        self.items.truncate(count);
+    }
+
+    /// Fills the first item, a box, with `ground`, and draws everything on it in black.
+    pub fn knock_out(&mut self, ground: Color) {
+        self.laid = Laid::default();
+        for (index, item) in self.items.iter_mut().enumerate() {
+            match &mut item.shape {
+                Shape::Text(text) => (text.color, text.on) = (chrome::BLACK, ground),
+                Shape::Boxed(_, outline, fill) => {
+                    *outline = if index == 0 { ground } else { chrome::BLACK };
+                    *fill = ground;
+                }
+                Shape::Fill(_, color) | Shape::Glyph(_, color) => *color = chrome::BLACK,
+                Shape::Path(path) | Shape::Polygon(path) => path.color = chrome::BLACK,
+                Shape::Arc(arc) => arc.color = chrome::BLACK,
+                Shape::Turned(turned) => turned.color = chrome::BLACK,
+            }
+        }
+    }
+
     /// Moves every item from the `start`th on, and its clip, `dx` pixels across, as a page that
     /// slides sideways.
     pub fn shift_from(&mut self, start: usize, dx: i32) {
@@ -446,6 +470,47 @@ impl List {
             }
         }
         Ok(())
+    }
+
+    /// Draws the list with its heading, the largest text in `rows`, in `color`, hollow or solid,
+    /// and unless `whole` with nothing below that heading.
+    pub fn draw_heading<D: CoverageTarget<Color = Color>>(
+        &self,
+        rows: core::ops::Range<i32>,
+        (color, hollow): (Color, bool),
+        whole: bool,
+        font: &FontdueRenderer<'static, Color>,
+        target: &mut D,
+    ) -> Result<(), D::Error> {
+        let heading = self
+            .items
+            .iter()
+            .filter_map(|item| match &item.shape {
+                Shape::Text(text) if rows.contains(&i32::from(text.y)) => Some(text),
+                _ => None,
+            })
+            .max_by_key(|text| text.size);
+        let Some(heading) = heading else {
+            return self.draw(font, target);
+        };
+        let mut style = heading.style(font);
+        let pen = heading.pen(&style);
+        let ink = style.baseline_bounds(&heading.text, pen);
+        let bottom = ink.top_left.y + ink.size.height as i32;
+        for item in &self.items {
+            let below = bounds(item, font).top_left.y >= bottom;
+            let is_heading = matches!(&item.shape, Shape::Text(text) if text == heading);
+            if is_heading || (below && !whole) {
+                continue;
+            }
+            draw_shape(&item.shape, font, target)?;
+        }
+        style.text_color = color;
+        if hollow {
+            style.draw_hollow_on_baseline(&heading.text, pen, 1, target)
+        } else {
+            style.draw_on_baseline(&heading.text, pen, target)
+        }
     }
 
     /// Marks in `damage` what differs between `before` and this list: everything either list

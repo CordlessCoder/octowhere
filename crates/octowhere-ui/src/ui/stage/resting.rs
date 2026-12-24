@@ -75,6 +75,7 @@ impl Stage {
                     Rest::Dimmed { .. } | Rest::Darkening { .. } => now + rest::WAKE_FADE,
                     Rest::Awake => now,
                 };
+                self.cut = None;
                 self.power_off = Some(PowerOff::new(shown, prior));
                 self.changed.make_full();
             }
@@ -138,6 +139,7 @@ impl Stage {
             Rest::AlwaysOn | Rest::Off => {
                 self.drop_drag(now);
                 self.close_drawer();
+                self.cut = None;
                 self.toast = None;
                 self.fade = None;
                 if to == Rest::AlwaysOn {
@@ -354,8 +356,8 @@ impl Stage {
     }
 
     /// Wakes the screen for the user, by a contact, a double tap or the key. From the always-on
-    /// face or off it wakes onto the face that showed, which runs its entry, or from the panel
-    /// or a page onto the clock face. The level comes back to the stored one, so an unsaved
+    /// face or off it wakes onto the face that showed, which builds in or runs its entry, or from
+    /// the panel or a page onto the clock face. The level comes back to the stored one, so an unsaved
     /// brightness goes with any other edit.
     pub(super) fn wake(&mut self, now: Micros, update: &mut Update) {
         let hidden = matches!(self.rest, Rest::AlwaysOn | Rest::Off);
@@ -368,6 +370,7 @@ impl Stage {
         } else {
             self.face(self.screen);
         }
+        self.build_clock(self.entry_from, now);
     }
 
     /// Fades from the level that shows to `to`, starting at `start`.

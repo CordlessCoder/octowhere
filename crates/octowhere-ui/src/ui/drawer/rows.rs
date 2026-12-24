@@ -557,6 +557,17 @@ fn message_toast(list: &mut List, look: &Look) {
     ));
 }
 
+/// The colour a toast arrives in: its event's, or for a message the one that marks it new.
+#[must_use]
+pub fn toast_color(event: &Event, context: &Context) -> Color {
+    let look = look(event, context);
+    if matches!(event.kind, Kind::Messages { .. }) {
+        chrome::VIOLET
+    } else {
+        look.color
+    }
+}
+
 /// Where an event's detail puts DISMISS. A removal's detail places its own buttons.
 #[must_use]
 pub fn dismiss_button(event: &Event) -> Option<Rectangle> {

@@ -1,0 +1,148 @@
+//! A notice arriving over the face, and the screen it opens onto when it is tapped: guide lines
+//! along its edges, then the box flickering between solid and outline until it holds; and on a
+//! tap, its colour taking the panel in three cuts before the drawer shows, first inverted.
+
+use embedded_graphics::{
+    Pixel,
+    draw_target::DrawTarget,
+    prelude::{Dimensions, Point, RgbColor, Size},
+    primitives::Rectangle,
+};
+
+use crate::{
+    board,
+    chrome::{self, Color, CoverageTarget},
+    ui::group::layout::List,
+};
+
+const WIDTH: i32 = board::LCD_WIDTH as i32;
+const HEIGHT: i32 = board::LCD_HEIGHT as i32;
+
+/// The step a notice shows as it is from.
+pub const ARRIVED: u32 = 10;
+/// How far outside the box each outline of the two outline steps stands.
+const ECHOES: [i32; 4] = [0, 7, 14, 21];
+
+/// Turns `list`, which draws a notice in `area`, into `step` of its arrival in `color`.
+pub fn arrive(list: &mut List, area: Rectangle, color: Color, step: u32) {
+    let (left, top) = (area.top_left.x, area.top_left.y);
+    let (right, bottom) = (
+        left + area.size.width as i32 - 1,
+        top + area.size.height as i32 - 1,
+    );
+    let across = |y| Rectangle::new(Point::new(0, y), Size::new(WIDTH as u32, 1));
+    let down = |x| Rectangle::new(Point::new(x, 0), Size::new(1, HEIGHT as u32));
+    let echoes = match step {
+        0 => {
+            list.truncate(0);
+            for line in [across(top), across(bottom), down(left), down(right)] {
+                list.fill(line, color);
+            }
+            return;
+        }
+        2 => &ECHOES[..],
+        9 => &ECHOES[..2],
+        ARRIVED.. => return,
+        _ => {
+            list.knock_out(color);
+            return;
+        }
+    };
+    list.truncate(0);
+    list.fill(area, chrome::BLACK);
+    for &echo in echoes {
+        let ring = area.offset(echo);
+        let (x, y) = (ring.top_left.x, ring.top_left.y);
+        let Size { width, height } = ring.size;
+        for side in [
+            Rectangle::new(Point::new(x, y), Size::new(width, 1)),
+            Rectangle::new(Point::new(x, y + height as i32 - 1), Size::new(width, 1)),
+            Rectangle::new(Point::new(x, y), Size::new(1, height)),
+            Rectangle::new(Point::new(x + width as i32 - 1, y), Size::new(1, height)),
+        ] {
+            list.fill(side, color);
+        }
+    }
+}
+
+/// The step of an opening that its colour covers the panel on, the one that shows the drawer
+/// inverted, and the one it shows as it is on.
+pub const COVERED: u32 = 3;
+pub const INVERTED: u32 = 4;
+pub const OPENED: u32 = 5;
+
+/// What an opening's colour covers at `step`, before [`COVERED`]: nothing, a band about the
+/// notice, then all below.
+#[must_use]
+pub fn flood(step: u32, area: Rectangle) -> Option<Rectangle> {
+    let (top, bottom) = match step {
+        0 => return None,
+        1 => (
+            area.top_left.y - 40,
+            area.top_left.y + area.size.height as i32 + 20,
+        ),
+        2 => (120, HEIGHT),
+        _ => (0, HEIGHT),
+    };
+    Some(Rectangle::new(
+        Point::new(0, top),
+        Size::new(WIDTH as u32, (bottom - top) as u32),
+    ))
+}
+
+/// A view of `parent` with what is lit drawn black, and what is black or faint in `ground`.
+pub struct Inverted<'a, T> {
+    parent: &'a mut T,
+    ground: Color,
+}
+
+impl<'a, T> Inverted<'a, T> {
+    pub fn new(parent: &'a mut T, ground: Color) -> Self {
+        Self { parent, ground }
+    }
+
+    fn turned(&self, color: Color) -> Color {
+        // Half of each channel's most: the scatters and the rules are fainter.
+        let lit = color.r() > Color::MAX_R / 2
+            || color.g() > Color::MAX_G / 2
+            || color.b() > Color::MAX_B / 2;
+        if lit { chrome::BLACK } else { self.ground }
+    }
+}
+
+impl<T: DrawTarget> Dimensions for Inverted<'_, T> {
+    fn bounding_box(&self) -> Rectangle {
+        self.parent.bounding_box()
+    }
+}
+
+impl<T: DrawTarget<Color = Color>> DrawTarget for Inverted<'_, T> {
+    type Color = Color;
+    type Error = T::Error;
+
+    fn draw_iter<I>(&mut self, pixels: I) -> Result<(), Self::Error>
+    where
+        I: IntoIterator<Item = Pixel<Color>>,
+    {
+        for Pixel(point, color) in pixels {
+            self.fill_solid(&Rectangle::new(point, Size::new_equal(1)), color)?;
+        }
+        Ok(())
+    }
+
+    fn fill_solid(&mut self, area: &Rectangle, color: Color) -> Result<(), Self::Error> {
+        let color = self.turned(color);
+        self.parent.fill_solid(area, color)
+    }
+}
+
+impl<T: CoverageTarget<Color = Color>> CoverageTarget for Inverted<'_, T> {
+    fn visible(&self, area: &Rectangle) -> bool {
+        self.parent.visible(area)
+    }
+
+    fn blend_row(&mut self, x: i32, y: i32, coverage: &[u8], color: Color) {
+        let color = self.turned(color);
+        self.parent.blend_row(x, y, coverage, color);
+    }
+}

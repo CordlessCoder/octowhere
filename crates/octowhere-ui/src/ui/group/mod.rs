@@ -42,7 +42,7 @@ const JOIN: Glyph = [0b10000, 0b01000, 0b11111, 0b01000, 0b10000];
 const CODE: Glyph = [0b11011, 0b10001, 0b00100, 0b10001, 0b11011];
 const WAIT: Glyph = [0b11111, 0b00100, 0b00100, 0b00100, 0b11111];
 const TRANSFER: Glyph = [0b00100, 0b01110, 0b10101, 0b00100, 0b00100];
-const DONE: Glyph = [0b00001, 0b00010, 0b10100, 0b01000, 0b00000];
+pub(crate) const DONE: Glyph = [0b00001, 0b00010, 0b10100, 0b01000, 0b00000];
 const FAULT: Glyph = [0b10001, 0b01010, 0b00100, 0b01010, 0b10001];
 
 const CENTRE: i32 = 233;
@@ -456,6 +456,26 @@ impl Flow {
             Screen::RemoveUnavailable { gone, .. } => *gone = true,
             _ => {}
         }
+    }
+
+    /// Whether it shows the result of the pairing it started, once that is stored on both devices.
+    #[must_use]
+    pub fn shows_paired(&self, mesh: &MeshView) -> bool {
+        let Screen::Pairing(session) = &self.screen else {
+            return false;
+        };
+        session.view(mesh).is_some_and(|pairing| {
+            matches!(
+                pairing.phase,
+                Phase::Done(
+                    Done::Added { .. }
+                        | Done::Joined {
+                            confirmed: true,
+                            ..
+                        }
+                )
+            )
+        })
     }
 
     /// Whether a pairing under way should hold the screen awake.

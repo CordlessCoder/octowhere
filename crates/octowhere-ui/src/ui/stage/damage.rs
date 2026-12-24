@@ -25,14 +25,17 @@ impl Stage {
             && self.drawer.is_none()
             && view.wipe.is_none();
         let faces_only = self.page.is_none() && self.sheet.is_closed() && self.drawer.is_none();
-        let drawer_open = self.drawer_sheet.is_open()
+        // A notice opening over the group screens still shows them, from their list.
+        let group_under = self.opens_over() && group_list.is_some();
+        let drawer_open = !group_under
+            && self.drawer_sheet.is_open()
             && self
                 .drawer
                 .as_ref()
                 .is_some_and(|drawer| !drawer.is_moving());
         let drawn = if drawer_open && self.drawer_list.is_some() {
             Some(Drawn::Drawer)
-        } else if self.drawer.is_some() {
+        } else if self.drawer.is_some() && !group_under {
             None
         } else if faces_settled && self.screen == Screen::Compass {
             Some(Drawn::Compass(self.peripherals.compass, self.accents))
