@@ -250,6 +250,8 @@ pub struct Stage {
     /// When the timeout timer last restarted, and the heading then.
     active_since: Micros,
     heading_anchor: Option<u16>,
+    /// The calibration's percentage when the timer last restarted.
+    calibration_anchor: u8,
     /// The level the display shows while awake, which the dim and the always-on face are taken
     /// from.
     level: u8,
@@ -412,6 +414,7 @@ impl Stage {
             rest: Rest::Awake,
             active_since: 0,
             heading_anchor: None,
+            calibration_anchor: 0,
             level: peripherals.brightness,
             shown_level: peripherals.brightness,
             fade: None,
@@ -730,6 +733,18 @@ impl Stage {
             .drawer_list
             .as_ref()
             .map_or(&[][..], |list| list.items());
+        items.iter().filter_map(|item| match &item.shape {
+            group::layout::Shape::Text(text) => Some(text.text.as_str()),
+            _ => None,
+        })
+    }
+
+    /// The text of the toast at the last step, for tests and tools to read.
+    pub fn toast_text(&self) -> impl Iterator<Item = &str> {
+        let items = self
+            .overlay
+            .as_ref()
+            .map_or(&[][..], |(list, _)| list.items());
         items.iter().filter_map(|item| match &item.shape {
             group::layout::Shape::Text(text) => Some(text.text.as_str()),
             _ => None,
@@ -1221,7 +1236,8 @@ impl Stage {
         // A pairing holds the screen awake until it ends.
         let pairing =
             matches!(&self.page, Some((Page::Group(flow), _)) if flow.holds_awake(&self.mesh));
-        if contact || cover || moved || pairing || self.heading_moved(face_shows) {
+        let turned = self.heading_moved(face_shows) || self.calibration_moved(face_shows);
+        if contact || cover || moved || pairing || turned {
             self.restart(now);
         }
         if let (Rest::Awake, Some(timeout)) = (self.rest, self.peripherals.timeout.duration())

@@ -427,6 +427,18 @@ impl Stage {
     pub(super) fn restart(&mut self, now: Micros) {
         self.active_since = now;
         self.heading_anchor = self.peripherals.compass.heading_decidegrees;
+        self.calibration_anchor = self.peripherals.compass.calibration_percent;
+    }
+
+    /// Whether a face that asks for the compass to be turned has seen it turn: the calibration
+    /// got further.
+    pub(super) fn calibration_moved(&mut self, face_shows: bool) -> bool {
+        let percent = self.peripherals.compass.calibration_percent;
+        // One started again counts from where it is.
+        self.calibration_anchor = self.calibration_anchor.min(percent);
+        face_shows
+            && matches!(self.screen, Screen::Compass | Screen::Members)
+            && percent > self.calibration_anchor
     }
 
     /// Whether the compass shows and its heading has turned far enough to count as use.
