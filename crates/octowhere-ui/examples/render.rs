@@ -370,6 +370,18 @@ fn settings_frames() -> Vec<(String, Stage)> {
     open_device(&mut device_end);
     scroll_to_end(&mut device_end);
     frames.push(("panel-device-end".into(), device_end.stage));
+    let mut compass = open();
+    compass.motion(Motion {
+        compass: CompassView {
+            calibration_percent: 100,
+            heading_decidegrees: Some(470),
+            ..calibrating
+        },
+    });
+    compass.swipe(Point::new(380, 250), Point::new(80, 250), 300_000);
+    compass.settle();
+    tap(&mut compass, 233, 110);
+    frames.push(("settings-compass".into(), compass.stage));
     let mut sound = open();
     open_device(&mut sound);
     scroll_to_end(&mut sound);

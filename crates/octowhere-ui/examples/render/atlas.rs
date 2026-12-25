@@ -92,6 +92,7 @@ const SECTIONS: &[(&str, &[(&str, &str)])] = &[
             ("settings-brightness", "BRIGHTNESS"),
             ("settings-timeout", "TIMEOUT"),
             ("settings-always-on", "ALWAYS ON"),
+            ("settings-compass", "COMPASS / AGAIN"),
             ("panel-device", "DEVICE"),
             ("panel-device-end", "DEVICE / END"),
             ("settings-sound", "SOUND"),
