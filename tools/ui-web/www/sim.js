@@ -29,6 +29,9 @@ const template = document.getElementById("unit-template");
 const held = { power: false, boot: false, cover: false };
 const pointer = { down: false, x: 0, y: 0, id: null };
 let wasm;
+// The module's time, in ms. It stops while the page is hidden, and runs slowed as `pace` has it.
+let clock = 0;
+let pace = 1;
 let lastStatus = -1;
 // Each device's elements: its glass, the damage view over it, its keys and its powered-off
 // cover.
@@ -71,7 +74,7 @@ function hold(name, source, down) {
   const now = set.size > 0;
   if (now === held[name]) return;
   held[name] = now;
-  since[name] = now ? performance.now() : undefined;
+  since[name] = now ? clock : undefined;
   const bezel = units[selected]?.root;
   for (const element of document.querySelectorAll(`[data-key="${name}"], [data-hold="${name}"]`)) {
     const key = element.closest(".unit");
@@ -129,7 +132,7 @@ function showProgress() {
   const off = lastStatus >= 0 && (lastStatus & 16) !== 0;
   for (const name of ["power", "boot"]) {
     const length = off && name === "power" ? POWER_ON_MS : LONG_MS;
-    const part = held[name] ? Math.min(1, (performance.now() - since[name]) / length) : 0;
+    const part = held[name] ? Math.min(1, (clock - since[name]) / length) : 0;
     for (const bar of document.querySelectorAll(`[data-hold="${name}"] .progress`)) {
       bar.style.width = `${part * 100}%`;
     }
@@ -739,6 +742,9 @@ document.addEventListener("keydown", (event) => {
       showCorners();
     },
     p: screenshot,
+    ",": () => setPace(pace === 1 ? 0.1 : 1),
+    ".": stepOne,
+    s: () => soundOn.click(),
   };
   if (several) {
     // A finger stays with the device it went down on.
@@ -906,16 +912,28 @@ function showStatus(status) {
 // first load.
 let audio;
 let playing;
-for (const type of ["pointerdown", "keydown"]) {
+// Safari takes a touch as leave only once it ends.
+for (const type of ["pointerdown", "pointerup", "click", "keydown"]) {
   addEventListener(type, () => {
     audio ??= new AudioContext();
-    if (audio.state === "suspended") audio.resume();
+    if (audio.state !== "running") audio.resume();
   });
 }
 
+const soundOn = document.getElementById("sound-on");
+const soundLast = document.getElementById("sound-last");
+soundOn.addEventListener("change", () => {
+  if (!soundOn.checked) playing?.stop();
+});
+
 function playSound() {
   const count = wasm.take_sound();
-  if (!count || audio?.state !== "running") return;
+  if (!count) return;
+  wasm.describe_sound();
+  const heard = soundOn.checked && audio?.state === "running";
+  const why = heard ? "" : soundOn.checked ? "  /  TOUCH THE PAGE TO HEAR SOUNDS" : "  /  NOT PLAYED";
+  soundLast.textContent = `${readText().replaceAll("-", " ").toUpperCase()}${why}`;
+  if (!heard) return;
   const buffer = audio.createBuffer(1, count, wasm.sample_rate());
   buffer.copyToChannel(new Float32Array(wasm.memory.buffer, wasm.sound(), count), 0);
   playing?.stop();
@@ -960,10 +978,41 @@ function startDevices(count, startUp) {
   DeviceMap.reset(count);
 }
 
+const paceButtons = document.querySelectorAll("#pace button");
+
+function setPace(value) {
+  pace = value;
+  for (const button of paceButtons) {
+    button.setAttribute("aria-checked", String(Number(button.dataset.value) === pace));
+  }
+}
+for (const button of paceButtons) button.addEventListener("click", () => setPace(Number(button.dataset.value)));
+
+// The device's cuts, and the most a frame takes the module on by: a page that was hidden goes on
+// from where it was, rather than run the time it missed at once.
+const PICTURE_MS = 1000 / 30;
+const LONGEST_MS = 250;
+let stepping = 0;
+
+function stepOne() {
+  setPace(0);
+  stepping += PICTURE_MS;
+}
+document.getElementById("step-one").addEventListener("click", stepOne);
+
 let lastSync = 0;
 let lastLog = 0;
+let lastFrame;
 
-function frame(now) {
+function frame(at) {
+  clock += Math.min(LONGEST_MS, at - (lastFrame ?? at)) * pace + stepping;
+  stepping = 0;
+  lastFrame = at;
+  step(clock);
+  requestAnimationFrame(frame);
+}
+
+function step(now) {
   const controls = (held.power ? 1 : 0) | (held.boot ? 2 : 0) | (held.cover ? 4 : 0);
   const changed = wasm.step(now, Date.now() / 1000, pointer.x, pointer.y, pointer.down ? 1 : 0, controls);
   playSound();
@@ -995,7 +1044,6 @@ function frame(now) {
     DeviceMap.show();
     lastLog = now;
   }
-  requestAnimationFrame(frame);
 }
 
 // A page opened from disk may not fetch, but may still run scripts beside it, so the build

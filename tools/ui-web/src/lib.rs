@@ -18,7 +18,7 @@ use embedded_graphics::{
 };
 use octowhere_node::Command;
 use octowhere_sim::air::{DUBLIN, Paced, Reach, SPEEDS, position};
-use octowhere_sound::{Player, SAMPLE_RATE, Sound};
+use octowhere_sound::{Cue, Player, SAMPLE_RATE, Sound};
 use octowhere_ui::{
     board::{LCD_HEIGHT, LCD_WIDTH},
     chrome::{self, Clip, FB},
@@ -918,6 +918,8 @@ struct World {
     /// The last sound a device made, until the page takes it, and the samples it took.
     sound: Option<Sound>,
     samples: Vec<f32>,
+    /// What the last sound taken told.
+    cue: Option<Cue>,
 }
 
 impl World {
@@ -997,6 +999,7 @@ pub extern "C" fn start(start_up: u32, in_group: u32) {
             text: String::new(),
             sound: None,
             samples: Vec::new(),
+            cue: None,
         });
     });
 }
@@ -1025,6 +1028,7 @@ pub extern "C" fn start_devices(count: u32, in_group: u32, utc: f64) {
             text: String::new(),
             sound: None,
             samples: Vec::new(),
+            cue: None,
         });
     });
 }
@@ -1133,7 +1137,9 @@ pub extern "C" fn step(page_ms: f64, utc: f64, x: f64, y: f64, down: u32, contro
 pub extern "C" fn take_sound() -> u32 {
     with_world(|world| {
         world.samples.clear();
-        if let Some(sound) = world.sound.take()
+        let sound = world.sound.take();
+        world.cue = sound.map(|sound| sound.cue).or(world.cue);
+        if let Some(sound) = sound
             && let Some(decibels) = sound.volume.decibels()
         {
             let gain = 10f32.powf(f32::from(decibels) / 20.0) / f32::from(i16::MAX);
@@ -1142,6 +1148,16 @@ pub extern "C" fn take_sound() -> u32 {
         }
         world.samples.len() as u32
     })
+}
+
+/// What the last sound [`take_sound`] took told, by its name in `octowhere-sound`, as text. It
+/// stays at [`text`] until the next call that fills it.
+#[unsafe(no_mangle)]
+pub extern "C" fn describe_sound() {
+    with_world(|world| {
+        world.text.clear();
+        world.text.push_str(world.cue.map_or("", Cue::name));
+    });
 }
 
 #[unsafe(no_mangle)]
