@@ -213,8 +213,8 @@ async fn async_main(spawner: Spawner) {
 fn start(spawner: Spawner) -> (&'static mut Stage, display::Frames, Rest) {
     // A third of the heap lives in the RAM the bootloader frees, which is not static memory, so
     // core 0's stack gets the rest of DRAM.
-    esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: 72 * 1024);
-    esp_alloc::heap_allocator!(size: 120 * 1024);
+    esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: 64 * 1024);
+    esp_alloc::heap_allocator!(size: 128 * 1024);
     // The glyph raster, at the most any screen draws, before anything else can split the heap: the
     // start-up's other buffers leave no block large enough for it to grow into later.
     let raster = chrome::raster_buffer();
