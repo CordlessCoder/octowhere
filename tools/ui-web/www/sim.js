@@ -421,9 +421,21 @@ const deviceCount = document.getElementById("device-count");
 for (const button of deviceCount.querySelectorAll("button")) {
   button.addEventListener("click", () => startDevices(Number(button.dataset.value), false));
 }
-document.getElementById("in-group").addEventListener("change", () => {
-  if (several) startDevices(units.length, false);
-});
+document.getElementById("in-group").addEventListener("change", () => startDevices(units.length, false));
+
+// What a member of the group can be had do, as the module numbers it, and what the page says of
+// it once done.
+const DID = ["messaged the group", "sent this device a message", "called for help", "ended its call", "asked to remove a member"];
+const memberDid = document.getElementById("member-did");
+for (const button of document.querySelectorAll("[data-does]")) {
+  button.addEventListener("click", () => {
+    const what = Number(button.dataset.does);
+    const who = wasm.member_does(what);
+    if (who === 0) memberDid.textContent = NOT_DONE[what] ?? "This device has no other member in its group.";
+    else memberDid.textContent = `${who > units.length ? "A member" : `Device ${who}`} ${DID[what]}.`;
+  });
+}
+const NOT_DONE = { 2: "A call is open already, or there is no other member.", 3: "No member has a call open." };
 
 const speedRail = document.querySelector("#speed .rail");
 SPEEDS.forEach((speed, index) => {
@@ -923,9 +935,11 @@ function prepare() {
   showMesh();
 }
 
+const inGroup = document.getElementById("in-group");
+
 // One device on the scripted mesh.
 function start(startUp) {
-  wasm.start(startUp ? 1 : 0);
+  wasm.start(startUp ? 1 : 0, inGroup.checked ? 1 : 0);
   if (units.length !== 1) layoutUnits(1);
   prepare();
 }
@@ -936,7 +950,7 @@ function startDevices(count, startUp) {
     start(startUp);
     return;
   }
-  wasm.start_devices(count, document.getElementById("in-group").checked ? 1 : 0, Date.now() / 1000);
+  wasm.start_devices(count, inGroup.checked ? 1 : 0, Date.now() / 1000);
   layoutUnits(count);
   prepare();
 }

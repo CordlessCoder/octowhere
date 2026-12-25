@@ -16,6 +16,7 @@ use embedded_graphics::{
     pixelcolor::{Rgb888, RgbColor},
     prelude::Point,
 };
+use octowhere_node::Command;
 use octowhere_sim::air::{Paced, Reach, SPEEDS, position};
 use octowhere_sound::{Player, SAMPLE_RATE, Sound};
 use octowhere_ui::{
@@ -25,7 +26,7 @@ use octowhere_ui::{
         clock::{ClockState, ZoneMode, ZoneState},
         compass::{CompassSensor, CompassView},
         drawer::{Child, Root},
-        group::view::{MessagesView, Request},
+        group::view::{Carriage, GroupView, MessagesView, Name, Position, Request, Text},
         rest::Rest,
         screens::{Battery, Gnss, GnssHealth, PeripheralState, Screen},
         second::Page,
@@ -34,7 +35,7 @@ use octowhere_ui::{
         startup::{Outcome, Part, Report},
     },
 };
-use octowhere_ui_script::sim::Sim as Mesh;
+use octowhere_ui_script::sim::{self, Arrival, Sim as Mesh};
 
 const WIDTH: usize = LCD_WIDTH as usize;
 const HEIGHT: usize = LCD_HEIGHT as usize;
@@ -50,6 +51,22 @@ const KEY_LONG_US: u64 = 1_000_000;
 const POWER_ON_US: u64 = 512_000;
 /// How far the heading turns each step while it spins, in degrees.
 const SPIN_STEP: f32 = 0.5;
+/// The members beside a device whose mesh is scripted, how often one of them is heard, in turn,
+/// and how far each walks about its place, in degrees × 10⁷ of latitude, and how fast, in turns
+/// a second.
+const MEMBERS: [&str; 4] = ["Ridge", "Cove", "Moss", "Fell"];
+const HEARD_EVERY_US: u64 = 5_000_000;
+const WALK: f64 = 2_500.0;
+const WALK_RATE: f64 = 0.02;
+/// How long before the switch a scripted member's request to remove another gives.
+const REMOVAL_US: u64 = 8 * 60 * 1_000_000;
+/// What the members say when the page has one send a message, in turn.
+const SAYINGS: [&str; 4] = [
+    "Where are you?",
+    "At the bridge. Come and find me.",
+    "Take the north path. The south one is flooded.",
+    "Back in ten minutes.",
+];
 /// The most devices the page runs.
 const MOST: usize = 4;
 /// The most log lines the air keeps, and that the page is handed at once.
@@ -307,7 +324,11 @@ impl Readings {
             gnss: Gnss {
                 fix,
                 in_use: if fix { 9 } else { 0 },
-                in_view: if self.absent == Some(Part::Gnss) { 0 } else { 14 },
+                in_view: if self.absent == Some(Part::Gnss) {
+                    0
+                } else {
+                    14
+                },
                 // The firmware keeps the last fix's position while there is none.
                 position: (self.absent != Some(Part::Gnss)).then_some(self.position),
                 hdop_milli: fix.then_some(1_100),
@@ -469,6 +490,31 @@ struct Device {
     messages_seen: u32,
     /// When the GNSS receiver last answered, on the device's clock.
     answered: Option<u64>,
+    /// Where the scripted members stand, about which they walk, and which is heard next and when.
+    places: Vec<(u8, (i32, i32))>,
+    next_heard: (usize, u64),
+    /// How many messages the page has had members send.
+    said: usize,
+}
+
+/// A device's scripted mesh, in a group with [`MEMBERS`] and with their conversations, or in
+/// none, at `now` on its clock.
+fn scripted(in_group: bool, now: u64) -> Mesh {
+    if !in_group {
+        return Mesh::new(None);
+    }
+    let mut group = sim::group(MEMBERS.len() as u8 + 1, now);
+    for (member, name) in group.members.iter_mut().flatten().skip(1).zip(MEMBERS) {
+        member.name = Name::new(name.as_bytes()).expect("a member's name is printable");
+        // The fixture leaves one with no position and one without a time for it.
+        member.heard = member.heard.or(Some(now as i64 - 40_000_000));
+        if !matches!(member.position, Position::At(_)) {
+            member.position = Position::At(now as i64 - 40_000_000);
+        }
+    }
+    let mut mesh = Mesh::new(Some(group));
+    mesh.conversations(now);
+    mesh
 }
 
 /// Memory for a device's messages, kept for the page's life: a stage borrows it for good.
@@ -480,7 +526,7 @@ impl Device {
     fn new(
         start_up: bool,
         readings: Readings,
-        scripted: bool,
+        scripted: Option<Mesh>,
         messages: &'static mut MessagesView,
     ) -> Self {
         let peripherals = PeripheralState {
@@ -524,10 +570,13 @@ impl Device {
             now: 0,
             flushed: Vec::new(),
             power_on_since: None,
-            scripted: scripted.then(|| Mesh::new(None)),
+            places: scripted.as_ref().map_or_else(Vec::new, places),
+            scripted,
             seen: 0,
             messages_seen: 0,
             answered: None,
+            next_heard: (0, HEARD_EVERY_US),
+            said: 0,
         }
     }
 
@@ -540,8 +589,40 @@ impl Device {
         };
         let seen = self.seen;
         let messages = self.stage.take_messages().unwrap_or_else(messages);
-        *self = Self::new(start_up, readings, self.scripted.is_some(), messages);
+        let scripted = self.scripted.as_ref().map(|mesh| {
+            // The device keeps the group it stored, and its clock starts again.
+            scripted(mesh.view().group.is_some(), 1)
+        });
+        *self = Self::new(start_up, readings, scripted, messages);
         self.seen = seen;
+    }
+
+    /// Has the scripted members heard in turn, each a little further round its walk.
+    fn hear_members(&mut self, now: u64) {
+        let (turn, due) = self.next_heard;
+        if now < due || self.places.is_empty() {
+            return;
+        }
+        self.next_heard = (turn + 1, now + HEARD_EVERY_US);
+        let (id, (latitude, longitude)) = self.places[turn % self.places.len()];
+        let angle = now as f64 / 1e6 * WALK_RATE * std::f64::consts::TAU + f64::from(id) * 1.7;
+        if let Some(mesh) = &mut self.scripted
+            && mesh
+                .view()
+                .group
+                .as_ref()
+                .is_some_and(|group| group.member(id).is_some())
+            && let Some(group) = &mut mesh.view_mut().group
+            && let Some(member) = &mut group.members[usize::from(id)]
+        {
+            member.heard = Some(now as i64);
+            member.position = Position::At(now as i64);
+            member.coordinates = Some((
+                latitude + (WALK * angle.sin()) as i32,
+                // A degree of longitude is shorter this far north.
+                longitude + (WALK * 1.68 * angle.cos()) as i32,
+            ));
+        }
     }
 
     /// Lets go of every control without the press it would make.
@@ -630,6 +711,7 @@ impl Device {
             self.pressed_at = None;
             Some(Touch::Contacts([contact, None]))
         };
+        self.hear_members(now);
         if let Some(scripted) = &mut self.scripted {
             if scripted.step(now) {
                 let mut view = scripted.view().clone();
@@ -786,6 +868,17 @@ impl Device {
     }
 }
 
+/// Where each member of a scripted mesh's group but this device stands.
+fn places(mesh: &Mesh) -> Vec<(u8, (i32, i32))> {
+    let Some(group) = &mesh.view().group else {
+        return Vec::new();
+    };
+    let stands = |(id, member): (u8, &octowhere_ui::ui::group::view::MemberView)| {
+        (id != group.own).then_some((id, member.coordinates?))
+    };
+    group.members().filter_map(stands).collect()
+}
+
 /// Which of the board's controls are held.
 #[derive(Clone, Copy)]
 struct Controls {
@@ -875,14 +968,20 @@ fn readings_from(last: Option<&World>, n: usize) -> Readings {
 }
 
 /// Starts the simulation again with one device on a scripted mesh, on the start-up sequence
-/// when `start_up` is non-zero or on the clock face. The readings carry over from the last run.
+/// when `start_up` is non-zero or on the clock face, in a group with some members when
+/// `in_group` is or else in none. The readings carry over from the last run.
 #[unsafe(no_mangle)]
-pub extern "C" fn start(start_up: u32) {
+pub extern "C" fn start(start_up: u32, in_group: u32) {
     set_panic_hook();
     WORLD.with_borrow_mut(|world| {
         let readings = readings_from(world.as_ref(), 0);
         *world = Some(World {
-            devices: vec![Device::new(start_up != 0, readings, true, messages())],
+            devices: vec![Device::new(
+                start_up != 0,
+                readings,
+                Some(scripted(in_group != 0, 1)),
+                messages(),
+            )],
             air: None,
             selected: 0,
             text: String::new(),
@@ -901,7 +1000,7 @@ pub extern "C" fn start_devices(count: u32, in_group: u32, utc: f64) {
     let count = (count as usize).clamp(2, MOST);
     WORLD.with_borrow_mut(|world| {
         let devices = (0..count)
-            .map(|n| Device::new(false, readings_from(world.as_ref(), n), false, messages()))
+            .map(|n| Device::new(false, readings_from(world.as_ref(), n), None, messages()))
             .collect();
         *world = Some(World {
             devices,
@@ -1055,6 +1154,104 @@ pub extern "C" fn reset(start_up: u32) {
         }
         world.relink();
     });
+}
+
+/// Has another member of the selected device's group do something, and returns the number of the
+/// device that does, from 1, or [`SCRIPTED_MEMBER`] for one with no device on the page, or 0 where
+/// there is no other member. `what` is to send the group a message (0), send the selected device
+/// one (1), call the group for help (2), call that off (3), or ask to remove a member (4): the
+/// third where there is one, and otherwise the selected device.
+#[unsafe(no_mangle)]
+pub extern "C" fn member_does(what: u32) -> u32 {
+    with_world(|world| {
+        let selected = world.selected;
+        let device = &mut world.devices[selected];
+        let text = SAYINGS[device.said % SAYINGS.len()];
+        let Some(group) = device.stage.mesh().group else {
+            return 0;
+        };
+        let now = device.now;
+        if let Some(mesh) = &mut device.scripted {
+            // The members take turns, but a call for help is one member's until it is over.
+            let others: Vec<u8> = others(&group).collect();
+            let calling = {
+                let mut calls = mesh.messages().calls().map(|call| call.from);
+                calls.rfind(|&from| from != group.own)
+            };
+            let next = others.get(device.said % others.len().max(1)).copied();
+            let Some(from) = calling.filter(|_| what == 3).or(next) else {
+                return 0;
+            };
+            match what {
+                0 | 1 => {
+                    let arrival = Arrival {
+                        from,
+                        to: (what == 1).then_some(group.own),
+                        text,
+                        ago: 0,
+                        carriage: Carriage::Received,
+                        unread: true,
+                    };
+                    mesh.arrive(arrival, now);
+                }
+                2 | 3 => {
+                    if (what == 2) == calling.is_some() {
+                        return 0;
+                    }
+                    mesh.call(from, what == 2, 0, now);
+                }
+                _ => {
+                    let Some(&removed) = others.iter().find(|&&id| id != from) else {
+                        return 0;
+                    };
+                    mesh.request_removal(from, removed, REMOVAL_US, now);
+                }
+            }
+            device.said += 1;
+            return SCRIPTED_MEMBER;
+        }
+        // The next device round that is on and in the group.
+        let count = world.devices.len();
+        let on = |n: usize| {
+            let device = &world.devices[n];
+            let own = device.stage.mesh().group.as_ref()?.own;
+            (!device.powered_off && group.member(own).is_some()).then_some((n, own))
+        };
+        let Some((n, id)) = (1..count).find_map(|by| on((selected + by) % count)) else {
+            return 0;
+        };
+        let Some(air) = &world.air else {
+            return 0;
+        };
+        let text = Text::new(text.as_bytes()).expect("a saying is printable");
+        let command = match what {
+            0 => Command::Send { to: None, text },
+            1 => Command::Send {
+                to: Some(group.own),
+                text,
+            },
+            2 => Command::Help,
+            3 => Command::HelpOver,
+            _ => {
+                let third = others(&group).find(|&other| other != id);
+                Command::Remove(third.unwrap_or(group.own))
+            }
+        };
+        air.paced.sim.command(n, command);
+        world.devices[selected].said += 1;
+        n as u32 + 1
+    })
+}
+
+/// A member of a scripted group, which has no device on the page.
+const SCRIPTED_MEMBER: u32 = 100;
+
+/// The ids of a group's members but this device.
+fn others(group: &GroupView) -> impl Iterator<Item = u8> {
+    group
+        .members()
+        .map(|(id, _)| id)
+        .filter(|&id| id != group.own)
 }
 
 /// Which of the air's speeds runs, by its place in their list: 1, 2, 5, 10, 30, 60 and 120

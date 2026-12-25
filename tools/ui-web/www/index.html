@@ -122,8 +122,19 @@
           <button type="button" data-value="4">4</button>
         </div>
       </div>
-      <label class="check"><input type="checkbox" id="in-group" checked><span>Several devices start in one group, or else each alone, to pair through the screens</span></label>
-      <p class="note" id="scripted-note">With one device the mesh is scripted. After START, the other device appears, shows the same code and confirms it.</p>
+      <label class="check"><input type="checkbox" id="in-group" checked><span>Start in a group. Without it, each device starts alone, to pair through the screens</span></label>
+      <p class="note" id="scripted-note">With one device the mesh is scripted: its members and what they do are made up, and a pairing's other device shows the same code and confirms it.</p>
+      <div class="segmented">
+        <span class="name" id="member-name">Have a member of the group</span>
+        <div class="row" id="member-does" role="group" aria-labelledby="member-name">
+          <button type="button" data-does="1">Message this device</button>
+          <button type="button" data-does="0">Message everyone</button>
+          <button type="button" data-does="2">Call for help</button>
+          <button type="button" data-does="3">End the call</button>
+          <button type="button" data-does="4">Ask to remove a member</button>
+        </div>
+        <p class="note" id="member-did" aria-live="polite">What it sends shows on the screen as it would arrive.</p>
+      </div>
       <div class="air" id="air" hidden>
         <p class="note">Each device runs the firmware's own mesh node on a simulated radio, and its screens show what that node holds. Click a device to touch it and give it the controls.</p>
         <div class="segmented" role="radiogroup" aria-labelledby="speed-name" id="speed">
