@@ -70,6 +70,8 @@ const COUNT_SLAB: Rectangle = rect(94, 259, 372, 335);
 const PROGRESS_SLAB: Rectangle = rect(94, 282, 372, 360);
 const BAR: Rectangle = rect(106, 345, 360, 353);
 const COVER: &str = "COVER RETURNS TO CLOCK";
+/// Under a finished pairing, the first moment there is a group to call.
+const HELP: &str = "HOLD POWER KEY TO CALL FOR HELP";
 /// A packet this recent from a member makes it a direct neighbour: seven rounds.
 const NEIGHBOUR: i64 = octowhere_mesh::table::NEIGHBOUR_ROUNDS * octowhere_mesh::schedule::ROUND_US;
 
@@ -383,6 +385,8 @@ enum Screen {
     Pairing(Session),
     /// Before a new pairing ends a founding's wait.
     EndWait,
+    /// Before a finished compass calibration is forgotten.
+    Recalibrate,
 }
 
 /// Where the group screens go after a step.
@@ -399,6 +403,8 @@ pub enum Exit {
     Find([u8; 8]),
     /// Back to the face they opened from.
     Face,
+    /// CALIBRATE: the compass's calibration starts again.
+    Recalibrate,
 }
 
 /// The group screens, opened from the panel.
@@ -423,6 +429,16 @@ impl Flow {
     #[must_use]
     pub fn typing(&self) -> bool {
         matches!(self.screen, Screen::Name { .. })
+    }
+
+    /// The question the panel's COMPASS asks before a finished calibration is forgotten. It is not
+    /// the group's, but is laid out as its questions are.
+    #[must_use]
+    pub fn recalibrate() -> Self {
+        Self {
+            screen: Screen::Recalibrate,
+            from_face: false,
+        }
     }
 
     /// The group's members, as an event's VIEW MEMBERS opens them.
@@ -512,7 +528,11 @@ impl Flow {
     #[must_use]
     pub fn level(&self) -> u8 {
         match self.screen {
-            Screen::Hub | Screen::EndWait | Screen::LeaveDone | Screen::LeaveFailed => 0,
+            Screen::Hub
+            | Screen::EndWait
+            | Screen::Recalibrate
+            | Screen::LeaveDone
+            | Screen::LeaveFailed => 0,
             Screen::Members(_) | Screen::PairOptions => 1,
             Screen::Member { .. } | Screen::Entry(_) | Screen::JoinWarning => 2,
             Screen::RemoveConfirm { .. }
@@ -640,6 +660,15 @@ impl Flow {
                 } else {
                     tapped(ACTION).then_some(Screen::PairOptions)
                 }
+            }
+            Screen::Recalibrate => {
+                if tapped(NAV_HIT) {
+                    return Exit::Panel;
+                }
+                if tapped(ACTION) {
+                    return Exit::Recalibrate;
+                }
+                None
             }
             Screen::Member { id, from } => {
                 let (id, from) = (*id, *from);
@@ -1124,6 +1153,19 @@ impl Flow {
             }
             Screen::RemoveUnavailable { id, why, gone } => {
                 remove_unavailable(l, *id, *why, *gone, mesh, font);
+            }
+            Screen::Recalibrate => {
+                head(l, "COMPASS", "CALIBRATED", Some("BACK"), DONE, chrome::GRAY);
+                big(l, "START AGAIN?", chrome::ORANGE);
+                copy(
+                    l,
+                    &[
+                        "THIS FORGETS THE CALIBRATION",
+                        "YOU TURN THE DEVICE ALL WAYS AGAIN",
+                    ],
+                );
+                action(l, "CALIBRATE", ACTION);
+                footer(l, COVER);
             }
             Screen::Leave { .. } => {
                 head(
@@ -2024,9 +2066,12 @@ fn ending(end: End, role: Role, transferred: bool) -> Ending {
             chrome::ORANGE,
             ["YOU DECLINED THE CODE", "NOT PAIRED"],
         ),
-        // The other user's report of a mismatch is a rejection here: this device saw no
-        // difference itself.
-        End::Peer(Reason::Declined | Reason::Mismatch) => declined(),
+        End::Peer(Reason::Declined) => declined(),
+        End::Peer(Reason::Mismatch) => fault(
+            "CODES DIFFER",
+            chrome::RED,
+            ["OTHER USER REPORTED A MISMATCH", "DO NOT PAIR THESE CODES"],
+        ),
         End::Mismatch => fault(
             "CODES DIFFER",
             chrome::RED,
@@ -2566,7 +2611,7 @@ fn finished(
                 ],
             );
             finished_actions(list, another);
-            footer(list, COVER);
+            footer(list, HELP);
         }
         Done::Joined {
             id,
@@ -2583,7 +2628,7 @@ fn finished(
                 ],
             );
             action(list, "VIEW GROUP", ACTION);
-            footer(list, COVER);
+            footer(list, HELP);
         }
         Done::Added { id, returning } => {
             let word = if returning { "RESTORED" } else { "ADDED" };
@@ -2626,7 +2671,7 @@ fn member_done(
         chrome::GRAY,
     );
     finished_actions(list, another);
-    footer(list, COVER);
+    footer(list, HELP);
 }
 
 /// The time left before `until`, as minutes and seconds, changing as it ticks.

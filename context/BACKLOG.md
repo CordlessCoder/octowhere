@@ -31,6 +31,7 @@ until the feature set is complete, because profiling an incomplete firmware pric
   `design/DECISIONS.md` 50) have run on the host only. To see on a board: whether 333 ms before a
   toast takes a touch is enough for a finger on its way, and does not feel dead to one that is not;
   and whether the line that says who calls for help is large enough to hit with a cold hand.
+  Outdoors, whether 15 m is where the arrow to a member stops being of use (51).
 
 - Restarting after a crash (2026-12-25, `AGENTS.md`, "Crashes") has run on the host only. To see on
   a board, with a `crash-test` build: that each of its eight tests restarts the board, at once for a

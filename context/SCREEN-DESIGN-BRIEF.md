@@ -408,6 +408,12 @@ Changed since (second walk of the user stories, 2026-12-25;
 - **BACK from the member list** returns to the member face when ALL MEMBERS opened it there.
 - **Leaving without a radio** says that there is none to tell the others, who still list it.
 - **A pairing** that SHOW WHERE or a message's sender leads away from is cancelled, as by a cover.
+- **A mismatch the other user reported** ends in CODES DIFFER in `RED`, as this user's own does, and
+  not in PEER DECLINED ([`DECISIONS.md`](design/DECISIONS.md) 51).
+- **A finished pairing** has HOLD POWER KEY TO CALL FOR HELP at its foot in place of COVER RETURNS TO
+  CLOCK (51). GROUP STORED keeps the old line, since nobody has confirmed that group yet.
+- **COMPASS in the settings** asks START AGAIN? on a page laid out like these before it forgets a
+  finished calibration (51). One that is not finished starts again at once.
 
 ## Events as built
 
@@ -716,6 +722,11 @@ Changed since (second walk of the user stories, 2026-12-25;
   whose members' positions were never known.
 - **A GNSS receiver that does not answer** is named in place of MOVE TO OPEN SKY, in `RED`.
 - **A name cut short** ends in an ellipsis.
+- **Without a heading,** and with members on the ring, what brings the heading back takes the title's
+  place in 20 px, such as TURN ALL WAYS 035%, over NO DIRECTION / NORTH UP. The members not selected
+  are `GRAY` ([`DECISIONS.md`](design/DECISIONS.md) 51).
+- **Within 15 m** of the selected member, by a position under 5 minutes old, two rings take the
+  arrow's place and CLOSE / LOOK AROUND that of this device's own fix (51).
 
 ## The compass's states and changes, as built
 

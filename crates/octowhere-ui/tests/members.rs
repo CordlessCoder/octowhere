@@ -184,16 +184,35 @@ fn the_heading_is_turned_to_true_north() {
                 disturbed: true,
                 ..compass(Some(470))
             },
-            "NORTH UP / TRY AWAY FROM METAL",
+            "TRY AWAY FROM METAL",
         ),
-        (compass(None), "NORTH UP / HOLD LEVEL"),
-        (uncalibrated, "NORTH UP / TURN ALL WAYS 054%"),
-        (CompassView::default(), "NORTH UP / COMPASS FAULT"),
+        (compass(None), "HOLD LEVEL"),
+        (uncalibrated, "TURN ALL WAYS 054%"),
+        (CompassView::default(), "COMPASS FAULT"),
     ] {
         driver.motion(Motion { compass });
         driver.wait(50_000);
         assert!(shows(&driver, why), "{why}");
+        assert!(shows(&driver, "NO DIRECTION / NORTH UP"), "{why}");
+        assert!(!shows(&driver, "MEMBERS"), "{why}");
     }
+    driver.motion(Motion {
+        compass: compass(Some(470)),
+    });
+    driver.wait(50_000);
+    assert!(shows(&driver, "MEMBERS"));
+}
+
+/// With nobody on the ring there is no direction to miss, so the title stays.
+#[test]
+fn without_a_heading_an_empty_ring_keeps_its_title() {
+    let mut driver = start(|now| Some(group(&[], now)));
+    driver.motion(Motion {
+        compass: compass(None),
+    });
+    driver.wait(50_000);
+    assert!(shows(&driver, "MEMBERS"));
+    assert!(shows(&driver, "NORTH UP / HOLD LEVEL"));
 }
 
 #[test]
@@ -215,6 +234,20 @@ fn a_tap_in_the_middle_steps_through_every_placed_member() {
     driver.tap(Point::new(233, 30));
     driver.wait(50_000);
     assert_eq!(driver.stage.member(), Some(1));
+}
+
+/// Two fixes a few metres apart give no bearing worth following, so the face says to look around.
+#[test]
+fn a_member_within_fifteen_metres_is_close() {
+    let close = |metres: f64, age: u64| {
+        let driver = start(|now| Some(group(&[(40.0, metres, age)], now)));
+        shows(&driver, "CLOSE / LOOK AROUND")
+    };
+    assert!(close(9.0, 5));
+    assert!(close(14.0, 5));
+    assert!(!close(16.0, 5));
+    // An old position is not where they are, however near it is.
+    assert!(!close(9.0, 6 * 60));
 }
 
 #[test]

@@ -88,6 +88,8 @@ pub struct Effects {
     pub brightness: Option<u8>,
     pub store: Option<Store>,
     pub mesh: Option<super::group::view::Request>,
+    /// Forget the compass's calibration and start it again.
+    pub recalibrate: bool,
 }
 
 /// Where a second-level screen goes after a step.
