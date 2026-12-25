@@ -661,8 +661,9 @@ build chose what the hand-off left open:
   counts as use for the timeout.
 - **Cost.** A heading change turns the grid and every node, so each degree of turn redraws the
   whole face. A still face redraws only the ages that change. On a board, a still ring stepped
-  and drew in about 2 ms; the full redraw while turning has not been measured
-  (`docs/logs/display/members-2026-10-04/`).
+  and drew in about 2 ms (`docs/logs/display/members-2026-10-04/`), and the full redraw took 82
+  to 99 ms (`docs/logs/display/runtime-screens-2026-10-04/`). Its lines and arcs were made
+  cheaper on 2026-12-25, which no board has timed yet.
 
 Changed since (user stories, 2026-12-24; [`DECISIONS.md`](design/DECISIONS.md) 39 to 42; the design has not seen it):
 

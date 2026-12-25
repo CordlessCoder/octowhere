@@ -506,7 +506,11 @@ and a private message from each in for what the mesh publishes, turns the headin
 and times each frame's step, draw and flush and the heap while
 `tools/crowded-screens-bench.py` drives the member face and the drawer
 (`crowded-screens-bench`, summarised by `tools/crowded-screens-summary.py`); results in
-`docs/logs/display/crowded-screens-2026-10-08/`.
+`docs/logs/display/crowded-screens-2026-10-08/`. And `bench/member-face-draw` turns the member
+face with 1, 4 and 31 others placed, drawn by the strokes as they were before `669e525` and as they
+are, and logs the medians of the whole draw and of each kind of part (`member-face-bench`, which
+needs no fix, compass or second board; `cargo run --release -p octowhere-ui --features face-bench
+--example face_bench` runs it on the host). It has not run on a board.
 
 ## Concurrency
 
