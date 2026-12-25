@@ -5,6 +5,9 @@ until the feature set is complete, because profiling an incomplete firmware pric
 
 ## Next
 
+- Run the two boards through [`docs/board-checklist.md`](../docs/board-checklist.md), which puts the
+  board checks of the next four entries in order.
+
 - What the user stories changed (2026-12-24, `SCREEN-DESIGN-BRIEF.md`, "Changed since") has run on
   the host only. To see on a board: the member face outdoors, ALL MEMBERS' box under a finger at the
   middle's edge, the stored compass calibration after a restart and after a change of case or

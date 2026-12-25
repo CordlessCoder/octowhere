@@ -11,6 +11,7 @@ Start with the [project's README](../README.md) for what octowhere is.
 | [Hardware](hardware.md) | See the parts, how they connect, and the faults we had to find |
 | [Verification](verification.md) | Judge what is tested, measured, simulated only, or unknown |
 | [Building](building.md) | Build, flash, test and simulate |
+| [First run on two boards](board-checklist.md) | Check on real boards what has only run on a PC |
 
 ## Reference
 

@@ -815,7 +815,8 @@ errata workaround, are in [`docs/hardware-notes.md`](docs/hardware-notes.md).
 - The internal heap is 192 KiB, from two `esp_alloc::heap_allocator!` calls in `main`: 72 KiB
   in the RAM the second-stage bootloader frees after boot (`#[esp_hal::ram(reclaimed)]`), and
   120 KiB as a static in `.bss`. Core 0's stack is whatever DRAM `.data` and `.bss` leave,
-  119,556 bytes at `da41826`, and 87,788 with the sound, which took 5,768; `_stack_end_cpu0` and `_stack_start_cpu0` in the ELF give it
+  119,556 bytes at `da41826`, 87,788 with the sound, which took 5,768, and 80,580 with the motion, help
+  and crash recovery (`71c88c4`); `_stack_end_cpu0` and `_stack_start_cpu0` in the ELF give it
   exactly. The tasks' futures are statics, so the stack shrinks as they grow. It was about
   19 KiB with the whole heap in `.bss`, and the clock face overflowed it. The mesh's work took
   it to about 60 KB, and the radio task overflowed it from under a group screen. Tasks on

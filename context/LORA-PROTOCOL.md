@@ -516,7 +516,8 @@ nothing but their kind.
   summaries too: after almost nine minutes, 17 of 30 members held their key messages.
 - **Acknowledgement.** The destination of a private message answers with an acknowledgement,
   itself a private message, which travels and is held the same way. Every member's device answers a
-  call for help so too, the one message to the whole group that is acknowledged. Acknowledgements,
+  call for help so too, the one message to the whole group that is acknowledged. A call from a member
+  whose record is not here yet shows at once and is acknowledged once the record is. Acknowledgements,
   key messages and all other messages to the whole group are not. A key message stays out of
   the inbox, so nothing would read its acknowledgement, and a member's signed word that it is on
   the new key is what ends the wait for it (owner, 2026-10-07). Acknowledged, they were half of
