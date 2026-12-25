@@ -18,6 +18,8 @@ const BOOT_KEY_SETTLE: Duration = Duration::from_millis(20);
 /// frame loop. A long press goes out as soon as the key has been held for it.
 #[embassy_executor::task]
 pub async fn boot_key_task(mut key: Input<'static>) {
+    #[cfg(feature = "crash-test")]
+    let mut picked = 0;
     loop {
         key.wait_for_low().await;
         Timer::after(BOOT_KEY_SETTLE).await;
@@ -43,5 +45,7 @@ pub async fn boot_key_task(mut key: Input<'static>) {
         }
         key.wait_for_high().await;
         Timer::after(BOOT_KEY_SETTLE).await;
+        #[cfg(feature = "crash-test")]
+        crate::recovery::test::pressed(press, &mut picked);
     }
 }

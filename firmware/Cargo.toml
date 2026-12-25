@@ -63,6 +63,8 @@ lora-link-tx = []
 lora-link-rx = []
 # Plays the next of the device's sounds at each short press of the BOOT key.
 sound-demo = []
+# Crashes or hangs on purpose from the BOOT key; see `recovery::test`.
+crash-test = []
 # Lets a debugger set the RTC, as GNSS or as the RTC's own time; see `tools/rtc-inject.py`.
 rtc-inject = []
 # Lets a debugger stand a position in for a GNSS fix; see `tools/fix-inject.py`.

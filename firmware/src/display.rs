@@ -107,6 +107,8 @@ async fn second_core(panel: Panel, mut swap: Frames) {
     loop {
         settings::hold_display_core_if_asked();
         recovery::heard(Part::Display);
+        #[cfg(feature = "crash-test")]
+        recovery::test::on_display_core();
         // The buffer core 1 starts with holds nothing until the frame loop draws it.
         if !swap.get().drawn {
             swap.swap().await;

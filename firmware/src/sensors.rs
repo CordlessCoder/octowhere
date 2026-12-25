@@ -326,6 +326,8 @@ pub async fn sensor_task(task: SensorTask) {
 
         SENSOR_STATE.signal(state);
         recovery::heard(Part::Sensors);
+        #[cfg(feature = "crash-test")]
+        recovery::test::in_sensor_task().await;
     }
 }
 

@@ -246,6 +246,8 @@ impl Radio for BoardRadio {
     /// for another node's packet to start unseen.
     async fn transmit_if_clear(&mut self, packet: &[u8]) -> Sent {
         let _operation = RadioOperation::start();
+        #[cfg(feature = "crash-test")]
+        crate::recovery::test::in_radio_operation().await;
         let mut held = self.path.lock().await;
         match self.modem.is_clear().await {
             Ok(true) => {}

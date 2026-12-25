@@ -301,3 +301,108 @@ fn panic(panic: &PanicInfo) -> ! {
     esp_hal::delay::Delay::new().delay_millis(LOG_DRAIN_MS);
     esp_hal::system::software_reset()
 }
+
+/// Crashes and hangs on purpose. Each short press of the BOOT key picks the next in the list and
+/// logs its name, and a long press makes it happen once the key is let go, since the key held
+/// through a reset starts the ROM's download mode.
+#[cfg(feature = "crash-test")]
+pub mod test {
+    use core::{
+        future::pending,
+        sync::atomic::{AtomicU32, Ordering},
+    };
+
+    use defmt::{info, warn};
+    use octowhere::ui::stage::Key;
+
+    #[derive(Clone, Copy, Eq, PartialEq, defmt::Format)]
+    #[repr(u32)]
+    pub enum Test {
+        /// A panic in thread mode on core 0.
+        Panic = 1,
+        /// A panic on core 1.
+        PanicDisplay,
+        /// A read of an address that holds nothing.
+        Fault,
+        /// Thread mode never yields again.
+        HangFrames,
+        /// Core 1 never yields again.
+        HangDisplay,
+        /// `BUS_EXECUTOR` never yields again, which stops thread mode too.
+        HangBus,
+        /// `sensor_task` waits for ever.
+        StuckSensors,
+        /// The next transmission never starts. Only a device in a group sends.
+        StuckRadio,
+    }
+
+    const TESTS: [Test; 8] = [
+        Test::Panic,
+        Test::PanicDisplay,
+        Test::Fault,
+        Test::HangFrames,
+        Test::HangDisplay,
+        Test::HangBus,
+        Test::StuckSensors,
+        Test::StuckRadio,
+    ];
+
+    /// The test asked for, as its number.
+    static ASKED: AtomicU32 = AtomicU32::new(0);
+
+    fn asked(test: Test) -> bool {
+        ASKED.load(Ordering::Relaxed) == test as u32
+    }
+
+    #[expect(clippy::empty_loop, reason = "a hang is what is wanted")]
+    fn hang() -> ! {
+        loop {}
+    }
+
+    /// Takes a press of the BOOT key, once it is let go. `picked` is the presses so far.
+    pub fn pressed(key: Key, picked: &mut usize) {
+        match key {
+            Key::Short => {
+                *picked += 1;
+                info!("[TEST] {} is next", TESTS[(*picked - 1) % TESTS.len()]);
+            }
+            Key::Long if *picked == 0 => info!("[TEST] pick one with a short press first"),
+            Key::Long => {
+                let test = TESTS[(*picked - 1) % TESTS.len()];
+                warn!("[TEST] {} now", test);
+                ASKED.store(test as u32, Ordering::Relaxed);
+                match test {
+                    Test::Panic => panic!("a test, on core 0"),
+                    // SAFETY: not sound, on purpose. The address is mapped to nothing, so the read faults.
+                    Test::Fault => _ = unsafe { (0x10 as *const u32).read_volatile() },
+                    Test::HangFrames => hang(),
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    pub fn on_display_core() {
+        if asked(Test::PanicDisplay) {
+            panic!("a test, on core 1");
+        }
+        if asked(Test::HangDisplay) {
+            hang();
+        }
+    }
+
+    pub async fn in_sensor_task() {
+        if asked(Test::HangBus) {
+            hang();
+        }
+        if asked(Test::StuckSensors) {
+            pending::<()>().await;
+        }
+    }
+
+    pub async fn in_radio_operation() {
+        if asked(Test::StuckRadio) {
+            pending::<()>().await;
+        }
+    }
+}
