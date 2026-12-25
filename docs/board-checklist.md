@@ -98,4 +98,5 @@ beside each other. Go back to `improvements` and flash again after it.
 - [ ] The battery's warnings, around 20 % and 10 %.
 
 Two boards cannot show hidden nodes, busy channels or a call through a relay. The simulator covers
-those (`crates/octowhere-sim/tests/help.rs`). Power draw and the signal's bandwidth need instruments.
+those (`crates/octowhere-sim/tests/help.rs`). The signal's bandwidth needs an instrument, and so
+does the power draw, which has [its own session](power-measuring.md).

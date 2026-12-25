@@ -79,7 +79,11 @@ result can be repeated. `AGENTS.md` [lists them](../AGENTS.md#measurement-code).
   after a range test.
 - **Power.** Never measured. The figures in the [power
   investigation](../context/POWER-INVESTIGATION.md) are from datasheets. By those, two days on
-  about 1,000 mAh is out of reach until the firmware uses the chip's light sleep.
+  about 1,000 mAh is out of reach until the firmware uses the chip's light sleep, and perhaps with
+  it, since the GNSS module alone may take more than the budget. [Measuring the power
+  draw](power-measuring.md) is the session that finds out.
+- **Light sleep and a slower clock while the screen rests**, the `light-sleep` and `rest-clock`
+  features. Written from the sources on 25 December 2026, off by default, and never run on a board.
 - **The radio changes of 24 December 2026.** Simulated or read from the datasheet, and never run on
   a board: the channel at 869.480 MHz and pairing at 869.850 MHz, the receiver's gain boost,
   position news after 20 s, and packet version 3.
