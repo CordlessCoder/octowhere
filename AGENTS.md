@@ -527,7 +527,7 @@ place: the panel, the GNSS module, the radio, the motion sensors, the sound and 
 (`power-bench`, its steps in `firmware/power-bench.txt`, and `power-bench-sleep.txt` with
 `light-sleep`). Each step opens with a pattern of pulses in the draw, by which
 `tools/power-summary.py` splits the recording. `docs/power-measuring.md` has the session. It has not
-run on a board.
+run on a board. `bench/power-esp-hal-1.3` is the same on the `esp-hal-1.3` branch.
 
 ## Concurrency
 

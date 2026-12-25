@@ -1,9 +1,9 @@
 # Measuring the power draw
 
 One session with a Nordic Power Profiler Kit II (PPK2) shows where the battery's charge goes and
-which savings are worth building. It takes about an hour and a half, most of it waiting. The
-background, with the datasheets' figures, is in the
-[power investigation](../context/POWER-INVESTIGATION.md).
+which savings are worth building. It takes about an hour and a half, most of it waiting, and half an
+hour more to try the next esp-hal. The background, with the datasheets' figures, is in the [power
+investigation](../context/POWER-INVESTIGATION.md).
 
 A test build steps the board through one part at a time by itself: the panel dark, the always-on
 face, each kind of screen, the radio listening, the GNSS module, the motion sensors, the sound, and
@@ -45,6 +45,10 @@ Flash with `cargo run --release --features <features>`. Watch the log until the 
 every part OK, then write down the line that starts `[POWER] rails`: it says which supplies the PMIC
 has on. Stop the log and unplug.
 
+`bench/power` is the one to use. It is on the same esp-hal as the normal build. Its twin,
+`bench/power-esp-hal-1.3`, takes the same steps on esp-hal 1.3.0 and is only for the fourth
+recording below.
+
 For each recording: start it, then switch the PPK2's output on, and hold the power key for 2 s if
 the board does not start by itself. Leave the device alone until the time is up. When it has
 finished its steps it begins them again, so running over does no harm.
@@ -54,6 +58,21 @@ finished its steps it begins them again, so running over does no harm.
 | 1 | `power-bench` | 40 min | Every part, one at a time |
 | 2 | `power-bench,light-sleep` | 35 min | The same with the chip asleep between tasks, screen resting |
 | 3 | none, from the main branch | 15 min or more | The real firmware in a group, screen dark, to check the sums |
+| 4 | `power-bench,light-sleep`, from `bench/power-esp-hal-1.3` | 35 min | Light sleep with esp-hal 1.3.0's fixes |
+
+The fourth is for a board on which the `esp-hal-1.3` branch has already run well. By its sources that
+version should sleep at a lower current, so judge light sleep by it, and by the second only if the
+upgrade is not taken. It needs a newer toolchain, with which the other builds do not link, so install
+it under a name of its own:
+
+```sh
+espup install --targets esp32s3 --toolchain-version 1.100.0.0 --name esp1100 \
+    --export-file ~/export-esp1100.sh
+git worktree add ../../octowhere-power-1.3 bench/power-esp-hal-1.3
+cd ../../octowhere-power-1.3/firmware
+. ~/export-esp1100.sh
+cargo +esp1100 run --release --features power-bench,light-sleep
+```
 
 If there is time for one only, do the first. Its GNSS steps take 21 minutes of it. Without sky, take
 the two `gnss` lines out of `firmware/power-bench.txt` and the word `gnss-alp` off the `dark` line,
@@ -69,6 +88,7 @@ cd ..
 uv run tools/power-summary.py run1.csv
 uv run tools/power-summary.py --sleep run2.csv
 uv run tools/power-summary.py --whole run3.csv
+uv run tools/power-summary.py --sleep run4.csv
 ```
 
 ## Write down
@@ -121,8 +141,8 @@ higher voltage and the converter's loss roughly cancel.
 | --- | --- | --- |
 | `gnss-alp` with `run` | unknown | Over about 8 mA, the GNSS module has to be off between fixes for two days |
 | `gnss-full` with `run` | 36 mA | More than the whole budget, so ALP or switching it off is a must |
-| Run 2's `floor` with run 1's | from 33–48 mA to a few | Light sleep is the largest saving there is, and worth making safe |
-| Run 2's `dark` with run 1's | | What light sleep saves in real use, with the tasks' waking |
+| Run 4's `floor`, or run 2's, with run 1's | from 33–48 mA to a few | Light sleep is the largest saving there is, and worth making safe |
+| Run 4's `dark`, or run 2's, with run 1's | | What light sleep saves in real use, with the tasks' waking |
 | `idle-80` with `floor-again` | 11 mA less | `rest-clock` is worth trying, above all if light sleep fails |
 | `run` with `random-off` | small | Over 2 mA, the tasks should run less often in the dark |
 | `receive-boost` with `run` | 10.8 mA | Continuous receive stays, or the radio listens in short windows |
@@ -143,7 +163,7 @@ is off or idle most of the time, and a radio at 10.8 mA leaves about 8 mA for bo
   recording under 100 samples a second loses them, and one that starts late misses the first.
 - **Steps are missing after some point.** The board probably restarted there. Plug USB in and look
   for `[CRASH]` in the log. The CPU's clock steps are the likeliest cause, so they come last.
-- **Run 2 stops, or the board is dead until it is powered off and on.** Light sleep did not end. The
+- **Run 2 or 4 stops, or the board is dead until it is powered off and on.** Light sleep did not end. The
   watchdog stands still while the chip sleeps, so it cannot help. That is a finding: note the step.
 - **To change the steps,** edit `firmware/power-bench.txt`, which the build and the script both read.
   Its header lists the words.
