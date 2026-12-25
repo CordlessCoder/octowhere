@@ -248,6 +248,8 @@ pub async fn sound_task(mut speaker: Speaker) {
     _ = speaker.codec.sleep().await;
     loop {
         let sound = NEXT.wait().await;
+        // One asked for just as the last ended can find this cleared after `play` set it.
+        BUSY.store(true, Ordering::Release);
         info!("[SOUND] {}", sound);
         speaker = speaker.play(sound).await;
         BUSY.store(NEXT.signaled(), Ordering::Release);
