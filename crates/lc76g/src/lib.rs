@@ -1625,6 +1625,29 @@ where
         Ok(&buffer[..read_len])
     }
 
+    /// Reads the NMEA the receiver holds, `available` bytes when it last said, and what it adds
+    /// meanwhile, and gives `take` each read of it. Returns how much it read, which is no more
+    /// than `most` and `buffer.len()` together: a receiver that has lost its way can say for
+    /// ever that it holds more.
+    pub async fn read_burst(
+        &mut self,
+        mut available: usize,
+        most: usize,
+        buffer: &mut [u8],
+        mut take: impl FnMut(&[u8]),
+    ) -> Result<usize, GnssError<I::Error>> {
+        let mut read = 0;
+        while available > 0 && read < most {
+            let chunk = available.min(buffer.len());
+            let chunk = &mut buffer[..chunk];
+            self.read_buffered_nmea(chunk).await?;
+            take(chunk);
+            read += chunk.len();
+            available = self.nmea_length().await.unwrap_or(0);
+        }
+        Ok(read)
+    }
+
     /// Reads the receiver's output until it gives its final answer to PAIR `command`, any
     /// status but [`PairAckStatus::Processing`], and returns that status. Every byte read goes
     /// through `parser`, the rest of the answer's read included, so nothing else the receiver
@@ -1897,6 +1920,47 @@ mod tests {
         let mut gnss = Lc76g::new(receiver, NoDelay);
         let mut buffer = [0; 512];
         block_on(gnss.wait_for_ack(command::SAVE_NAVIGATION_DATA, parser, &mut buffer))
+    }
+
+    #[test]
+    fn a_burst_is_read_with_what_arrives_meanwhile() {
+        let receiver = Receiver {
+            output: (0..200).collect(),
+            later: VecDeque::from([(200..=255).collect()]),
+            ..Receiver::default()
+        };
+        let mut gnss = Lc76g::new(receiver, NoDelay);
+        let mut read = Vec::new();
+        let count = block_on(gnss.read_burst(200, 4_096, &mut [0; 64], |chunk| {
+            read.extend_from_slice(chunk)
+        }));
+        assert_eq!(count.unwrap(), 256);
+        assert!(read.iter().copied().eq(0..=255));
+    }
+
+    #[test]
+    fn a_receiver_that_always_holds_more_is_not_read_for_ever() {
+        struct Stuck;
+
+        impl ErrorType for Stuck {
+            type Error = Nack;
+        }
+
+        impl I2c for Stuck {
+            async fn transaction(&mut self, _: u8, all: &mut [Operation<'_>]) -> Result<(), Nack> {
+                for operation in all {
+                    if let Operation::Read(buffer) = operation {
+                        buffer.fill(0xFF);
+                    }
+                }
+                Ok(())
+            }
+        }
+
+        let mut gnss = Lc76g::new(Stuck, NoDelay);
+        let available = block_on(gnss.nmea_length()).unwrap();
+        let count = block_on(gnss.read_burst(available, 4_096, &mut [0; 512], |_| {}));
+        assert_eq!(count.unwrap(), 4_096);
     }
 
     #[test]

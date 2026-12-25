@@ -163,6 +163,8 @@ pub async fn gnss_task(task: GnssTask) {
     let mut last_data = Instant::now();
     let mut last_reset: Option<Instant> = None;
     let mut resets = 0u32;
+    // The last burst had no end.
+    let mut overrun = false;
     #[cfg(feature = "gnss-raw-log")]
     let mut raw_nmea_line = [0; 256];
     #[cfg(feature = "gnss-raw-log")]
@@ -195,7 +197,7 @@ pub async fn gnss_task(task: GnssTask) {
         let mut empty_reads = 0u32;
         let mut slowest_read = Duration::MIN;
         let mut failures = 0u32;
-        let (seen, mut available) = loop {
+        let (seen, available) = loop {
             if POWER_OFF.try_take().is_some() {
                 park_gnss(
                     &mut gnss,
@@ -205,7 +207,10 @@ pub async fn gnss_task(task: GnssTask) {
                 )
                 .await;
             }
-            if failures >= GNSS_STUCK_FAILURES || last_data.elapsed() >= GNSS_STUCK_SILENCE {
+            if failures >= GNSS_STUCK_FAILURES
+                || last_data.elapsed() >= GNSS_STUCK_SILENCE
+                || overrun
+            {
                 // Every reset since it last answered has failed by now.
                 update_health(|health| {
                     health.recovering = true;
@@ -241,6 +246,7 @@ pub async fn gnss_task(task: GnssTask) {
                 last_reset = Some(Instant::now());
                 last_data = Instant::now();
                 failures = 0;
+                overrun = false;
                 emptied = false;
                 continue;
             }
@@ -273,48 +279,50 @@ pub async fn gnss_task(task: GnssTask) {
         };
 
         let before = nmea_parser.state().utc;
-        let mut bytes = 0;
         let mut updates = 0;
-        while available > 0 {
-            let chunk = &mut nmea[..available.min(512)];
-            if let Err(error) = gnss.read_buffered_nmea(chunk).await {
-                log_gnss_error(error);
-                break;
-            }
-            bytes += chunk.len();
-            #[cfg(feature = "gnss-raw-log")]
-            log_raw_nmea(chunk, &mut raw_nmea_line, &mut raw_nmea_line_len);
-            for &byte in chunk.iter() {
-                match nmea_parser.push(byte) {
-                    Ok(Some(NmeaUpdate::PairAck(ack))) => {
-                        updates += 1;
-                        debug!(
-                            "[GNSS] PAIR_ACK command={} status={}",
-                            ack.command, ack.status
-                        );
+        let read = gnss
+            .read_burst(available, BURST_MAX, &mut nmea, |chunk| {
+                #[cfg(feature = "gnss-raw-log")]
+                log_raw_nmea(chunk, &mut raw_nmea_line, &mut raw_nmea_line_len);
+                for &byte in chunk {
+                    match nmea_parser.push(byte) {
+                        Ok(Some(NmeaUpdate::PairAck(ack))) => {
+                            updates += 1;
+                            debug!(
+                                "[GNSS] PAIR_ACK command={} status={}",
+                                ack.command, ack.status
+                            );
+                        }
+                        Ok(Some(NmeaUpdate::NmeaOutputRate { sentence, rate })) => {
+                            updates += 1;
+                            debug!(
+                                "[GNSS] NMEA_OUTPUT_RATE sentence={} rate={}",
+                                sentence, rate
+                            );
+                        }
+                        Ok(Some(NmeaUpdate::Pair(message))) => {
+                            updates += 1;
+                            debug!(
+                                "[GNSS] PAIR_RESPONSE command={} fields={=[u8]:a}",
+                                message.command(),
+                                message.fields()
+                            );
+                        }
+                        Ok(Some(_)) => updates += 1,
+                        Ok(None) => {}
+                        Err(error) => warn!("[GNSS] NMEA_PARSE_ERROR {=str}", error),
                     }
-                    Ok(Some(NmeaUpdate::NmeaOutputRate { sentence, rate })) => {
-                        updates += 1;
-                        debug!(
-                            "[GNSS] NMEA_OUTPUT_RATE sentence={} rate={}",
-                            sentence, rate
-                        );
-                    }
-                    Ok(Some(NmeaUpdate::Pair(message))) => {
-                        updates += 1;
-                        debug!(
-                            "[GNSS] PAIR_RESPONSE command={} fields={=[u8]:a}",
-                            message.command(),
-                            message.fields()
-                        );
-                    }
-                    Ok(Some(_)) => updates += 1,
-                    Ok(None) => {}
-                    Err(error) => warn!("[GNSS] NMEA_PARSE_ERROR {=str}", error),
                 }
+            })
+            .await;
+        let bytes = match read {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                log_gnss_error(error);
+                0
             }
-            available = gnss.nmea_length().await.unwrap_or(0);
-        }
+        };
+        overrun = bytes >= BURST_MAX;
 
         let state = nmea_parser.state();
         GNSS_STATE.signal(state);
@@ -462,6 +470,9 @@ pub const GNSS_SETTLE: Duration = Duration::from_secs(1);
 /// taken as stuck and reset. Moving its antenna's connector can leave it either way.
 const GNSS_STUCK_FAILURES: u32 = 8;
 const GNSS_STUCK_SILENCE: Duration = Duration::from_secs(10);
+/// More NMEA than the module sends in several seconds: one that says it still holds some after
+/// this much is taken as stuck too.
+const BURST_MAX: usize = 16 * 1024;
 /// The least time between two resets of a stuck module.
 const GNSS_RESET_INTERVAL: Duration = Duration::from_secs(60);
 
