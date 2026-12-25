@@ -261,6 +261,17 @@ impl Sim {
         self.tasks[node] = self.task(node, start);
     }
 
+    /// Restarts `node` as though it had stored `start`.
+    pub fn restart_from(&mut self, node: usize, start: Start) {
+        self.stop(node).stored = Stored::new(&start);
+        self.tasks[node] = self.task(node, start);
+    }
+
+    /// What `node` stored, as a restart reads it.
+    pub fn stored(&self, node: usize) -> Start {
+        self.world.nodes.borrow()[node].stored.start()
+    }
+
     /// Powers `node` off until [`restart`](Self::restart): it neither sends nor hears, and
     /// keeps only what it stored.
     pub fn power_off(&mut self, node: usize) {

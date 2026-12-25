@@ -41,6 +41,10 @@ Its tests cover [pairing and key changes](../crates/octowhere-sim/tests/scenario
 [contention](../crates/octowhere-sim/tests/contention.rs), and
 [attacks](../crates/octowhere-sim/tests/security.rs) by a radio that replays and forges packets.
 [One](../crates/octowhere-sim/tests/screens.rs) pairs two devices by touching their screens.
+[Another set](../crates/octowhere-sim/tests/bad_data) gives a node damaged and made-up packets,
+pairing frames, NMEA and stored records, while its screens are used at random, and none may stop
+it. A push runs a few seeds of each. `OCTOWHERE_BAD_DATA_RUNS=1000 cargo nextest run -p
+octowhere-sim --test bad_data` runs more.
 
 It has changed the design, not only checked it:
 

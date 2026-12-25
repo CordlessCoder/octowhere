@@ -10,7 +10,7 @@
 
 pub mod air;
 mod logs;
-mod rng;
+pub mod rng;
 mod seams;
 mod sim;
 mod store;
