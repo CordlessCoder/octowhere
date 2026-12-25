@@ -258,7 +258,7 @@ fn open_sound(driver: &mut Driver) {
 }
 
 #[test]
-fn choosing_a_volume_plays_it_and_off_silences_everything() {
+fn choosing_a_volume_plays_it_and_off_leaves_only_a_members_call_for_help() {
     let mut driver = start();
     open_sound(&mut driver);
     let keep = |driver: &mut Driver| {
@@ -280,4 +280,19 @@ fn choosing_a_volume_plays_it_and_off_silences_everything() {
     arrive(&mut driver, 1, true, false);
     assert_eq!(listen(&mut driver, SECOND), []);
     assert_eq!(receiver(&mut driver, true, 3), None);
+
+    // Someone may be hurt, so a member's call rings all the same, but not its end.
+    let now = driver.now();
+    mesh(&mut driver).call(1, true, 0, now);
+    assert_eq!(listen(&mut driver, SECOND), [Cue::Help]);
+    let now = driver.now();
+    mesh(&mut driver).call(1, false, 0, now);
+    assert_eq!(listen(&mut driver, SECOND), []);
+
+    // This device's own call stays silent.
+    driver.key(Key::Long);
+    driver.wait(SECOND);
+    let updates = driver.swipe(Point::new(110, 244), Point::new(370, 244), 300_000);
+    assert!(updates.iter().any(|update| update.mesh.is_some()));
+    assert_eq!(rung(&updates), []);
 }

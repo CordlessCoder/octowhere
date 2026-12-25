@@ -296,3 +296,7 @@ Recorded 2026-09-26. These override the hand-off where they differ.
     design, which already moves this way. The dim keeps its fade, which is a warning and not an
     arrival; the panel going off keeps its own; and the help page opens at once, since it is for an
     emergency. It has not run on a board.
+48. **A call for help rings at OFF** (owner, 2026-12-25). SOUND at OFF silences everything but a
+    member's call for help, since someone may be hurt. These are the agent's own choices, which the
+    owner has not reviewed: it rings at MEDIUM then, and the SOUND screen says `HELP CALLS STILL RING`
+    beside OFF. The design has not seen it, and it has not run on a board.

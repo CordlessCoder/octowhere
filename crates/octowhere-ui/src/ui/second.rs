@@ -896,6 +896,22 @@ impl StepperKind {
     }
 }
 
+/// A few words about the active choice, at the right of its slab in `accent`.
+fn draw_slab_note<D: CoverageTarget<Color = Color>>(
+    text: &str,
+    accent: Color,
+    font: &FontdueRenderer<'static, Color>,
+    target: &mut D,
+) -> Result<(), D::Error> {
+    let note = style(font, chrome::BLACK, 12, MONO_BOLD);
+    let pen = Point::new(
+        text::pen_x_for_ink_right(&note, text, 370),
+        text::baseline_for_ink_top(&note, text, 249),
+    );
+    note.draw_on_baseline(text, pen, &mut OnBackground::new(&mut *target, accent))?;
+    Ok(())
+}
+
 /// Travel per step of the choices, as the zone picker's.
 const CHOICE_TRAVEL: f32 = 40.0;
 /// Travel per step of the always-on levels, finer than the other choices' for their number.
@@ -985,16 +1001,7 @@ impl Stepper {
         );
         big.draw_on_baseline(&chosen, pen, &mut OnBackground::new(&mut *target, accent))?;
         if replay && !failure {
-            let note = style(font, chrome::BLACK, 12, MONO_BOLD);
-            let pen = Point::new(
-                text::pen_x_for_ink_right(&note, "SUCCESSFUL BOOT", 370),
-                text::baseline_for_ink_top(&note, "SUCCESSFUL BOOT", 249),
-            );
-            note.draw_on_baseline(
-                "SUCCESSFUL BOOT",
-                pen,
-                &mut OnBackground::new(&mut *target, accent),
-            )?;
+            draw_slab_note("SUCCESSFUL BOOT", accent, font, target)?;
         }
         let small = style(font, chrome::GRAY, if replay { 20 } else { 23 }, MONO_BOLD);
         let neighbours = if replay {
@@ -1286,7 +1293,11 @@ impl SoundChooser {
             accents,
             font,
             target,
-        )
+        )?;
+        if Volume::ALL[self.stepper.index] == Volume::Off {
+            draw_slab_note("HELP CALLS STILL RING", chrome::VIOLET, font, target)?;
+        }
+        Ok(())
     }
 }
 

@@ -375,6 +375,12 @@ fn settings_frames() -> Vec<(String, Stage)> {
     scroll_to_end(&mut sound);
     tap(&mut sound, 233, 240);
     frames.push(("settings-sound".into(), sound.stage));
+    let mut silent = open();
+    open_device(&mut silent);
+    scroll_to_end(&mut silent);
+    tap(&mut silent, 233, 240);
+    silent.swipe(Point::new(233, 200), Point::new(233, 400), 300_000);
+    frames.push(("settings-sound-off".into(), silent.stage));
     let mut clear = open();
     open_device(&mut clear);
     scroll_to_end(&mut clear);

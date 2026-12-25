@@ -23,10 +23,12 @@ impl Stage {
         let masked = self
             .rung
             .is_some_and(|(last, at)| cue <= last && now < at + QUIET);
-        let volume = self.peripherals.volume;
-        if masked || volume.decibels().is_none() {
+        if masked {
             return;
         }
+        let Some(volume) = self.peripherals.volume.of(cue) else {
+            return;
+        };
         self.rung = Some((cue, now));
         update.sound = Some(Sound { cue, volume });
     }

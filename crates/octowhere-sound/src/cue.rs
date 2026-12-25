@@ -187,6 +187,17 @@ impl Volume {
         }
     }
 
+    /// The volume `cue` plays at, or `None` for silence. A member's call for help rings at OFF too,
+    /// as loud as the default, since someone may be hurt.
+    #[must_use]
+    pub fn of(self, cue: Cue) -> Option<Self> {
+        match (self, cue) {
+            (Self::Off, Cue::Help) => Some(Self::default()),
+            (Self::Off, _) => None,
+            (volume, _) => Some(volume),
+        }
+    }
+
     /// What the settings store keeps.
     #[must_use]
     pub fn byte(self) -> u8 {
@@ -216,6 +227,16 @@ mod tests {
         let gains = Volume::ALL.map(Volume::decibels);
         assert!(gains.is_sorted());
         assert!(gains.iter().flatten().all(|&gain| gain <= 0));
+    }
+
+    #[test]
+    fn off_silences_every_cue_but_a_members_call_for_help() {
+        for cue in Cue::ALL {
+            let heard = Volume::Off.of(cue).and_then(Volume::decibels);
+            assert_eq!(heard.is_some(), cue == Cue::Help, "{cue:?}");
+            assert_eq!(Volume::Low.of(cue), Some(Volume::Low));
+        }
+        assert_eq!(Volume::Off.of(Cue::Help), Some(Volume::Medium));
     }
 
     #[test]

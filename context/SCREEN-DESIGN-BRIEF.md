@@ -150,8 +150,9 @@ the panel. Touch targets are no smaller than about 10 mm.
   the group screen and NAME the keyboard ("Group and pairing as built").
   DEVICE opens the device page, which ends with the attribution, `SOUND`,
   `CLEAR SETTINGS` and `REPLAY START-UP`. SOUND shows the volume and opens a chooser on the timeout
-  screen's stepper: OFF, LOW, MEDIUM (the default) and HIGH. A tap keeps one, plays a sound at it
-  and goes back to the page's end. REPLAY START-UP opens a chooser: the identity and logo card again, or a marked
+  screen's stepper: OFF, LOW, MEDIUM (the default) and HIGH. OFF has `HELP CALLS STILL RING` in its
+  slab ("Sounds"). A tap keeps one, plays a sound at it and goes back to the page's end.
+  REPLAY START-UP opens a chooser: the identity and logo card again, or a marked
   demonstration of one part failing. The inner screens use D3's violet active fields and
   orange failure demonstration; CLEAR keeps its orange two-stage drag.
 - **Brightness:** any whole percentage from 10 to 100, set from the finger's x over the track:
@@ -170,7 +171,7 @@ which also lays a frame of each state out in `screen-atlas.png`, kept in
 It draws the faces' stills, the member face's, the messages' and the removals' states
 (`members-*`, `messages-*`, `removal-*`), and `panel-rest`, `settings-always-on`, `panel-end`,
 `panel-scrolling`, `panel-pulling`, `panel-device`, `panel-device-end`, `settings-brightness`,
-`settings-timeout`, `settings-sound`, `settings-clear`, `picker-offset`,
+`settings-timeout`, `settings-sound`, `settings-sound-off`, `settings-clear`, `picker-offset`,
 `picker-zone`, `help-*`, `power-off`, `power-off-sliding` and `power-off-confirmed`, and the start-up's `startup-selftest-*`, `startup-frame-*` and `startup-fault-*`;
 `examples/outline.rs` draws the outline samples, which `context/screen-captures/` keeps as
 `outline-display-40`, `outline-mono-bold-136` and `outline-mono-16`;
@@ -1224,7 +1225,7 @@ plumbing it is firmware work. There are three grades.
    which it cannot read; and which members have been heard on a removal's new key.
 3. **Does not exist:** raise to wake, or any wake but a double tap or the power key (the
    IMU's wake-on-motion and the BOOT key are unused); a 12-hour clock (ruled out by the clock
-   spec); units, languages, sounds or vibration; Wi-Fi or Bluetooth; alarms, timers, step
+   spec); units, languages or vibration; Wi-Fi or Bluetooth; alarms, timers, step
    counting; and an uncertainty for a position: HDOP alone does not give one.
 
 ## Sounds
@@ -1249,9 +1250,12 @@ What rings, from the least to the most important. Of two at once the more import
 
 A sound follows its event, not the toast, which does not show over the drawer. Nothing rings for a
 touch, for a message recovered after a restart, for late word of one sent from here, for the receiver being reset or answering again, or
-for an event during the start-up and the power-off confirmation. The three for help play others'
-notes until their own are designed: Warning's for Help, Notice's for Help called, Paired's for Help
-over.
+for an event during the start-up and the power-off confirmation.
+
+At OFF a member's call for help still rings, at MEDIUM, since someone may be hurt (owner,
+2026-12-25). Nothing else does, the end of that call and this device's own call included. The three
+for help play others' notes until their own are designed: Warning's for Help, Notice's for Help
+called, Paired's for Help over.
 
 ## Settings
 
@@ -1264,7 +1268,7 @@ over.
 | Compass calibration | yes, kept by CLEAR SETTINGS, and checked before it is used again | COMPASS |
 | Screen timeout | yes | TIMEOUT, then the timeout screen |
 | Always-on face | yes | ALWAYS ON |
-| Sound's volume, or off | yes | DEVICE, then SOUND |
+| Sound's volume, or off for all but calls for help | yes | DEVICE, then SOUND |
 | This device's name | yes, kept by CLEAR SETTINGS | NAME, then the keyboard |
 | The group: its key, this device's id and the members | yes, kept by CLEAR SETTINGS | GROUP |
 

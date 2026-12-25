@@ -95,6 +95,7 @@ const SECTIONS: &[(&str, &[(&str, &str)])] = &[
             ("panel-device", "DEVICE"),
             ("panel-device-end", "DEVICE / END"),
             ("settings-sound", "SOUND"),
+            ("settings-sound-off", "SOUND / OFF"),
             ("settings-clear", "CLEAR"),
             ("replay-chooser", "REPLAY"),
             ("replay-chooser-magnet", "REPLAY / MAGNET"),

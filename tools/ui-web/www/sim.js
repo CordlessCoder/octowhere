@@ -1010,7 +1010,7 @@ const VIEWS = [
   "A removal's request in full: the device it removes and the key that names it.",
   "Declining a removal. Slide the handle into the target to keep the member on this device, or tap CANCEL.",
   "Two removals that compete. Tap one to select it, then VIEW REQUEST.",
-  "Sound. Drag to choose how loud the device is, then tap to keep it and hear it.",
+  "Sound. Drag to choose how loud the device is, then tap to keep it and hear it. At OFF, a member's call for help still rings.",
   "Write. Tap a ready message to review it, or TYPE to use the keyboard.",
   "Help. Slide the handle to call the whole group, or tap POWER OFF. While a call is open it shows who has it, and slides to end it.",
 ];
