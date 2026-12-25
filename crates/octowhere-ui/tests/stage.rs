@@ -2940,6 +2940,7 @@ fn after_the_start_up_the_gauge_builds_in_from_the_middle() {
 fn a_cancel_onto_the_always_on_face_draws_it_at_once() {
     let mut driver = resting_on(Screen::Clock, Timeout::Seconds15, true);
     wait_until(&mut driver, 22_000_000, |rest| rest == Rest::AlwaysOn);
+    driver.settle();
     let resting = render(&driver.stage);
     driver.ask_power_off();
     driver.wait(400_000);

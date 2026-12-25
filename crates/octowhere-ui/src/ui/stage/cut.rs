@@ -12,7 +12,7 @@ use super::{
     surface::{Surface, WHOLE},
 };
 use crate::{
-    chrome::{self, Color, CoverageTarget},
+    chrome::{self, Color, CoverageTarget, Window},
     ui::{
         always_on,
         clock_screen::{self, Mode},
@@ -25,7 +25,8 @@ use crate::{
         motion::{
             self, build,
             notice::{self, Inverted},
-            paired, rouse, scan, wipe,
+            paired, rouse, scan,
+            wipe::{self, Slab},
         },
         rest::Rest,
         screens::{self, Screen},
@@ -53,8 +54,8 @@ pub(super) enum Kind {
     Open { from: From, color: Color },
     /// The row in `row` of `list` flickering as the screen it opened gives way to the list.
     Back { row: Rectangle, list: Surface },
-    /// Whatever showed giving way to the always-on face, by way of the clock face's band.
-    Rest,
+    /// What showed giving way to the always-on face, by its own way in, backwards.
+    Rest { from: Surface },
     /// A pairing's code, before it shows.
     Code,
     /// A pairing's tick, and then its result.
@@ -86,10 +87,6 @@ impl From {
 /// How long an opening takes to cover the panel and give way to the screen.
 pub(super) const OPENING: Micros = notice::OPENED as Micros * motion::STEP;
 
-/// How long whatever showed takes to give way to the always-on face.
-const REST_STEPS: u32 = rouse::BAND + 1;
-pub(super) const RESTING: Micros = REST_STEPS as Micros * motion::STEP;
-
 /// A sequence running, and when it began or begins.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Cut {
@@ -116,7 +113,12 @@ impl Cut {
             Kind::Scan => scan::DONE,
             Kind::Open { .. } => notice::OPENED,
             Kind::Back { .. } => notice::BACK,
-            Kind::Rest => REST_STEPS,
+            Kind::Rest { from } => match from {
+                Surface::Face(Screen::Clock) => rouse::BAND + 1,
+                Surface::Face(Screen::Compass) => rouse::UNTURNED,
+                Surface::Face(Screen::Members) => scan::DONE,
+                _ => wipe::LAND_STEPS,
+            },
             Kind::Code => notice::LANDED,
             Kind::Paired => paired::DONE,
         }
@@ -248,18 +250,30 @@ impl Stage {
         self.cut = Some(Cut::new(Kind::Back { row, list }, now));
     }
 
-    /// Leads to the always-on face, which shows already. Returns false, and leaves it to show at
-    /// once, for a clock that is stopped or cannot be read.
-    pub(super) fn settle_to_rest(&mut self, now: Micros) -> bool {
+    /// Leads from what showed to the always-on face, which shows already. Returns when it is
+    /// done, or `None` where it shows at once: for a clock that is stopped or cannot be read, and
+    /// from a compass with a fault.
+    pub(super) fn settle_to_rest(&mut self, from: Surface, now: Micros) -> Option<Micros> {
+        use compass_screen::Mode as Compass;
         let clock = &self.peripherals.clock;
         if matches!(
             Mode::of(&clock.clock(), &clock.zone()),
             Mode::NoData | Mode::Stopped
         ) {
-            return false;
+            return None;
         }
-        self.cut = Some(Cut::new(Kind::Rest, now));
-        true
+        let skipped = match (from, Compass::of(&self.peripherals.compass)) {
+            (Surface::Face(Screen::Compass), Compass::NoData | Compass::Interference(_)) => {
+                return None;
+            }
+            // The calibration's ring is not whole, and does not claim to be.
+            (Surface::Face(Screen::Compass), Compass::Calibrating(_)) => rouse::UNRINGED,
+            _ => 0,
+        };
+        let since = now.saturating_sub(Micros::from(skipped) * motion::STEP);
+        let cut = Cut::new(Kind::Rest { from }, since);
+        self.cut = Some(cut);
+        Some(since + Micros::from(cut.steps()) * motion::STEP)
     }
 
     /// Lands a pairing's code as it comes to be compared, where it shows.
@@ -339,7 +353,7 @@ impl Stage {
 
     /// Ends the sequence running, if one is, on the screen it leads to.
     pub(super) fn end_cut(&mut self) {
-        self.roused = None;
+        (self.roused, self.drawer_left) = (None, None);
         if self.cut.take().is_some_and(|cut| cut.drawn.is_some()) {
             self.changed.make_full();
         }
@@ -377,7 +391,7 @@ impl Stage {
                 self.screen == screen && self.faces_show() && self.sheet.is_closed()
             }
             Kind::Back { list, .. } => self.surface() == list && self.crossing().is_none(),
-            Kind::Rest => self.rest == Rest::AlwaysOn && self.drawn_always_on.is_some(),
+            Kind::Rest { .. } => self.rest == Rest::AlwaysOn && self.drawn_always_on.is_some(),
             Kind::Code => self.shows_code() && self.drawer.is_none(),
             Kind::Paired => self.shows_paired() && self.drawer.is_none(),
         }
@@ -532,23 +546,11 @@ impl Stage {
                     self.draw_surface(list, row, inverted);
                 }
             }
-            Kind::Rest => {
+            Kind::Rest { from } => {
                 let Some(after) = &self.drawn_always_on else {
                     return false;
                 };
-                // The wake's first steps, last first.
-                clock_screen::draw_rousing(
-                    after,
-                    (
-                        &self.peripherals.clock,
-                        self.peripherals.battery,
-                        clock_screen::Accents::FULL,
-                    ),
-                    rouse::BAND - step,
-                    &self.renderer,
-                    target,
-                )
-                .expect("drawing the way to the always-on face failed");
+                self.draw_resting(from, after, step, target);
             }
             Kind::Code => {
                 screens::clear(target)
@@ -557,5 +559,66 @@ impl Stage {
             }
         }
         true
+    }
+
+    /// Draws `step` of the way from `from` to `after`, the always-on face.
+    fn draw_resting<D>(&self, from: Surface, after: &always_on::View, step: u32, target: &mut D)
+    where
+        D: CoverageTarget<Color = Color>,
+        D::Error: core::fmt::Debug,
+    {
+        match from {
+            Surface::Face(Screen::Clock) => clock_screen::draw_rousing(
+                after,
+                (
+                    &self.peripherals.clock,
+                    self.peripherals.battery,
+                    clock_screen::Accents::FULL,
+                ),
+                rouse::BAND - step,
+                &self.renderer,
+                target,
+            ),
+            Surface::Face(Screen::Compass) => compass_screen::draw_resting(
+                after,
+                &self.peripherals.compass,
+                step,
+                &self.renderer,
+                target,
+            ),
+            // Its ring closes over it.
+            Surface::Face(Screen::Members) => {
+                let step = scan::DONE - 1 - step;
+                if step >= scan::INSIDE {
+                    self.draw_surface(from, WHOLE, target);
+                } else {
+                    self.draw_always_on(after, WHOLE, target);
+                    scan::clear_inside(step, target).expect("clearing the ring's inside failed");
+                }
+                scan::draw(step, target)
+            }
+            // The rest leave behind the slab that brought them.
+            _ => {
+                let slab = Slab::landing(true, 0, step).upright();
+                let slab = if from == Surface::Drawer {
+                    slab.reversed()
+                } else {
+                    slab
+                };
+                let [left, right] = slab.sides();
+                match &self.drawer_left {
+                    Some(list) if from == Surface::Drawer => {
+                        let target = &mut Window::new(&mut *target, Point::zero(), left);
+                        screens::clear(target)
+                            .and_then(|()| list.draw(&self.renderer, target))
+                            .expect("drawing the drawer failed");
+                    }
+                    _ => self.draw_surface(from, left, target),
+                }
+                self.draw_always_on(after, right, target);
+                slab.draw(from.color(), target)
+            }
+        }
+        .expect("drawing the way to the always-on face failed");
     }
 }

@@ -234,30 +234,127 @@ fn the_always_on_digits_stay_where_they_are_as_the_clock_wakes() {
     assert_eq!(driver.stage.shift(), shift);
 }
 
-/// Whatever showed gives way to the clock's band, which breaks up into the always-on face's
-/// blocks about digits that hold still.
+/// The clock's band breaks up into the always-on face's blocks about digits that hold still.
 #[test]
-fn every_face_breaks_up_into_the_always_on_face() {
+fn the_clock_breaks_up_into_the_always_on_face() {
     let digit = Point::new(110, 130);
-    for screen in Screen::ALL {
-        let mut driver = settled_on(screen);
-        check_damage(&mut driver);
-        let level = driver.stage.shown_level();
-        driver.key(Key::Short);
-        assert_eq!(driver.stage.rest(), Rest::AlwaysOn);
-        assert_eq!(pixel(&driver, 300, 250), chrome::LIME, "{screen:?}");
-        let mut lit = Vec::new();
-        for _ in 0..=rouse::BAND {
-            assert_eq!(pixel(&driver, digit.x, digit.y), chrome::WHITE);
-            assert_eq!(driver.stage.shown_level(), level);
-            lit.push(coloured(&driver, chrome::LIME));
-            driver.wait(STEP);
-        }
-        assert!(lit.windows(2).all(|pair| pair[1] < pair[0]), "{lit:?}");
-        assert_eq!(coloured(&driver, chrome::LIME), 0);
-        assert_eq!(driver.stage.shown_level(), rest::dim_level(level));
-        assert!(changes_for(&mut driver) <= 2 * FRAME);
+    let mut driver = settled_on(Screen::Clock);
+    check_damage(&mut driver);
+    let level = driver.stage.shown_level();
+    driver.key(Key::Short);
+    assert_eq!(driver.stage.rest(), Rest::AlwaysOn);
+    assert_eq!(pixel(&driver, 300, 250), chrome::LIME);
+    let mut lit = Vec::new();
+    for _ in 0..=rouse::BAND {
+        assert_eq!(pixel(&driver, digit.x, digit.y), chrome::WHITE);
+        assert_eq!(driver.stage.shown_level(), level);
+        lit.push(coloured(&driver, chrome::LIME));
+        driver.wait(STEP);
     }
+    assert!(lit.windows(2).all(|pair| pair[1] < pair[0]), "{lit:?}");
+    assert_eq!(coloured(&driver, chrome::LIME), 0);
+    assert_eq!(driver.stage.shown_level(), rest::dim_level(level));
+    assert!(changes_for(&mut driver) <= 2 * FRAME);
+}
+
+/// Every other screen leaves in its own colour, and none by way of the clock's band: the compass
+/// by its ring and slab, the members behind their ring, and the settings and the drawer behind the
+/// slab that brought them.
+#[test]
+fn every_other_screen_goes_to_rest_its_own_way() {
+    type Open = fn(&mut Driver);
+    let still: Open = |_| {};
+    let page: Open = |driver| {
+        open_settings(driver);
+        driver.tap(Cell::Brightness.bounds(0).center());
+        driver.settle();
+    };
+    let steps = |count: u32| Micros::from(count) * STEP;
+    for (name, screen, open, color, takes) in [
+        (
+            "compass",
+            Screen::Compass,
+            still,
+            chrome::WHITE,
+            steps(rouse::UNTURNED),
+        ),
+        (
+            "members",
+            Screen::Members,
+            still,
+            chrome::PURPLE,
+            steps(scan::DONE),
+        ),
+        (
+            "settings",
+            Screen::Compass,
+            open_settings,
+            wipe::SETTINGS,
+            steps(wipe::LAND_STEPS),
+        ),
+        (
+            "a page",
+            Screen::Clock,
+            page,
+            wipe::SETTINGS,
+            steps(wipe::LAND_STEPS),
+        ),
+        (
+            "events",
+            Screen::Clock,
+            open_events,
+            wipe::DRAWER,
+            steps(wipe::LAND_STEPS),
+        ),
+    ] {
+        let mut driver = settled_on(screen);
+        open(&mut driver);
+        driver.wait(SECOND);
+        check_damage(&mut driver);
+        driver.key(Key::Short);
+        assert_eq!(driver.stage.rest(), Rest::AlwaysOn, "{name}");
+        let (from, mut most) = (driver.now(), 0);
+        while driver.stage.is_changing() {
+            assert_eq!(coloured(&driver, chrome::LIME), 0, "{name}");
+            most = most.max(coloured(&driver, color));
+            driver.step(Input::default());
+        }
+        assert!(most > 9_000, "{name}: {most}");
+        assert_eq!(pixel(&driver, 110, 130), chrome::WHITE, "{name}: the time");
+        let took = driver.now() - from;
+        assert!(
+            (takes..=takes + 2 * FRAME).contains(&took),
+            "{name}: {took}"
+        );
+    }
+}
+
+/// From a compass still calibrating, no ring closes that the calibration has not filled, and
+/// from one with a fault, or from the help page, the always-on face shows at once.
+#[test]
+fn rest_claims_no_calibration_and_holds_up_no_fault() {
+    let mut driver = settled_on(Screen::Compass);
+    driver.motion(compass(None, 50));
+    driver.wait(SECOND);
+    check_damage(&mut driver);
+    driver.key(Key::Short);
+    assert_eq!(coloured(&driver, chrome::WHITE), 0, "its ring");
+    assert!(coloured(&driver, chrome::ORANGE) > 5_000, "its slab");
+    driver.wait(SECOND);
+
+    let mut driver = settled_on(Screen::Compass);
+    driver.motion(Motion {
+        compass: CompassView::default(),
+    });
+    driver.wait(SECOND);
+    driver.key(Key::Short);
+    assert!(changes_for(&mut driver) <= 2 * FRAME, "no data");
+
+    let mut driver = settled_on(Screen::Compass);
+    driver.key(Key::Long);
+    driver.wait(SECOND);
+    driver.key(Key::Short);
+    assert!(changes_for(&mut driver) <= 2 * FRAME, "help");
 }
 
 /// A wake on the way to the always-on face goes ahead, and a clock that cannot be trusted goes

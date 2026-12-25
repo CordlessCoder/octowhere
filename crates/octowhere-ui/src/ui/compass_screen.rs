@@ -873,6 +873,27 @@ pub fn draw_rousing<D: CoverageTarget<Color = Color>>(
     rouse::fill(&rouse::slab_pieces(SLAB), color, target)
 }
 
+/// Draws `step` of the face giving way to `after`, the always-on face, before
+/// [`rouse::UNTURNED`]: the dial back out to its ring, and then the wake's steps, last first.
+pub fn draw_resting<D: CoverageTarget<Color = Color>>(
+    after: &always_on::View,
+    view: &CompassView,
+    step: u32,
+    font: &FontdueRenderer<'static, Color>,
+    target: &mut D,
+) -> Result<(), D::Error> {
+    if step >= rouse::UNRINGED {
+        let step = rouse::UNTURNED - 1 - step;
+        return draw_rousing(after, view, Accents::FULL, step, font, target);
+    }
+    super::screens::clear(target)?;
+    let accents = Accents {
+        closing: Some(ring::OPENING[step as usize]),
+        ..Accents::FULL
+    };
+    draw(view, accents, font, target)
+}
+
 pub fn draw<D>(
     view: &CompassView,
     accents: Accents,

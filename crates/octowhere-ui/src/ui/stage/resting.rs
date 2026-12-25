@@ -1,6 +1,6 @@
 //! The screen timeout and the levels it steps through, the power key, waking, and powering off.
 
-use super::{Key, MINUTE, Stage, Touch, TouchGesture, Update, cut::RESTING, overlay::new_list};
+use super::{Key, MINUTE, Stage, Touch, TouchGesture, Update, overlay::new_list, surface::Surface};
 use octowhere_sound::Cue;
 
 use crate::ui::{
@@ -59,13 +59,15 @@ impl Stage {
         match key {
             Key::Short => {
                 let help = self.help.take().is_some();
-                if self.power_off.take().is_some() || help {
+                let covered = self.power_off.take().is_some() || help;
+                if covered {
                     self.help_list = None;
                     self.cut = None;
                     self.forget_drawn();
                 }
                 if !resting {
-                    self.sleep(now, update);
+                    let showed = (!covered).then(|| self.surface());
+                    self.sleep(showed, now, update);
                 }
             }
             Key::Long if self.power_off.is_none() && self.help.is_none() => {
@@ -98,16 +100,37 @@ impl Stage {
     pub(super) fn press_boot(&self, _key: Key) {}
 
     /// Rests the screen at once, on the always-on face or off, without the timeout's dim.
-    pub(super) fn sleep(&mut self, now: Micros, update: &mut Update) {
+    /// `showed` is as [`enter_always_on`](Self::enter_always_on) takes it.
+    pub(super) fn sleep(&mut self, showed: Option<Surface>, now: Micros, update: &mut Update) {
         // With no dim shown first, the always-on face follows the stored level rather than one
         // still being edited.
         self.level = self.peripherals.brightness;
-        let to = if self.peripherals.always_on.is_on() {
-            Rest::AlwaysOn
+        if self.peripherals.always_on.is_on() {
+            self.enter_always_on(showed, now, update);
         } else {
-            Rest::Off
+            self.enter(Rest::Off, now, update);
+        }
+    }
+
+    /// Rests the screen on the always-on face, by the way there from `showed`, or in one cut with
+    /// none: from the help page and the power-off confirmation, which lay over something else.
+    fn enter_always_on(&mut self, showed: Option<Surface>, now: Micros, update: &mut Update) {
+        // The drawer closes, but its list is still to leave.
+        let drawer = self
+            .drawer_list
+            .take_if(|_| showed == Some(Surface::Drawer));
+        self.enter(Rest::AlwaysOn, now, update);
+        let Some(done) = showed.and_then(|from| self.settle_to_rest(from, now)) else {
+            return;
         };
-        self.enter(to, now, update);
+        self.drawer_left = drawer;
+        if let Some(level) = update.brightness
+            && level < self.shown_level
+        {
+            // What leaves does so at the level it showed at.
+            update.brightness = None;
+            self.fade_to(level, 0, done);
+        }
     }
 
     /// Moves the screen to `to`. Every change of rest goes through here.
@@ -125,6 +148,7 @@ impl Stage {
         match to {
             Rest::Awake if from == Rest::Awake => {}
             Rest::Awake => {
+                self.drawer_left = None;
                 self.restart(now);
                 self.swallowed = self.raw_touch[0].is_some();
                 if !matches!(from, Rest::AlwaysOn | Rest::Off) {
@@ -156,13 +180,7 @@ impl Stage {
                     self.drawn_always_on = None;
                     // The notice went, but the face still has the arc.
                     self.overlay = None;
-                    let level = self.peripherals.always_on.level(self.level);
-                    if self.settle_to_rest(now) && self.shown_level > level {
-                        // What breaks up does so at the level it showed at.
-                        self.fade_to(level, 0, now + RESTING);
-                    } else {
-                        update.brightness = Some(level);
-                    }
+                    update.brightness = Some(self.peripherals.always_on.level(self.level));
                 } else {
                     update.brightness = Some(0);
                     update.display_on = Some(false);
@@ -349,7 +367,7 @@ impl Stage {
     pub(super) fn rest_again(&mut self, prior: power_off::Prior, now: Micros, update: &mut Update) {
         let to = match prior.rest {
             Rest::Awake => return,
-            Rest::AlwaysOn | Rest::Off => return self.sleep(now, update),
+            Rest::AlwaysOn | Rest::Off => return self.sleep(None, now, update),
             Rest::Dimmed { since } => Rest::Dimmed {
                 since: now - (prior.at - since),
             },
@@ -410,7 +428,7 @@ impl Stage {
             }
             Rest::Dimmed { since } if now.saturating_sub(since) >= rest::DIM_HOLD => {
                 if self.peripherals.always_on.is_on() {
-                    self.enter(Rest::AlwaysOn, now, update);
+                    self.enter_always_on(Some(self.surface()), now, update);
                 } else {
                     self.enter(Rest::Darkening { since: now }, now, update);
                     return false;

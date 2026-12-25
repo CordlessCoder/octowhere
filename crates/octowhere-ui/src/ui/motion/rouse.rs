@@ -22,6 +22,10 @@ pub const BIG: u32 = 5;
 pub const WHOLE: u32 = BIG + build::WHOLE - build::BIG;
 /// The step the compass shows from, with its ring starting to close.
 pub const TURNED: u32 = 2;
+/// The steps the compass takes the other way, and the first of them, its ring opening from its
+/// dial, that one still calibrating leaves out.
+pub const UNTURNED: u32 = UNRINGED + TURNED;
+pub const UNRINGED: u32 = 2;
 
 /// The most pieces a step has.
 pub const PIECES: usize = 2 * COLUMNS.len();

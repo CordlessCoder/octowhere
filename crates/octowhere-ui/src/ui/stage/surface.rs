@@ -42,7 +42,7 @@ pub(super) enum Surface {
 
 impl Surface {
     /// The colour of the slab that brings it.
-    fn color(self) -> Color {
+    pub(super) fn color(self) -> Color {
         match self {
             Self::Face(screen) => wipe::color(screen),
             Self::Panel(_) | Self::Page => wipe::SETTINGS,
@@ -130,9 +130,7 @@ impl Stage {
         D::Error: core::fmt::Debug,
     {
         if let (Rest::AlwaysOn, Some(view)) = (self.rest, &self.drawn_always_on) {
-            always_on::draw(view, &self.renderer, target)
-                .expect("drawing the always-on face failed");
-            self.draw_overlay(target);
+            self.draw_always_on(view, WHOLE, target);
             return;
         }
         let Some(crossing) = self.crossing() else {
@@ -146,6 +144,17 @@ impl Stage {
             .slab
             .draw(crossing.to.color(), target)
             .expect("drawing a slab failed");
+    }
+
+    /// Draws the part of the always-on face in `area`, with the unread arc over it.
+    pub(super) fn draw_always_on<D>(&self, view: &always_on::View, area: Rectangle, target: &mut D)
+    where
+        D: CoverageTarget<Color = Color>,
+        D::Error: core::fmt::Debug,
+    {
+        let target = &mut Window::new(target, Point::zero(), area);
+        always_on::draw(view, &self.renderer, target).expect("drawing the always-on face failed");
+        self.draw_overlay(target);
     }
 
     /// Draws the part of `surface` in `area`, with what lies over it.

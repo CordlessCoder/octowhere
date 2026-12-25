@@ -291,6 +291,8 @@ pub struct Stage {
     /// A list to build the drawer into next. Lists are kilobytes, so they are swapped rather than
     /// copied.
     drawer_spare: Option<alloc::boxed::Box<List>>,
+    /// What the drawer showed as the screen went to rest, while it leaves.
+    drawer_left: Option<alloc::boxed::Box<List>>,
     /// The root a slab is bringing, while one is.
     drawer_next: Option<alloc::boxed::Box<List>>,
     /// A slab was crossing to or from a page of the panel at the last step.
@@ -426,6 +428,7 @@ impl Stage {
             drawer_sheet: Sheet::new(board::LCD_HEIGHT as i32),
             drawer_list: None,
             drawer_spare: None,
+            drawer_left: None,
             drawer_next: None,
             crossed_page: false,
             cut: None,

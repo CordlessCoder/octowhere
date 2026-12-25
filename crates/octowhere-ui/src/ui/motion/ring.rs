@@ -19,6 +19,8 @@ pub const BLOCKS: u8 = SEGMENTS.len() as u8;
 const FLASH: Micros = 2 * STEP;
 /// The steps of the close, after which the dial shows.
 pub const CLOSED: u32 = 5;
+/// The steps of the close that lead the other way, from the dial to the ring.
+pub const OPENING: [u32; 2] = [3, 2];
 /// The ring stands outside this radius, where the calibration's field is fainter.
 pub const INSIDE: i32 = 166;
 
