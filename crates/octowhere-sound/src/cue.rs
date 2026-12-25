@@ -67,25 +67,34 @@ pub enum Cue {
     PrivateMessage,
     /// The group is changing: a member's removal was asked for, or took effect.
     Notice,
+    /// A member's call for help is over.
+    HelpOver,
     PairingFailed,
     Paired,
     /// Something needs the wearer: a part stopped working, or this device was removed.
     Warning,
+    /// This device's own call for help went to the mesh.
+    HelpCalled,
     /// The board started with a part missing.
     StartUpFault,
+    /// A member calls for help.
+    Help,
     PowerOff,
 }
 
 impl Cue {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 12] = [
         Self::StartUp,
         Self::GroupMessage,
         Self::PrivateMessage,
         Self::Notice,
+        Self::HelpOver,
         Self::PairingFailed,
         Self::Paired,
         Self::Warning,
+        Self::HelpCalled,
         Self::StartUpFault,
+        Self::Help,
         Self::PowerOff,
     ];
 
@@ -96,9 +105,12 @@ impl Cue {
             Self::GroupMessage => "group-message",
             Self::PrivateMessage => "private-message",
             Self::Notice => "notice",
+            Self::HelpOver => "help-over",
             Self::PairingFailed => "pairing-failed",
             Self::Paired => "paired",
             Self::Warning => "warning",
+            Self::HelpCalled => "help-called",
+            Self::Help => "help",
             Self::StartUpFault => "start-up-fault",
             Self::PowerOff => "power-off",
         }
@@ -110,10 +122,11 @@ impl Cue {
             Self::StartUp => START_UP,
             Self::GroupMessage => GROUP_MESSAGE,
             Self::PrivateMessage => PRIVATE_MESSAGE,
-            Self::Notice => NOTICE,
+            // The help cues borrow others until their own are designed.
+            Self::Notice | Self::HelpCalled => NOTICE,
             Self::PairingFailed => PAIRING_FAILED,
-            Self::Paired => PAIRED,
-            Self::Warning => WARNING,
+            Self::Paired | Self::HelpOver => PAIRED,
+            Self::Warning | Self::Help => WARNING,
             Self::StartUpFault => START_UP_FAULT,
             Self::PowerOff => POWER_OFF,
         }
@@ -207,6 +220,7 @@ mod tests {
 
     #[test]
     fn a_warning_wins_over_a_message() {
+        assert!(Cue::Help > Cue::Warning);
         assert!(Cue::Warning > Cue::PrivateMessage);
         assert!(Cue::PrivateMessage > Cue::GroupMessage);
         assert!(Cue::ALL.is_sorted());
