@@ -368,6 +368,44 @@ fn a_removed_device_is_told_that_its_call_may_not_arrive() {
     assert_eq!(asked(&slide_to_call(&mut driver)), [Request::Help]);
 }
 
+/// The member face's word that someone calls leads to them, and to the page of one's own call.
+#[test]
+fn the_member_face_leads_to_who_calls() {
+    let mut driver = grouped();
+    place(&mut driver, true);
+    driver.stage.show(Screen::Members);
+    driver.wait(200_000);
+    let status = Point::new(233, 136);
+    let says = |driver: &Driver, line: &str| {
+        let mut text = driver.stage.members_text();
+        text.any(|text| text == line)
+    };
+    for (id, line) in [(1, "HELP / NORTH-1  >"), (3, "HELP / RIVER")] {
+        let now = driver.now();
+        mesh(&mut driver).call(id, true, 0, now);
+        driver.wait(SECOND);
+        driver.tap(Point::new(233, 40));
+        driver.wait(100_000);
+        assert!(says(&driver, line), "{line}");
+        if id == 1 {
+            driver.tap(Point::new(233, 200));
+            driver.wait(100_000);
+            driver.tap(status);
+            driver.wait(100_000);
+            assert_eq!(driver.stage.member(), Some(1));
+        }
+    }
+    driver.key(Key::Long);
+    slide_to_call(&mut driver);
+    driver.wait(SECOND);
+    driver.tap(Point::new(233, 25));
+    driver.wait(200_000);
+    assert!(says(&driver, "YOU CALLED FOR HELP  >"));
+    driver.tap(status);
+    driver.wait(200_000);
+    assert!(driver.stage.help().is_some_and(help::Help::called));
+}
+
 #[test]
 fn a_call_ends_when_its_caller_says_so_and_only_then_can_be_dismissed() {
     let mut driver = grouped();

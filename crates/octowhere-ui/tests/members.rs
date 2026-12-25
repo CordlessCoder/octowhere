@@ -285,6 +285,58 @@ fn an_expired_position_is_not_placed_but_for_the_selected_member() {
     assert!(!labelled(&driver, 1), "only the member followed is kept");
 }
 
+/// Once every position has aged out, the newest still shows, as where its member was last known
+/// to be.
+#[test]
+fn the_newest_position_shows_however_old() {
+    let mut driver = start(|_| None);
+    driver.wait(9_000 * SECOND);
+    let now = driver.now();
+    let old = [(25.0, 420.0, 9_000), (120.0, 1_200.0, 7_200)];
+    driver
+        .stage
+        .update_mesh(|mesh| mesh.group = Some(group(&old, now)));
+    driver.sensors(sensors(now, true));
+    driver.wait(50_000);
+    assert_eq!(driver.stage.member(), Some(2));
+    assert!(shows(&driver, "LAST KNOWN"));
+}
+
+/// The sky has nothing to do with a receiver that does not answer.
+#[test]
+fn a_silent_receiver_is_not_sent_to_open_sky() {
+    let mut driver = start(|now| Some(group(&PLACED, now)));
+    let mut silent = sensors(driver.now(), false);
+    silent.gnss.health.recovering = true;
+    driver.sensors(silent);
+    driver.wait(50_000);
+    assert!(shows(&driver, "GNSS RECEIVER NOT ANSWERING"));
+    assert!(
+        !driver
+            .stage
+            .members_text()
+            .any(|text| text.starts_with("MOVE TO OPEN SKY"))
+    );
+}
+
+#[test]
+fn a_long_name_is_cut_with_an_ellipsis() {
+    let mut driver = start(|now| {
+        let mut group = group(&PLACED, now);
+        for member in group.members.iter_mut().flatten() {
+            member.name = Name::new(b"WWWWWWWWWWWWWWWW").unwrap();
+        }
+        Some(group)
+    });
+    driver.wait(50_000);
+    assert!(
+        driver
+            .stage
+            .members_text()
+            .any(|text| text.starts_with("WW") && text.ends_with("..."))
+    );
+}
+
 #[test]
 fn the_status_counts_the_others_heard_lately() {
     // Members 1 and 2 have recent positions; the rest were last heard as `member` has it.

@@ -27,7 +27,7 @@ use super::{
     gesture::{GestureEvent, GestureTracker, Micros, SILENT_LIFT},
     group::{
         self,
-        layout::{Line, List, format, line, upper},
+        layout::{List, format, line, upper},
         view::{MeshView, MessagesView, Request},
     },
     help::Help,
@@ -271,7 +271,7 @@ pub struct Stage {
     help: Option<Help>,
     help_list: Option<alloc::boxed::Box<List>>,
     /// Who calls for help, while a call is open: the newest caller, or this device.
-    help_line: Option<Line>,
+    caller: Option<members::Caller>,
     /// The power-off confirmation, over whatever showed when the key opened it.
     power_off: Option<PowerOff>,
     /// [`Update::power_off`] has gone out.
@@ -421,7 +421,7 @@ impl Stage {
             shown_battery: (None, 0),
             help: None,
             help_list: None,
-            help_line: None,
+            caller: None,
             power_off: None,
             powered_off: false,
             shift: Shift::default(),
@@ -958,12 +958,15 @@ impl Stage {
         let messages_changed = core::mem::take(&mut self.messages_changed);
         if messages_changed && let Some(messages) = self.messages.as_deref() {
             let own = self.mesh.group.as_ref().map(|group| group.own);
-            self.help_line = messages.calls().next_back().map(|call| {
-                let name = call.peer_name();
-                match name {
-                    _ if Some(call.from) == own => line("YOU CALLED FOR HELP"),
-                    Some(name) => format(format_args!("HELP / {}", upper(name.as_str()))),
-                    None => format(format_args!("HELP / MEMBER {:02}", call.from)),
+            self.caller = messages.calls().next_back().map(|call| {
+                let own = Some(call.from) == own;
+                members::Caller {
+                    line: match call.peer_name() {
+                        _ if own => line("YOU CALLED FOR HELP"),
+                        Some(name) => format(format_args!("HELP / {}", upper(name.as_str()))),
+                        None => format(format_args!("HELP / MEMBER {:02}", call.from)),
+                    },
+                    device: (!own).then_some(call.peer),
                 }
             });
         }

@@ -82,11 +82,7 @@ impl Stage {
                     Rest::Dimmed { .. } | Rest::Darkening { .. } => now + rest::UNDIM_FADE,
                     Rest::Awake => now,
                 };
-                self.cut = None;
-                self.hold_toast();
-                self.help = Some(Help::new(shown, prior));
-                self.build_help(now);
-                self.changed.make_full();
+                self.open_help(prior, shown, now);
             }
             Key::Long => {
                 if let Some(help) = &mut self.help {
@@ -201,6 +197,15 @@ impl Stage {
             now,
             font: &self.renderer,
         }
+    }
+
+    /// Opens the help page over a screen that showed as `prior`, in view from `shown`.
+    pub(super) fn open_help(&mut self, prior: power_off::Prior, shown: Micros, now: Micros) {
+        self.cut = None;
+        self.hold_toast();
+        self.help = Some(Help::new(shown, prior));
+        self.build_help(now);
+        self.changed.make_full();
     }
 
     /// Builds what the help page shows, and damages what of it changed.

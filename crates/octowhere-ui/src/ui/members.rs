@@ -76,6 +76,8 @@ pub const EXPIRES: Micros = MAX_DELTA as Micros * SECOND;
 const ARROW: [(i16, i16); 4] = [(932, 856), (900, 988), (932, 968), (964, 988)];
 /// The middle a tap selects the next member in, inside the rim labels.
 const MIDDLE_RADIUS: i32 = 160;
+/// The line that says who calls for help, which leads to them.
+const STATUS: Rectangle = rect(110, 120, 356, 150);
 /// The box with the selected member's coordinates while this device has no fix.
 const COORDINATES: Rectangle = rect(78, 248, 388, 360);
 /// The control that opens the members or the group while no member is placed.
@@ -104,11 +106,19 @@ pub struct Context<'a> {
     /// Who removed this device from the group, while it stays in the old one.
     pub removed_by: Option<Name>,
     /// Who calls for help, while anyone does.
-    pub help: Option<&'a str>,
+    pub caller: Option<&'a Caller>,
     /// The member chosen last, by its device, which the face keeps until another is chosen or
     /// it leaves the group.
     pub selected: Option<[u8; 8]>,
     pub now: Micros,
+}
+
+/// Who calls for help, as the face says it at its top.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Caller {
+    pub line: Line,
+    /// The caller's device, or `None` for this one.
+    pub device: Option<[u8; 8]>,
 }
 
 /// Why the face has no heading to turn by, which the user can often put right.
@@ -186,6 +196,8 @@ pub enum Tap {
     Members,
     /// The group screen, from the face with no group.
     Group,
+    /// The page of this device's own call for help.
+    Help,
 }
 
 /// A member with a position the face may show.
@@ -318,13 +330,14 @@ fn placed(group: &GroupView, now: Micros) -> Placements {
 }
 
 /// The member whose device `selected` names while it has coordinates, or else the freshest
-/// position held. The face never leaves the member the user is following by itself, since its
+/// position, one held if there is any. The face never leaves the member the user is following by itself, since its
 /// last known point matters most once nothing new comes.
 fn chosen(placed: &[Placed], selected: Option<[u8; 8]>) -> Option<&Placed> {
     placed
         .iter()
         .find(|each| Some(each.device) == selected)
         .or_else(|| freshest(placed.iter().filter(|each| each.is_held())))
+        .or_else(|| freshest(placed.iter()))
 }
 
 /// The members the face shows of `all`: those with a position held, and the selected member.
@@ -359,6 +372,12 @@ pub fn tap(context: &Context, point: Point) -> Option<Tap> {
         .map(|group| placed(group, context.now))
         .unwrap_or_default();
     let shown = shown(&placed, context.selected);
+    if STATUS.contains(point)
+        && context.radio
+        && let Some(tap) = context.caller.and_then(|caller| leads(caller, context))
+    {
+        return Some(tap);
+    }
     // Every member with coordinates is in reach, so one passed over can be come back to.
     let next = || {
         let current = chosen(&placed, context.selected)?.id;
@@ -381,6 +400,19 @@ pub fn tap(context: &Context, point: Point) -> Option<Tap> {
                 .flatten()
         }
     }
+}
+
+/// Where the line that says who calls for help leads: to the caller, once the face can place
+/// them, or to the page of this device's own call.
+fn leads(caller: &Caller, context: &Context) -> Option<Tap> {
+    let Some(device) = caller.device else {
+        return Some(Tap::Help);
+    };
+    context
+        .group?
+        .members()
+        .any(|(_, member)| member.device == device && placeable(member))
+        .then_some(Tap::Select(device))
 }
 
 /// The button a tap at `point` that opens a screen fell on.
@@ -423,6 +455,8 @@ pub fn build(
                     "PAIR TO SHARE POSITIONS",
                     if context.gnss.fix {
                         "OWN POSITION IS READY"
+                    } else if context.gnss.health.recovering {
+                        "GNSS RECEIVER NOT ANSWERING"
                     } else {
                         "NO OWN FIX / MOVE TO OPEN SKY"
                     },
@@ -473,8 +507,12 @@ fn status(list: &mut List, context: &Context) -> (Line, Color) {
     let Some(group) = context.group else {
         return (line("NO GROUP"), chrome::GRAY);
     };
-    if let Some(help) = context.help {
-        return (line(help), chrome::ORANGE);
+    if let Some(caller) = context.caller {
+        let line = match leads(caller, context) {
+            Some(_) => format(format_args!("{}  >", caller.line)),
+            None => caller.line.clone(),
+        };
+        return (line, chrome::ORANGE);
     }
     if let Some(name) = context.removed_by {
         let by = format(format_args!("REMOVED BY {}", upper(name.as_str())));
@@ -646,17 +684,16 @@ fn coordinates(
         None => line("POSITION AGE UNKNOWN"),
     };
     list.centred(&age_text, 233, 336, Face::Mono, 13, chrome::GRAY);
-    list.centred(
-        &format(format_args!(
-            "MOVE TO OPEN SKY / {:02} OF {:02} SAT",
-            gnss.in_use, gnss.in_view
-        )),
-        233,
-        376,
-        Face::Mono,
-        13,
-        chrome::WHITE,
-    );
+    let (remedy, color) = if gnss.health.recovering {
+        (line("GNSS RECEIVER NOT ANSWERING"), chrome::RED)
+    } else {
+        let (used, seen) = (gnss.in_use, gnss.in_view);
+        let sky = format(format_args!(
+            "MOVE TO OPEN SKY / {used:02} OF {seen:02} SAT"
+        ));
+        (sky, chrome::WHITE)
+    };
+    list.centred(&remedy, 233, 376, Face::Mono, 13, color);
     parts::button(list, ALL_MEMBERS_LOW, "ALL MEMBERS", true);
 }
 
@@ -1293,10 +1330,11 @@ fn name(
     let at = |size: u8| style(font, chrome::WHITE, u32::from(size), Face::Mono.index());
     let baseline = top + super::text::cap(&at(NAME_SIZES.0));
     let style = at(size);
-    let mut shown = line(text);
-    while shown.len() > 1 && style.baseline_bounds(&shown, Point::zero()).size.width > width {
-        shown.pop();
-    }
+    let shown = if style.baseline_bounds(text, Point::zero()).size.width > width {
+        parts::fitted(&style, text, width as f32)
+    } else {
+        line(text)
+    };
     list.text(
         Text::new(&shown, Face::Mono, size, chrome::WHITE)
             .at(x, baseline - super::text::cap(&style))

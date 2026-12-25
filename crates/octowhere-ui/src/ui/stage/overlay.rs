@@ -15,10 +15,10 @@ use crate::ui::{
     gesture::{GestureEvent, Micros},
     group::{
         Flow,
-        layout::{Backdrop, Face, Line, List, rect},
+        layout::{Backdrop, Face, List, rect},
         view::{GroupView, Name, Request},
     },
-    members::{self, NoHeading, Tap},
+    members::{self, Caller, NoHeading, Tap},
     motion::{self, notice},
     power_off,
     rest::Rest,
@@ -55,7 +55,7 @@ pub(super) struct MembersFrom {
     pub(super) without: Option<NoHeading>,
     pub(super) radio: bool,
     pub(super) removed_by: Option<Name>,
-    pub(super) help: Option<Line>,
+    pub(super) caller: Option<Caller>,
     pub(super) selected: Option<[u8; 8]>,
 }
 
@@ -418,7 +418,7 @@ impl Stage {
         self.member = members::build(&self.members_context(now), &self.renderer, &mut list);
         let without = self.without_heading();
         let removed_by = self.mesh.removals.removed_by.map(|(_, name, _)| name);
-        let help = self.help_line.clone();
+        let caller = self.caller.clone();
         // The member the build chose draws the same face as the one it was asked for.
         match &mut self.members_from {
             Some(from) => {
@@ -428,7 +428,7 @@ impl Stage {
                 from.without = without;
                 from.radio = self.mesh.radio;
                 from.removed_by = removed_by;
-                from.help.clone_from(&help);
+                from.caller.clone_from(&caller);
                 from.selected = self.member;
             }
             None => {
@@ -439,7 +439,7 @@ impl Stage {
                     without,
                     radio: self.mesh.radio,
                     removed_by,
-                    help,
+                    caller,
                     selected: self.member,
                 }));
             }
@@ -460,7 +460,7 @@ impl Stage {
             && from.without == self.without_heading()
             && from.radio == self.mesh.radio
             && from.removed_by == self.mesh.removals.removed_by.map(|(_, name, _)| name)
-            && from.help == self.help_line
+            && from.caller == self.caller
             && from.selected == self.member
     }
 
@@ -499,7 +499,7 @@ impl Stage {
             without: self.without_heading(),
             radio: self.mesh.radio,
             removed_by: self.mesh.removals.removed_by.map(|(_, name, _)| name),
-            help: self.help_line.as_deref(),
+            caller: self.caller.as_ref(),
             selected: self.member,
             now,
         }
@@ -509,6 +509,14 @@ impl Stage {
     pub(super) fn tap_members(&mut self, point: Point, now: Micros) {
         match members::tap(&self.members_context(now), point) {
             Some(Tap::Select(device)) => self.member = Some(device),
+            Some(Tap::Help) => {
+                let prior = power_off::Prior {
+                    rest: self.rest,
+                    level: self.shown_level,
+                    at: now,
+                };
+                self.open_help(prior, now, now);
+            }
             Some(Tap::Members) => {
                 self.sheet.set(true);
                 self.open_page(
@@ -539,7 +547,7 @@ impl Stage {
         {
             return None;
         }
-        if self.help_line.is_some() {
+        if self.caller.is_some() {
             return Some(chrome::ORANGE);
         }
         if self
@@ -595,7 +603,7 @@ impl Stage {
             self.fading = true;
         }
         // The arc's orange alone would not say why.
-        let named = self.help_line.is_some() && arc.is_some() && self.rest != Rest::Off;
+        let named = self.caller.is_some() && arc.is_some() && self.rest != Rest::Off;
         // The member face says it at its top, clear of the marks on its rim.
         let face = self.faces_show() && self.screen != Screen::Members;
         if named && (self.rest == Rest::AlwaysOn || face) {
