@@ -21,7 +21,7 @@ use octowhere::peripherals::codec::{self, Es8311};
 use octowhere_sound::{Cue, Volume};
 use octowhere_sound::{Player, SAMPLE_RATE, Sound};
 
-use crate::SharedI2cDevice;
+use crate::{SharedI2cDevice, rest::Awake};
 
 /// The sound to play next, which replaces one not yet started.
 static NEXT: Signal<CriticalSectionRawMutex, Sound> = Signal::new();
@@ -107,6 +107,8 @@ impl Speaker {
 
     /// Plays `sound`, and any that comes meanwhile, then switches everything off again.
     async fn play(self, sound: Sound) -> Self {
+        // The transfer runs on between the waits that hold a lock for it.
+        let _awake = Awake::hold();
         let Self {
             mut codec,
             mut amplifier,

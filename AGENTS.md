@@ -111,7 +111,8 @@ initialization or peripheral mappings.
   which feeds the stage and hands on what it draws; `sensors`, the PMIC and RTC, and powering
   off; `gnss`; `motion`, the IMU and magnetometer; `touch`; `zone`; `boot_key`; `lora`, the
   radio and its RF switch, which `mesh` runs the node on; `saves`, the flash's writes; and
-  `recovery`, the panic handler and the watchdog ("Crashes").
+  `recovery`, the panic handler and the watchdog ("Crashes"); and `rest`, what the chip saves
+  while the screen rests ("Cargo features").
 - `firmware/src/crash.rs` holds what is kept of the last crash, when the watchdog is fed, and how
   long repeated crashes hold off a start. It has no board dependency, and `host-tests` tests it.
 - `firmware/src/board.rs` holds display geometry, the TCA9554 line indices, and the I2C
@@ -905,6 +906,11 @@ All default off. None belongs in normal firmware behavior.
   its name, for judging them on the board's speaker.
 - `crash-test` crashes or hangs the board on purpose ("Crashes"). Each short press of the BOOT key
   picks the next test and logs its name, and a long press runs it once the key is let go.
+- `light-sleep` has the chip light-sleep whenever no task is ready while the screen rests, dark or
+  on the always-on face, through esp-rtos's idle hook. It has not run on a board;
+  `context/POWER-INVESTIGATION.md` has what may break. A driver that waits on a transfer esp-hal
+  takes no wake lock for must hold a `rest::Awake`: the panel's flushes, the radio's SPI and the
+  sound do. The USB log drops while the chip sleeps.
 - `rtc-inject` lets `tools/rtc-inject.py` set the RTC over the USB JTAG with probe-rs, either as
   though GNSS set it or as the RTC's own unconfirmed time, without a reset. After one, GNSS no
   longer sets the clock until the firmware restarts.

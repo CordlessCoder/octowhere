@@ -59,6 +59,9 @@ gnss-raw-log = []
 gnss-full-power = []
 fontdue-target-bench = []
 fontdue-target-bench-gcc = ["fontdue-target-bench"]
+# Light-sleeps between the tasks' work while the screen rests; see
+# `context/POWER-INVESTIGATION.md`.
+light-sleep = []
 lora-link-tx = []
 lora-link-rx = []
 # Plays the next of the device's sounds at each short press of the BOOT key.

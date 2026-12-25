@@ -10,6 +10,7 @@ use embassy_sync::{
     mutex::{Mutex, MutexGuard},
 };
 use embassy_time::{Duration, Timer};
+use embedded_hal_async::spi::{ErrorType, Operation, SpiDevice};
 use embedded_hal_bus::spi::ExclusiveDevice;
 use esp_hal::{
     gpio::{Input, Level, Output, OutputConfig},
@@ -20,14 +21,33 @@ use octowhere::{board, ui::startup::Outcome};
 use sx127xlora::{Sx1272, driver::Sx1272Lora, types::Sx127xLoraConfig};
 use tca9554::Tca9554;
 
-use crate::{I2cBus, PSRAM_HEAP, SharedI2cDevice, mesh};
+use crate::{I2cBus, PSRAM_HEAP, SharedI2cDevice, mesh, rest::Awake};
 
-type LoraSpi = ExclusiveDevice<
-    spi::master::Spi<'static, esp_hal::Async>,
-    Output<'static>,
-    embassy_time::Delay,
+type LoraSpi = AwakeSpi<
+    ExclusiveDevice<
+        spi::master::Spi<'static, esp_hal::Async>,
+        Output<'static>,
+        embassy_time::Delay,
+    >,
 >;
 pub type SensorLora = Sx1272Lora<LoraSpi>;
+
+/// Keeps the chip awake through each transaction, which esp-hal does not for an SPI without DMA.
+pub struct AwakeSpi<D>(D);
+
+impl<D: ErrorType> ErrorType for AwakeSpi<D> {
+    type Error = D::Error;
+}
+
+impl<D: SpiDevice> SpiDevice for AwakeSpi<D> {
+    async fn transaction(
+        &mut self,
+        operations: &mut [Operation<'_, u8>],
+    ) -> Result<(), Self::Error> {
+        let _awake = Awake::hold();
+        self.0.transaction(operations).await
+    }
+}
 
 type I2cBusGuard<'a> = MutexGuard<'a, CriticalSectionRawMutex, I2cBus>;
 
@@ -251,7 +271,7 @@ pub async fn start_lora(
         .with_miso(miso)
         .into_async();
     let cs = Output::new(cs, Level::High, OutputConfig::default());
-    let spi = ExclusiveDevice::new(spi, cs, embassy_time::Delay).expect("LoRa CS failed");
+    let spi = AwakeSpi(ExclusiveDevice::new(spi, cs, embassy_time::Delay).expect("LoRa CS failed"));
     let mut config = Sx127xLoraConfig::for_variant::<Sx1272>();
     config.auto_optimize = true;
     config.use_crc = true;

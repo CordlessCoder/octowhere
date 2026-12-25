@@ -36,7 +36,9 @@ use crate::{
     gnss::{GNSS_HEALTH, POWER_OFF},
     mesh,
     motion::{COMPASS_ACTIVE, COMPASS_RECALIBRATE, MOTION_STATE},
-    recovery, saves,
+    recovery,
+    rest::Rest,
+    saves,
     sensors::{KEY_PRESSES, SENSOR_STATE, SensorSnapshot},
     sound,
     touch::{TOUCH_POLL, TOUCH_WAKE_GESTURES, TouchRead, take_touch_read},
@@ -248,7 +250,7 @@ impl<T> OnceFlushed<T> {
 }
 
 /// Steps and draws the stage for ever, handing each frame to the display core.
-pub async fn frame_loop(mut stage: Stage, mut fb_st: Frames) {
+pub async fn frame_loop(mut stage: Stage, mut fb_st: Frames, mut rest: Rest) {
     let mut prev_swap_draw = Duration::MIN;
     // The buffer drawn next last held the frame before the current one, so it repaints the
     // current step's damage as well as its own.
@@ -349,6 +351,7 @@ pub async fn frame_loop(mut stage: Stage, mut fb_st: Frames) {
                 TOUCH_WAKE_GESTURES.signal(wake_gestures);
                 asked_wake_gestures = wake_gestures;
             }
+            rest.set(wake_gestures && !stage.is_changing());
             if let Some(request) = update.mesh {
                 info!("[MESH] screens ask {}", request);
                 if !mesh::request(request) {
