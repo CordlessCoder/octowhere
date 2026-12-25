@@ -182,8 +182,8 @@ fn zeroed_in<T: Zeroable, A: Allocator>(alloc: A) -> Box<T, A> {
 enum Arrival {
     /// Acted on, or there was nothing to act on.
     Done,
-    /// Not yet, or not all of it: the sender's record or a timebase was missing, so it is tried
-    /// again later.
+    /// Not yet, or not all of it: the sender's record, a timebase or room for the
+    /// acknowledgement was missing, so it is tried again later.
     Later,
 }
 
@@ -2572,22 +2572,23 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
         self.show_messages();
     }
 
-    /// Queues the acknowledgement of `message` to its origin.
-    fn acknowledge(&mut self, message: &Message) {
+    /// Queues the acknowledgement of `message` to its origin. Returns whether there was room.
+    fn acknowledge(&mut self, message: &Message) -> bool {
         let origin = message.origin();
         let mut ack = [kind::ACK, 0, 0, 0, 0];
         ack[1..].copy_from_slice(&message.seq().to_be_bytes());
-        if self
+        let queued = self
             .outbox
             .push_back(Outgoing::new(To::Member(origin), None, &ack))
-            .is_err()
-        {
+            .is_ok();
+        if !queued {
             warn!(
-                "[MSG] the outbox is full; {}/{} goes unacknowledged",
+                "[MSG] the outbox is full; {}/{} is not acknowledged yet",
                 origin,
                 message.seq()
             );
         }
+        queued
     }
 
     /// Posts each message waiting in the outbox, in order, until one has to wait.
@@ -2716,11 +2717,10 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
                 // can be sealed to its sender.
                 let known =
                     (self.group.as_ref()).is_some_and(|group| group.member(origin).is_some());
-                if !known {
+                if !known
+                    || kind == MessageKind::Help && origin != own && !self.acknowledge(message)
+                {
                     return Arrival::Later;
-                }
-                if kind == MessageKind::Help && origin != own {
-                    self.acknowledge(message);
                 }
                 Arrival::Done
             }
@@ -2807,7 +2807,11 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
                     }
                     None => return Arrival::Done,
                 }
-                self.acknowledge(message);
+                // Only a text can be taken twice.
+                let text = plain.first() == Some(&kind::TEXT);
+                if !self.acknowledge(message) && text {
+                    return Arrival::Later;
+                }
                 Arrival::Done
             }
             // This device's own private message, back from another member after a restart.

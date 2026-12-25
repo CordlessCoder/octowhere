@@ -335,3 +335,27 @@ fn a_call_from_a_member_not_known_yet_is_acknowledged_once_it_is() {
     let over = sim.run_while_not(20 * 60, |sim| calls(sim, 2, 0) == 0);
     assert!(over, "after {} s", sim.now_s());
 }
+
+/// A device whose storage fails cannot number its acknowledgements. Once it works again it sends
+/// them all, more than it can queue.
+#[test]
+fn calls_are_all_acknowledged_past_what_the_outbox_holds() {
+    let mut sim = group(13, 20);
+    sim.power_off(12);
+    for caller in 0..12 {
+        sim.command(caller, Command::Help);
+    }
+    sim.run_for(20 * 60);
+    sim.restart(12);
+    sim.fail_writes(12, true);
+    let heard = |sim: &Sim| (0..12).all(|caller| calls(sim, 12, caller) == 1);
+    assert!(sim.run_while_not(20 * 60, heard), "after {} s", sim.now_s());
+    sim.fail_writes(12, false);
+    let reached = sim.run_while_not(30 * 60, |sim| {
+        (0..12).all(|caller| {
+            (sim.messages(caller).calls())
+                .any(|call| usize::from(call.from) == caller && call.reached & 1 << 12 != 0)
+        })
+    });
+    assert!(reached, "after {} s", sim.now_s());
+}
