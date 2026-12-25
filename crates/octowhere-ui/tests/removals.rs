@@ -116,7 +116,7 @@ fn ridge(driver: &mut Driver) {
 fn incoming(driver: &mut Driver, switch_in: u64) {
     let now = driver.now();
     sim(driver).request_removal(2, 1, switch_in, now);
-    driver.wait(200_000);
+    driver.wait(500_000);
     assert!(driver.stage.toast().is_some(), "a toast tells of it");
     tap(driver, TOAST);
 }
@@ -173,6 +173,31 @@ fn removing_a_member_takes_a_slide_then_counts_down_to_its_switch() {
         mesh.group.as_ref().unwrap().member(1).is_none(),
         "gone at its switch"
     );
+}
+
+/// A request of this device's that loses to another says so where it counted down.
+#[test]
+fn a_removal_that_loses_says_so_on_its_own_screen() {
+    let mut driver = start();
+    ridge(&mut driver);
+    tap(&mut driver, REMOVE);
+    slide(&mut driver, 236);
+    assert!(group_shows(&driver, "SWITCH IN"));
+    let now = driver.now();
+    sim(&mut driver).request_removal(2, 3, SWITCH_AFTER, now);
+    driver.wait(100_000);
+    for line in [
+        "RIDGE",
+        "Another removal won over this one.",
+        "This request has no effect.",
+        "Ask again once the other is over.",
+    ] {
+        assert!(
+            group_shows(&driver, line),
+            "{line}: {:?}",
+            group_shown(&driver)
+        );
+    }
 }
 
 #[test]
@@ -370,7 +395,7 @@ fn two_requests_show_side_by_side_and_each_opens_its_own() {
 fn incoming_rival(driver: &mut Driver) {
     let now = driver.now();
     sim(driver).request_removal(3, 2, SWITCH_AFTER, now);
-    driver.wait(200_000);
+    driver.wait(500_000);
     tap(driver, TOAST);
 }
 
@@ -379,7 +404,7 @@ fn this_device_removed_stays_and_leave_group_asks_first() {
     let mut driver = start();
     let now = driver.now();
     sim(&mut driver).removed_by(2, now);
-    driver.wait(200_000);
+    driver.wait(500_000);
     tap(&mut driver, TOAST);
     for line in [
         "REMOVED",

@@ -82,10 +82,7 @@ impl Stage {
                     Rest::Dimmed { .. } | Rest::Darkening { .. } => now + rest::UNDIM_FADE,
                     Rest::Awake => now,
                 };
-                self.cut = None;
-                self.help = Some(Help::new(shown, prior));
-                self.build_help(now);
-                self.changed.make_full();
+                self.open_help(prior, shown, now);
             }
             Key::Long => {
                 if let Some(help) = &mut self.help {
@@ -202,6 +199,15 @@ impl Stage {
         }
     }
 
+    /// Opens the help page over a screen that showed as `prior`, in view from `shown`.
+    pub(super) fn open_help(&mut self, prior: power_off::Prior, shown: Micros, now: Micros) {
+        self.cut = None;
+        self.hold_toast();
+        self.help = Some(Help::new(shown, prior));
+        self.build_help(now);
+        self.changed.make_full();
+    }
+
     /// Builds what the help page shows, and damages what of it changed.
     fn build_help(&mut self, now: Micros) {
         let Some(help) = &self.help else {
@@ -230,6 +236,27 @@ impl Stage {
         if matches!(event, GestureEvent::Down(_)) {
             self.end_cut();
         }
+        if self.help.as_ref().is_some_and(Help::called) {
+            self.step_toast(&event, now, update);
+        } else if matches!(event, GestureEvent::Down(_)) {
+            self.on_toast = false;
+        }
+        if self.toast_tapped(&event, now) {
+            // The drawer opens at the event in place of the page.
+            self.help = None;
+            self.help_list = None;
+            self.forget_drawn();
+            self.build_drawer(now);
+            self.track_overlay(now);
+            self.step_cut(now);
+            self.step_fade(now, update);
+            return;
+        }
+        let event = if self.on_toast {
+            GestureEvent::None
+        } else {
+            event
+        };
         let Some(mut help) = self.help.take() else {
             return;
         };
@@ -254,11 +281,13 @@ impl Stage {
                 // What happened while the page showed, which wakes the screen again.
                 if let Some(id) = self.held_toast.take() {
                     self.announce(id, now, update);
+                    self.fading |= self.toast.is_some();
                 }
                 self.step_fade(now, update);
                 return;
             }
             Answer::PowerOff => {
+                self.hold_toast();
                 self.close_help();
                 self.power_off = Some(PowerOff::new(now, prior));
                 self.step_fade(now, update);
@@ -280,6 +309,7 @@ impl Stage {
         self.flood_from(&effects, now);
         self.apply(effects, update);
         self.build_help(now);
+        self.track_overlay(now);
         self.step_cut(now);
         self.step_fade(now, update);
     }
@@ -303,6 +333,13 @@ impl Stage {
         self.restart(now);
         // After the answer, so that a cancel turns a fade back before it moves on.
         self.answer_power_off(now, touch, update);
+        if !self.in_contact()
+            && let Some(id) = self.held_toast.take()
+        {
+            self.announce(id, now, update);
+            // This step has gone past drawing it.
+            self.fading |= self.toast.is_some();
+        }
         self.step_fade(now, update);
     }
 
@@ -390,6 +427,18 @@ impl Stage {
     pub(super) fn restart(&mut self, now: Micros) {
         self.active_since = now;
         self.heading_anchor = self.peripherals.compass.heading_decidegrees;
+        self.calibration_anchor = self.peripherals.compass.calibration_percent;
+    }
+
+    /// Whether a face that asks for the compass to be turned has seen it turn: the calibration
+    /// got further.
+    pub(super) fn calibration_moved(&mut self, face_shows: bool) -> bool {
+        let percent = self.peripherals.compass.calibration_percent;
+        // One started again counts from where it is.
+        self.calibration_anchor = self.calibration_anchor.min(percent);
+        face_shows
+            && matches!(self.screen, Screen::Compass | Screen::Members)
+            && percent > self.calibration_anchor
     }
 
     /// Whether the compass shows and its heading has turned far enough to count as use.

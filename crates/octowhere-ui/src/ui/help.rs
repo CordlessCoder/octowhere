@@ -15,7 +15,9 @@ use super::{
         layout::{Align, Backdrop, Face, Line, List, format, line, rect, upper},
         view::{
             At, Carriage, GroupView, MemberView, MeshView, MessageKind, MessageView, MessagesView,
+            Position,
         },
+        whereabouts,
     },
     members,
     power_off::{self, Prior},
@@ -291,6 +293,16 @@ impl Help {
             ));
             return;
         }
+        if context.mesh.removals.removed_by.is_some() {
+            // Those who took up the group's new key do not hear this device any more.
+            for (content, top) in [
+                ("You were removed from the group.", 292),
+                ("Others may not get your call.", 318),
+            ] {
+                list.text(centred(content, top, Face::Sans, 18, chrome::ORANGE));
+            }
+            return;
+        }
         let others = context.others().count();
         let told = if others == 1 {
             format(format_args!("Tells the other member,"))
@@ -328,34 +340,27 @@ impl Help {
             parts::meta(list, "CALLING");
         }
         list.text(centred(&status, 122, Face::Heavy, 16, color));
-        for (row, near) in nearest(context).iter().enumerate() {
+        for (row, near) in nearest(context, reached).iter().enumerate() {
             let top = ROW_TOP + ROW_PITCH * row as i32;
             let name = parts::fitted(
                 &super::text::style(context.font, chrome::WHITE, 21, Face::Heavy.index()),
                 &upper(near.member.name.as_str()),
-                200.0,
+                180.0,
             );
             list.text(parts::text(&name, 70, top, Face::Heavy, 21, chrome::WHITE));
-            let away = near.metres.map_or_else(
-                || line("NO POSITION"),
-                |metres| {
-                    let (figure, unit) = members::distance(metres);
-                    let unit = if unit == "METRES" { "M" } else { "KM" };
-                    format(format_args!("{figure} {unit}"))
-                },
-            );
+            let fresh = near
+                .position
+                .is_some_and(|elapsed| elapsed < members::RECENT);
+            let (away, face, size, color) = match &near.away {
+                Some(away) if fresh => (away.clone(), Face::Heavy, 21, chrome::WHITE),
+                Some(away) => (away.clone(), Face::Heavy, 21, chrome::GRAY),
+                None if members::placeable(near.member) => {
+                    (line("NO OWN FIX"), Face::Mono, 12, chrome::GRAY)
+                }
+                None => (line("NO POSITION"), Face::Mono, 12, chrome::GRAY),
+            };
             let right = |content: &str, top, face, size, color| {
                 parts::text(content, 396, top, face, size, color).align(Align::Right)
-            };
-            let (size, color) = if near.metres.is_some() {
-                (21, chrome::WHITE)
-            } else {
-                (12, chrome::GRAY)
-            };
-            let face = if near.metres.is_some() {
-                Face::Heavy
-            } else {
-                Face::Mono
             };
             list.text(right(&away, top, face, size, color));
             let (has, color) = if has(near.id) {
@@ -364,13 +369,24 @@ impl Help {
                 ("NOT CONFIRMED", chrome::GRAY)
             };
             list.text(parts::text(has, 70, top + 25, Face::Mono, 11, color));
-            let heard = near.news.map_or_else(
-                || line("NEVER HEARD"),
-                |elapsed| {
-                    list.changes_at(now + drawer::age_due(elapsed));
-                    format(format_args!("HEARD {} AGO", drawer::age(elapsed)))
-                },
-            );
+            let mut aged = |elapsed: Micros| {
+                list.changes_at(now + drawer::age_due(elapsed));
+                drawer::age(elapsed)
+            };
+            let heard = near.news.map(&mut aged);
+            // A distance to where a member no longer is says when they were there.
+            let position = near.position.filter(|_| near.away.is_some() && !fresh);
+            let position = position.map(&mut aged);
+            if fresh && let Some(elapsed) = near.position {
+                list.changes_at(now + members::RECENT - elapsed);
+            }
+            let heard = match (heard, position) {
+                (Some(heard), Some(position)) => {
+                    format(format_args!("HEARD {heard} / POSITION {position}"))
+                }
+                (Some(heard), None) => format(format_args!("HEARD {heard} AGO")),
+                (None, _) => line("NEVER HEARD"),
+            };
             list.text(right(&heard, top + 25, Face::Mono, 11, chrome::GRAY));
         }
         let travel = self.slide.travel(now, &removals::SLIDE);
@@ -428,46 +444,52 @@ fn over(list: &mut List, context: &Context) {
 struct Near<'a> {
     id: u8,
     member: &'a MemberView,
-    metres: Option<f32>,
+    /// How far it is and which way, from this device's fix.
+    away: Option<Line>,
+    /// How old the position that gives is.
+    position: Option<Micros>,
     /// How long ago there was news of it.
     news: Option<Micros>,
 }
 
-/// The members most likely to come: those there was news of lately first, and the nearest
-/// first among those.
-fn nearest<'a>(context: &'a Context) -> heapless::Vec<Near<'a>, NEAREST> {
-    let mut near: heapless::Vec<Near, NEAREST> = heapless::Vec::new();
+/// The members most likely to come: those whose devices have the call first, then those whose
+/// positions are recent, and the nearest first among each.
+fn nearest<'a>(context: &'a Context, reached: u32) -> heapless::Vec<Near<'a>, NEAREST> {
+    let mut near: heapless::Vec<(Near, (bool, bool, f32)), NEAREST> = heapless::Vec::new();
+    let elapsed = |at: At| (context.now as At - at).max(0) as Micros;
+    let own = context.gnss.position.filter(|_| context.gnss.fix);
     for (id, member) in context.others() {
-        let metres = context
-            .gnss
-            .position
+        let position = match member.position {
+            Position::At(at) => Some(elapsed(at)),
+            Position::Never | Position::Unknown => None,
+        };
+        let metres = own
             .zip(member.coordinates)
             .filter(|_| members::placeable(member))
             .map(|(own, theirs)| members::bearing_distance(own, theirs).1);
-        let news = members::last_news(member).map(|at| (context.now as At - at).max(0) as Micros);
+        let key = (
+            reached & 1 << id == 0,
+            position.is_none_or(|elapsed| elapsed >= members::RECENT),
+            metres.unwrap_or(f32::INFINITY),
+        );
         let each = Near {
             id,
             member,
-            metres,
-            news,
-        };
-        let key = |near: &Near| {
-            (
-                near.news.is_none_or(|elapsed| elapsed >= members::RECENT),
-                near.metres.unwrap_or(f32::INFINITY),
-            )
+            away: metres.and_then(|_| whereabouts(member, context.gnss)),
+            position,
+            news: members::last_news(member).map(elapsed),
         };
         let at = near
             .iter()
-            .position(|held| key(&each) < key(held))
+            .position(|(_, held)| key < *held)
             .unwrap_or(near.len());
         if near.is_full() && at < near.len() {
             near.pop();
         }
         // Past the last place when full, which leaves it out.
-        _ = near.insert(at, each);
+        _ = near.insert(at, (each, key));
     }
-    near
+    near.into_iter().map(|(near, _)| near).collect()
 }
 
 fn centred(

@@ -402,6 +402,13 @@ Changed since (user stories, 2026-12-24; [`DECISIONS.md`](design/DECISIONS.md) 3
 - **Leaving** says that the others are told by radio, since they free the member's entry once they
   hear its gone record.
 
+Changed since (second walk of the user stories, 2026-12-25;
+[`DECISIONS.md`](design/DECISIONS.md) 50; the design has not seen it):
+
+- **BACK from the member list** returns to the member face when ALL MEMBERS opened it there.
+- **Leaving without a radio** says that there is none to tell the others, who still list it.
+- **A pairing** that SHOW WHERE or a message's sender leads away from is cancelled, as by a cover.
+
 ## Events as built
 
 The 2026-10-04 hand-off's Events drawer is `crates/octowhere-ui/src/ui/drawer/`, over the
@@ -440,7 +447,7 @@ every text's ink. Where the build chose what the hand-off left open:
 - **Toasts.** One at a time, 5 s untouched, but a call for help's until touched ("Help as built"). A newer one replaces it and keeps the rest the first
   woke the screen from, to return to. One that comes while a finger is down waits for the lift.
   None shows during the start-up, the power-off, or while the drawer is open, whose list shows
-  the event. Any touch off the toast ends it and keeps the screen awake; a tap on it opens its
+  the event, but for a call for help. Any touch off the toast ends it and keeps the screen awake; a tap on it opens its
   event's detail. The compact toast shows while the name's keyboard shows. The 600 ms typing
   pause the hand-off proposed is not built. The toast's inside is black, where the render lets
   the face's halftone show through.
@@ -466,6 +473,15 @@ Changed since (user stories, 2026-12-24; [`DECISIONS.md`](design/DECISIONS.md) 3
   dismissed. Its detail gives the cause, how long the device had run and how many crashes there
   have been. A hang names what stopped first, and says HANG alone where everything stopped within a
   second, which does not tell.
+
+Changed since (second walk of the user stories, 2026-12-25;
+[`DECISIONS.md`](design/DECISIONS.md) 50; the design has not seen it):
+
+- **A touch that comes with a toast** was meant for what lay there before. For the toast's first
+  333 ms a touch neither ends nor opens it, and goes where it would have gone.
+- **A touch that begins on a toast** is the toast's alone: a drag from it ends it, and moves nothing
+  under it, such as a slide the toast covers.
+- **A call for help** shows over the drawer too, as the compact toast.
 
 ## Messages as built
 
@@ -550,6 +566,8 @@ Changed since (user stories, 2026-12-24; [`DECISIONS.md`](design/DECISIONS.md) 3
 - **A conversation opens** at its oldest unread message.
 - **A tap on a member's message** goes to that member on the member face.
 - **Without a radio,** WRITE and SEND are unavailable, with NO RADIO / NOTHING CAN BE SENT.
+- **A message that took a minute or more** to arrive says in its toast when it was written, in
+  `ORANGE`: `WRITTEN 40M AGO / TAP TO OPEN` ([`DECISIONS.md`](design/DECISIONS.md) 50).
 
 ## Removal as built
 
@@ -613,7 +631,10 @@ open:
 Changed since (user stories, 2026-12-24; [`DECISIONS.md`](design/DECISIONS.md) 39 to 42; the design has not seen it):
 
 - **Declining** is headed YOU MAY LOSE THE OTHERS, before the switch and after it.
-- **REMOVE's confirmation** says that it takes effect in some minutes and cannot be undone.
+- **REMOVE's confirmation** says that it takes effect in some minutes and cannot be undone, and that
+  others can decline for themselves.
+- **This device's request that lost** to another says so on the screen that counted it down, and that
+  it can be made again once the other is over ([`DECISIONS.md`](design/DECISIONS.md) 50).
 - **Having been removed** is stored with the group, so a restart brings the notice back until this
   device leaves.
 
@@ -685,6 +706,16 @@ Changed since (user stories, 2026-12-24; [`DECISIONS.md`](design/DECISIONS.md) 3
 - **Without a fix** it shows the satellites in use and in view beside MOVE TO OPEN SKY.
 - **ALL MEMBERS,** under the middle, opens the member list. It takes its taps before the middle does.
 - **A cover** goes to the clock face.
+
+Changed since (second walk of the user stories, 2026-12-25;
+[`DECISIONS.md`](design/DECISIONS.md) 50; the design has not seen it):
+
+- **The line that says who calls for help** is a touch target, marked ` >`. It selects the caller where
+  their position is known, and for this device's own call opens the help page.
+- **With every position past 68 minutes,** the newest shows as LAST KNOWN. NO POSITIONS is for a group
+  whose members' positions were never known.
+- **A GNSS receiver that does not answer** is named in place of MOVE TO OPEN SKY, in `RED`.
+- **A name cut short** ends in an ellipsis.
 
 ## The compass's states and changes, as built
 
@@ -826,7 +857,7 @@ frame skips a picture rather than stretching the sequence.
   close into the slab as its digits go to outlines, before the ring stands at 67 ms.
 - **A notice arriving** (`ui/motion/notice.rs`). Guide lines at the toast's edges, a solid in its
   colour at 33 ms, outlines at 67, solid with its text knocked out from 100 to 300, outlines again,
-  and the toast itself from 333. It can be tapped throughout. A `RED` toast shows whole at once.
+  and the toast itself from 333. It takes no touch until then. A `RED` toast shows whole at once.
   One that has had its time goes the way it came, in three cuts: a solid outline, outlines, guide
   lines. A `RED` one, and one that woke the screen, just go, and a touch or another toast ends it.
 - **A notice opening.** A tap on the toast floods the panel from it with its colour, `VIOLET` for a
@@ -1024,17 +1055,27 @@ states as `help-*`, two of which `context/screen-captures/` keeps.
   `ORANGE`. With no radio, no group or nobody else in it the page says so in place of the slide.
 - **FULL BRIGHTNESS** stores the highest level. **POWER OFF** opens the confirmation below.
 - **While this device's call is open** the page gives its age, how far it got, and the three members
-  most likely to come: those there was news of in the last five minutes first, the nearest first.
-  Each has its distance, when it was last heard, and `HAS YOUR CALL` once its device acknowledged
-  it. `REACHED 2 OF 4 DEVICES` counts devices, not people who read it. The key opens this page again
+  most likely to come: those whose devices have the call first, then those whose positions are
+  under five minutes old, the nearest first among each. Each has its distance and compass point from
+  this device's fix, when it was last heard, and `HAS YOUR CALL` once its device acknowledged it. An
+  older position grays the distance and gives its age, `HEARD 58S / POSITION 02H`. Without a fix
+  nothing is measured, and a member with a position reads `NO OWN FIX`. `REACHED 2 OF 4 DEVICES` counts devices, not people who read it. The key opens this page again
   as long as the call is open.
 - **SLIDE WHEN HELP IS OVER** calls it off, and the page then says whether that has gone out.
 - **It closes by itself** after 10 s untouched, or after 60 s while a call is open. An event that
-  comes over an open call closes it to show its toast, since it may be the answer. Before a call the
-  toast waits until the page closes.
+  comes over an open call, which may be the answer to it, shows there as the compact toast. Before a
+  call the toast waits until the page closes or the call is made.
+- **A removed device** can still call, but is told that others may not get it: those who took up the
+  group's new key do not.
 - **A call the mesh did not take up** within 3 s reads `Not sent. Slide again.`
 - **A member's call** is an event, first in the list, with `SHOW WHERE`, which goes to the caller on
   the member face, and `ANSWER`, which opens the phrases to them. It cannot be dismissed while open.
+  `SHOW WHERE` is unavailable without a position, and the toast then says `VIEW CALL` in place of
+  `SEE WHERE`. A distance says how long ago it was, once the position is a minute old: `1.2 km from
+  here, 2 h ago.`
+- **Over anything.** The call shows over the drawer, as the compact toast, and takes the place of the
+  confirmation of powering off, unless a finger is on it, and it rings over both. Only the slide that
+  calls for help keeps it waiting.
   Its toast stays until touched, comes back over another toast's end and after the screen has
   rested, and lets the screen time out as usual.
 - **While any call is open,** this device's too, the arc is `ORANGE` with `HELP` over it on the clock,
@@ -1088,6 +1129,8 @@ show it with a 15 s timeout. Where the build differs from the spec or interprets
   as built").
 - **The dim** lasts 5 s from its start, fade included, then the always-on face or the fade to
   off.
+- **Calibrating** counts as use while the compass or the member face shows, each time it gets
+  further, since the hand is turning the device and not touching it (2026-12-25).
 - **Off** is the panel's display-off and sleep. The touch controller still reports with the
   panel asleep, so the spec's fallback (a black frame at level 0) is not needed.
 - **A double tap wakes** the always-on face or the dark screen (owner, 30 Sep 2026), rather
@@ -1154,7 +1197,9 @@ velocity. It sees a second contact but no gesture uses one.
 | A face | Any other drag (under two to one either way); a tap but on the member face | Nothing |
 | Member face | A tap within 160 px of the centre, or on the coordinates' box | Selects the next member with a position |
 | Member face | A tap on VIEW MEMBERS or VIEW GROUP | Opens the member list or the group screen over the panel |
-| Toast | A tap | Opens its event's detail in the drawer |
+| Member face | A tap on the line that says who calls for help | Selects the caller, or opens this device's own call |
+| Toast | A tap, once it has shown for 333 ms | Opens its event's detail in the drawer |
+| Toast | A drag that starts on it | Ends it, and moves nothing else |
 | Drawer root | A drag more sideways than vertical | Moves a slab from Events to Messages, or back |
 | Drawer root | A vertical drag in the list | Scrolls it, a pixel at a time; a downward pull with the list at its top closes the drawer |
 | Drawer root | A tap on the chevron, a row, OPTIONS | Closes the drawer, opens the event, opens the management page |
@@ -1253,9 +1298,10 @@ What rings, from the least to the most important. Of two at once the more import
 | Help | a member calls for help |
 | Power off | the slide confirms it |
 
-A sound follows its event, not the toast, which does not show over the drawer. Nothing rings for a
+A sound follows its event, not the toast, which but for a call for help does not show over the drawer. Nothing rings for a
 touch, for a message recovered after a restart, for late word of one sent from here, for the receiver being reset or answering again, or
-for an event during the start-up and the power-off confirmation.
+for an event during the start-up and the power-off confirmation, but for a member's call for help
+before that is confirmed.
 
 At OFF a member's call for help still rings, at MEDIUM, since someone may be hurt (owner,
 2026-12-25). Nothing else does, the end of that call and this device's own call included. The three

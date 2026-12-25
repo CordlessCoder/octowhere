@@ -397,12 +397,16 @@ pub enum Exit {
     Write(Thread),
     /// FIND: the member with this device, on the member face.
     Find([u8; 8]),
+    /// Back to the face they opened from.
+    Face,
 }
 
 /// The group screens, opened from the panel.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Flow {
     screen: Screen,
+    /// The member list opened from the member face, and goes back there.
+    from_face: bool,
 }
 
 impl Flow {
@@ -411,6 +415,7 @@ impl Flow {
     pub fn group() -> Self {
         Self {
             screen: Screen::Hub,
+            from_face: false,
         }
     }
 
@@ -425,6 +430,16 @@ impl Flow {
     pub fn members() -> Self {
         Self {
             screen: Screen::Members(Roster::default()),
+            from_face: false,
+        }
+    }
+
+    /// The group's members, as the member face's ALL MEMBERS opens them.
+    #[must_use]
+    pub fn all_members() -> Self {
+        Self {
+            from_face: true,
+            ..Self::members()
         }
     }
 
@@ -433,6 +448,7 @@ impl Flow {
     pub fn leave() -> Self {
         Self {
             screen: Screen::Leave { from: From::Hub },
+            from_face: false,
         }
     }
 
@@ -445,6 +461,7 @@ impl Flow {
                 asked: None,
                 back: None,
             },
+            from_face: false,
         }
     }
 
@@ -571,6 +588,7 @@ impl Flow {
                             from: From::Hub,
                         }),
                         Some(_) if tapped(HUB_ACTIONS[0]) => {
+                            self.from_face = false;
                             Some(Screen::Members(Roster::default()))
                         }
                         Some(_) if tapped(HUB_ACTIONS[1]) => Some(Screen::PairOptions),
@@ -603,6 +621,9 @@ impl Flow {
                 roster.follow(mesh.group.as_ref());
                 let Roster { scroll, order } = roster;
                 if tapped(NAV_HIT) {
+                    if self.from_face {
+                        return Exit::Face;
+                    }
                     Some(Screen::Hub)
                 } else {
                     scroll
@@ -1086,11 +1107,14 @@ impl Flow {
                     now,
                     font,
                 };
-                match mesh.removals.current {
-                    Some(removal) if removal.device == *device => {
-                        removals::detail(l, &removal, &show);
-                    }
-                    _ => {
+                // One that lost to another is its rival now.
+                let requests = [mesh.removals.current, mesh.removals.rival];
+                let mine = |removal: &RemovalView| {
+                    removal.device == *device && removal.remover == show.own
+                };
+                match requests.into_iter().flatten().find(mine) {
+                    Some(removal) => removals::detail(l, &removal, &show),
+                    None => {
                         parts::back(l);
                         parts::title(l, "REMOVING", font);
                         parts::meta(l, "YOUR REQUEST");
@@ -1111,7 +1135,12 @@ impl Flow {
                     chrome::ORANGE,
                 );
                 big(l, "LEAVE GROUP?", chrome::ORANGE);
-                copy(l, &["DELETE MEMBERSHIP HERE", "OTHERS ARE TOLD BY RADIO"]);
+                let told = if mesh.radio {
+                    "OTHERS ARE TOLD BY RADIO"
+                } else {
+                    "NO RADIO TO TELL THE OTHERS"
+                };
+                copy(l, &["DELETE MEMBERSHIP HERE", told]);
                 action(l, "CONTINUE", ACTION);
                 footer(l, COVER);
             }
@@ -1142,7 +1171,11 @@ impl Flow {
                     l,
                     &[
                         "THIS DEVICE IS NO LONGER A MEMBER",
-                        "OTHERS DROP IT ONCE THEY HEAR",
+                        if mesh.radio {
+                            "OTHERS DROP IT ONCE THEY HEAR"
+                        } else {
+                            "NO RADIO / OTHERS STILL LIST IT"
+                        },
                     ],
                 );
                 pair(l, ACTIONS, ["ADD", "JOIN"]);
@@ -1504,7 +1537,7 @@ fn position(member: &MemberView, now: Micros, list: &mut List) -> layout::Line {
 }
 
 /// How far and which way `member` is from the fix `gnss`, by its last coordinates.
-fn whereabouts(member: &MemberView, gnss: &Gnss) -> Option<layout::Line> {
+pub(super) fn whereabouts(member: &MemberView, gnss: &Gnss) -> Option<layout::Line> {
     const WINDS: [&str; 8] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
     let own = gnss.position.filter(|_| gnss.fix)?;
     let (bearing, metres) = face::bearing_distance(own, member.coordinates?);
@@ -1720,6 +1753,7 @@ fn remove_confirm(
         "This takes effect in some minutes.",
         &reads,
         "until then. It cannot be undone.",
+        "Others can decline for themselves.",
     ]
     .iter()
     .enumerate()

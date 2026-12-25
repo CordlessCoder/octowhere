@@ -32,7 +32,9 @@ cargo run --release
 - [ ] On A, hold the power key and slide to call for help. B shows it within a second or so, with
       its sound, and stays on the notice until it is touched.
 - [ ] A shows `REACHED 1 OF 1 DEVICES`, within about 10 s.
-- [ ] On B, `ANSWER` a phrase. A's page gives way to it.
+- [ ] On B, `ANSWER` a phrase. A shows it over its page, which stays.
+- [ ] With B's Events drawer open, and again with its power-off confirmation open, a call from A still
+      shows and rings there.
 - [ ] With SOUND at OFF on B, a call from A still rings there, and a message does not.
 - [ ] On A, use `SLIDE WHEN HELP IS OVER`. The call closes on B.
 - [ ] Switch B off, call from A, and switch B on again. B has the call within about a minute, and A

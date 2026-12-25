@@ -12,7 +12,7 @@ use octowhere_ui::{
         compass::CompassView,
         group::view::{GroupView, IDS, MemberView, MeshView, Name, Position},
         members,
-        rest::Timeout,
+        rest::{Rest, Timeout},
         screens::{Gnss, GnssHealth, PeripheralState, Screen},
         second::Page,
         stage::{Input, Motion, Sensors, Stage},
@@ -285,6 +285,58 @@ fn an_expired_position_is_not_placed_but_for_the_selected_member() {
     assert!(!labelled(&driver, 1), "only the member followed is kept");
 }
 
+/// Once every position has aged out, the newest still shows, as where its member was last known
+/// to be.
+#[test]
+fn the_newest_position_shows_however_old() {
+    let mut driver = start(|_| None);
+    driver.wait(9_000 * SECOND);
+    let now = driver.now();
+    let old = [(25.0, 420.0, 9_000), (120.0, 1_200.0, 7_200)];
+    driver
+        .stage
+        .update_mesh(|mesh| mesh.group = Some(group(&old, now)));
+    driver.sensors(sensors(now, true));
+    driver.wait(50_000);
+    assert_eq!(driver.stage.member(), Some(2));
+    assert!(shows(&driver, "LAST KNOWN"));
+}
+
+/// The sky has nothing to do with a receiver that does not answer.
+#[test]
+fn a_silent_receiver_is_not_sent_to_open_sky() {
+    let mut driver = start(|now| Some(group(&PLACED, now)));
+    let mut silent = sensors(driver.now(), false);
+    silent.gnss.health.recovering = true;
+    driver.sensors(silent);
+    driver.wait(50_000);
+    assert!(shows(&driver, "GNSS RECEIVER NOT ANSWERING"));
+    assert!(
+        !driver
+            .stage
+            .members_text()
+            .any(|text| text.starts_with("MOVE TO OPEN SKY"))
+    );
+}
+
+#[test]
+fn a_long_name_is_cut_with_an_ellipsis() {
+    let mut driver = start(|now| {
+        let mut group = group(&PLACED, now);
+        for member in group.members.iter_mut().flatten() {
+            member.name = Name::new(b"WWWWWWWWWWWWWWWW").unwrap();
+        }
+        Some(group)
+    });
+    driver.wait(50_000);
+    assert!(
+        driver
+            .stage
+            .members_text()
+            .any(|text| text.starts_with("WW") && text.ends_with("..."))
+    );
+}
+
 #[test]
 fn the_status_counts_the_others_heard_lately() {
     // Members 1 and 2 have recent positions; the rest were last heard as `member` has it.
@@ -347,6 +399,12 @@ fn all_members_opens_the_list_with_and_without_a_fix() {
         driver.wait(300_000);
         assert!(driver.stage.group_text().any(|text| text == "MEMBERS"));
         assert_eq!(driver.stage.member(), selected);
+        // BACK leads where it came from.
+        driver.tap(Point::new(130, 140));
+        driver.settle();
+        assert!(driver.stage.page().is_none());
+        assert_eq!(driver.stage.panel_offset(), 0);
+        assert_eq!(driver.stage.screen(), Screen::Members);
     }
 }
 
@@ -520,6 +578,32 @@ fn the_member_face_asks_only_for_motion_that_moves_its_heading() {
     driver.swipe(Point::new(233, 80), Point::new(233, 420), 250_000);
     driver.settle();
     assert!(needs(&driver, compass(Some(476))));
+}
+
+/// Turning the device about calibrates the compass without a touch or a heading, and the screen
+/// that asks for it stays on until it is done.
+#[test]
+fn calibrating_counts_as_use() {
+    let mut driver = start(|now| Some(group(&PLACED, now)));
+    driver.stage = Stage::new(PeripheralState {
+        timeout: Timeout::Seconds15,
+        ..PeripheralState::default()
+    });
+    driver.stage.show(Screen::Compass);
+    let calibrating = |calibration_percent| Motion {
+        compass: CompassView {
+            calibration_percent,
+            ..compass(None)
+        },
+    };
+    driver.tap(Point::new(233, 233));
+    for percent in 0..40 {
+        driver.motion(calibrating(percent));
+        driver.wait(SECOND);
+        assert_eq!(driver.stage.rest(), Rest::Awake, "{percent}");
+    }
+    driver.wait(20 * SECOND);
+    assert_ne!(driver.stage.rest(), Rest::Awake);
 }
 
 /// Where the heading is withheld, a turn far enough to count as use is still asked for, so the

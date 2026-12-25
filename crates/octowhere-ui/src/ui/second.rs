@@ -735,7 +735,11 @@ impl Device {
                     "HEARD {} AGO",
                     super::drawer::age(u64::from(seconds) * 1_000_000)
                 )),
-                chrome::WHITE,
+                if u64::from(seconds) * 1_000_000 < super::members::RECENT {
+                    chrome::WHITE
+                } else {
+                    chrome::ORANGE
+                },
             ),
         };
         let battery_color = match peripherals.battery {

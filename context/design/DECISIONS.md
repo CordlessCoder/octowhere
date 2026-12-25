@@ -306,3 +306,13 @@ Recorded 2026-09-26. These override the hand-off where they differ.
     way, and makes no sound, since the start-up has just made its own. The owner chose this from
     renders, over an entry in white with no notice. The design has not seen it, and it has not run on a
     board.
+50. **A second walk of the user stories** (2026-12-25). Four agents who had not built the screens
+    walked them again against the same stories. The owner had asked for that flow and offered the
+    time. These are all the agent's own choices, which the owner has not reviewed. A member's call
+    for help shows and rings over the drawer and over the confirmation of powering off, whose place
+    it takes; it showed over neither before, so a scrolled list could hide it. A distance says how old
+    the position behind it is, and none is measured from a fix that has gone. SHOW WHERE is unavailable
+    without a position, since the member face then showed somebody else. A toast ignores touches for
+    its first 333 ms and keeps those that begin on it to itself. An answer shows over the caller's page
+    rather than closing it. The brief's "Changed since" lists have the rest. The design has not seen
+    it, and it has not run on a board.

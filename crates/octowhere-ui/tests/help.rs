@@ -9,13 +9,13 @@ use octowhere_sound::Cue;
 use octowhere_ui::{
     chrome::{Dirty, FB},
     ui::{
-        drawer::Child,
+        drawer::{Child, TOAST_COMPACT},
         events::{CallState, Kind},
         group::view::{Carriage, GroupView, MessageKind, MessagesView, Request, Thread},
         help,
         rest::{Rest, Timeout},
-        screens::{PeripheralState, Screen},
-        stage::{Input, Key, Stage, Update},
+        screens::{Gnss, PeripheralState, Screen},
+        stage::{Input, Key, Sensors, Stage, Update},
     },
 };
 use octowhere_ui_script::{
@@ -26,9 +26,13 @@ use octowhere_ui_script::{
 const SECOND: u64 = 1_000_000;
 
 fn start(group: Option<GroupView>) -> Driver<'static> {
+    start_resting(group, Timeout::Seconds15)
+}
+
+fn start_resting(group: Option<GroupView>, timeout: Timeout) -> Driver<'static> {
     let mut driver = Driver::on(Screen::Clock);
     driver.stage = Stage::new(PeripheralState {
-        timeout: Timeout::Seconds15,
+        timeout,
         brightness: 120,
         ..PeripheralState::default()
     });
@@ -258,6 +262,150 @@ fn a_call_leads_to_its_caller_and_to_an_answer() {
     assert_eq!(driver.stage.member(), Some(2));
 }
 
+/// A caller whose position is not known is not looked for on the member face, which would show
+/// somebody else, but can still be answered.
+#[test]
+fn a_caller_without_a_position_is_not_looked_for() {
+    let mut driver = grouped();
+    let now = driver.now();
+    mesh(&mut driver).call(3, true, 0, now);
+    driver.wait(SECOND);
+    driver.tap(Point::new(233, 360));
+    driver.wait(SECOND);
+    let screen = driver.stage.screen();
+    driver.tap(Point::new(160, 391));
+    driver.settle();
+    assert!(driver.stage.drawer().is_some());
+    assert_eq!(driver.stage.screen(), screen);
+    driver.tap(Point::new(306, 391));
+    driver.wait(300_000);
+    let child = driver.stage.drawer().and_then(|drawer| drawer.child());
+    assert!(matches!(child, Some(Child::Phrases(Thread::Member(3, _)))));
+}
+
+/// Gives the device a position, from a fix it has now or no longer has.
+fn place(driver: &mut Driver, fix: bool) {
+    driver.sensors(Sensors {
+        gnss: Gnss {
+            fix,
+            position: Some((533_498_000, -62_603_000)),
+            ..Gnss::default()
+        },
+        ..Sensors::default()
+    });
+}
+
+/// A distance to a caller says how old it is, and nothing is measured from a fix that has gone.
+#[test]
+fn a_callers_distance_says_when_it_was() {
+    let mut driver = start_resting(Some(sim::group(4, 700_000)), Timeout::Never);
+    place(&mut driver, true);
+    let now = driver.now();
+    mesh(&mut driver).call(2, true, 0, now);
+    driver.wait(SECOND);
+    driver.tap(Point::new(233, 360));
+    driver.wait(SECOND);
+    let line = |driver: &Driver, end: &str| {
+        let mut text = driver.stage.drawer_text();
+        text.any(|line| line.contains(" from here") && line.ends_with(end))
+    };
+    assert!(line(&driver, "from here, 2 min ago."));
+    driver.wait(60 * SECOND);
+    assert!(line(&driver, "from here, 3 min ago."));
+    driver.wait(3_600 * SECOND);
+    assert!(line(&driver, "from here, 1 h ago."));
+    place(&mut driver, false);
+    driver.wait(SECOND);
+    assert!(!line(&driver, ""));
+}
+
+/// The caller's list measures only from a fix, says when an old position was, and puts the
+/// members whose devices have the call first.
+#[test]
+fn the_caller_sees_who_has_the_call_and_how_old_their_positions_are() {
+    let mut driver = grouped();
+    place(&mut driver, true);
+    driver.key(Key::Long);
+    slide_to_call(&mut driver);
+    driver.wait(SECOND);
+    let old = |driver: &Driver| {
+        let mut text = driver.stage.help_text();
+        text.any(|line| line.starts_with("HEARD") && line.contains(" / POSITION "))
+    };
+    let names = |driver: &Driver| -> Vec<String> {
+        let names = driver.stage.help_text().filter(|text| {
+            ["NORTH-1", "RIDGE", "RIVER"]
+                .iter()
+                .any(|name| text.starts_with(name))
+        });
+        names.map(String::from).collect()
+    };
+    assert!(old(&driver));
+    // One position is recent, one is 40 minutes old, and one was never known.
+    assert!(names(&driver)[0].starts_with("RIDGE"));
+    assert_eq!(names(&driver)[2], "RIVER");
+    mesh(&mut driver).change_messages(|messages| {
+        let call = messages.calls().next_back().unwrap().id;
+        messages.get_mut(call).unwrap().reached = 1 << 3;
+    });
+    driver.wait(100_000);
+    assert_eq!(names(&driver)[0], "RIVER");
+    place(&mut driver, false);
+    driver.wait(100_000);
+    assert!(shows(&driver, "NO OWN FIX") && !old(&driver));
+}
+
+/// A removed device can still call, but is not told that everyone gets it.
+#[test]
+fn a_removed_device_is_told_that_its_call_may_not_arrive() {
+    let mut driver = grouped();
+    let now = driver.now();
+    mesh(&mut driver).removed_by(2, now);
+    driver.key(Key::Long);
+    driver.wait(200_000);
+    assert!(shows(&driver, "Others may not get your call."));
+    assert!(!shows(&driver, "Tells all 3 other members,"));
+    assert_eq!(asked(&slide_to_call(&mut driver)), [Request::Help]);
+}
+
+/// The member face's word that someone calls leads to them, and to the page of one's own call.
+#[test]
+fn the_member_face_leads_to_who_calls() {
+    let mut driver = grouped();
+    place(&mut driver, true);
+    driver.stage.show(Screen::Members);
+    driver.wait(200_000);
+    let status = Point::new(233, 136);
+    let says = |driver: &Driver, line: &str| {
+        let mut text = driver.stage.members_text();
+        text.any(|text| text == line)
+    };
+    for (id, line) in [(1, "HELP / NORTH-1  >"), (3, "HELP / RIVER")] {
+        let now = driver.now();
+        mesh(&mut driver).call(id, true, 0, now);
+        driver.wait(SECOND);
+        driver.tap(Point::new(233, 40));
+        driver.wait(100_000);
+        assert!(says(&driver, line), "{line}");
+        if id == 1 {
+            driver.tap(Point::new(233, 200));
+            driver.wait(100_000);
+            driver.tap(status);
+            driver.wait(100_000);
+            assert_eq!(driver.stage.member(), Some(1));
+        }
+    }
+    driver.key(Key::Long);
+    slide_to_call(&mut driver);
+    driver.wait(SECOND);
+    driver.tap(Point::new(233, 25));
+    driver.wait(200_000);
+    assert!(says(&driver, "YOU CALLED FOR HELP  >"));
+    driver.tap(status);
+    driver.wait(200_000);
+    assert!(driver.stage.help().is_some_and(help::Help::called));
+}
+
 #[test]
 fn a_call_ends_when_its_caller_says_so_and_only_then_can_be_dismissed() {
     let mut driver = grouped();
@@ -321,24 +469,10 @@ fn a_call_whose_caller_is_known_only_later_stays_one_event() {
     assert!(matches!(kind, Some(Kind::Help(call)) if call.state == CallState::Over));
 }
 
-/// The caller sees an answer as it comes: the page gives way to its notice.
+/// The caller sees an answer as it comes, over the page that calls it off. One that comes while
+/// the page asks whether to call waits until it has been answered.
 #[test]
 fn an_answer_shows_over_an_open_call_and_waits_behind_the_slide_that_calls() {
-    let answer = |driver: &mut Driver| {
-        let now = driver.now();
-        mesh(driver).arrive(
-            Arrival {
-                from: 1,
-                to: Some(0),
-                text: "On my way",
-                ago: 0,
-                carriage: Carriage::Received,
-                unread: true,
-            },
-            now,
-        );
-        driver.wait(300_000);
-    };
     let mut driver = grouped();
     driver.key(Key::Long);
     driver.wait(200_000);
@@ -347,9 +481,115 @@ fn an_answer_shows_over_an_open_call_and_waits_behind_the_slide_that_calls() {
     slide_to_call(&mut driver);
     driver.wait(SECOND);
     assert!(driver.stage.help().is_some_and(help::Help::called));
-    answer(&mut driver);
-    assert!(driver.stage.help().is_none());
     assert!(driver.stage.toast().is_some());
+    driver.wait(6 * SECOND);
+    assert!(driver.stage.toast().is_none());
+    answer(&mut driver);
+    assert!(driver.stage.help().is_some_and(help::Help::called));
+    assert!(driver.stage.toast().is_some());
+    driver.wait(SECOND / 2);
+    driver.tap(TOAST_COMPACT.center());
+    driver.settle();
+    assert!(driver.stage.help().is_none());
+    let child = driver.stage.drawer().and_then(|drawer| drawer.child());
+    assert!(matches!(child, Some(Child::Thread(Thread::Member(1, _)))));
+}
+
+fn answer(driver: &mut Driver) {
+    let now = driver.now();
+    mesh(driver).arrive(
+        Arrival {
+            from: 1,
+            to: Some(0),
+            text: "On my way",
+            ago: 0,
+            carriage: Carriage::Received,
+            unread: true,
+        },
+        now,
+    );
+    driver.wait(300_000);
+}
+
+fn call(driver: &mut Driver, from: u8) -> Vec<Cue> {
+    let now = driver.now();
+    mesh(driver).call(from, true, 0, now);
+    let updates: Vec<_> = (0..20).map(|_| driver.step(Input::default())).collect();
+    let cues = updates.iter().filter_map(|update| update.sound);
+    cues.map(|sound| sound.cue).collect()
+}
+
+/// A member's call shows over the drawer, whose list may be scrolled elsewhere, and its notice
+/// leads from there to the call.
+#[test]
+fn a_call_shows_over_the_drawer() {
+    let mut driver = grouped();
+    driver.swipe(Point::new(233, 430), Point::new(233, 120), 250_000);
+    driver.settle();
+    assert!(driver.stage.drawer().is_some());
+    assert_eq!(call(&mut driver, 2), [Cue::Help]);
+    let event = driver.stage.toast().expect("a notice");
+    driver.tap(TOAST_COMPACT.center());
+    driver.wait(SECOND);
+    let child = driver.stage.drawer().and_then(|drawer| drawer.child());
+    assert_eq!(child, Some(Child::Event(event)));
+}
+
+/// A member's call takes the place of the page that asks whether to power off, though not from
+/// under a finger on its slide. Another event waits for that page to close.
+#[test]
+fn a_call_ends_a_power_off_not_yet_confirmed() {
+    let mut driver = grouped();
+    driver.ask_power_off();
+    driver.wait(500_000);
+    answer(&mut driver);
+    assert!(driver.stage.power_off().is_some() && driver.stage.toast().is_none());
+    driver.touch(Some(Point::new(113, 257)));
+    let now = driver.now();
+    mesh(&mut driver).call(2, true, 0, now);
+    let updates: Vec<_> = (0..30)
+        .map(|_| driver.touch(Some(Point::new(113, 257))))
+        .collect();
+    let cues = updates.iter().filter_map(|update| update.sound);
+    assert_eq!(cues.map(|sound| sound.cue).collect::<Vec<_>>(), [Cue::Help]);
+    assert!(driver.stage.power_off().is_some());
+    driver.touch(None);
+    driver.wait(SECOND);
+    assert!(driver.stage.power_off().is_none());
+    let event = driver
+        .stage
+        .toast()
+        .and_then(|id| driver.stage.events().get(id));
+    assert!(event.is_some_and(|event| event.calls()));
+}
+
+/// A touch that comes with a notice was meant for what it came over: it neither ends the notice
+/// nor opens it. Later, a drag from the notice ends it and moves nothing under it.
+#[test]
+fn a_touch_already_on_its_way_does_not_take_a_notice() {
+    let mut driver = grouped();
+    let now = driver.now();
+    mesh(&mut driver).call(2, true, 0, now);
+    driver.wait(100_000);
+    let toast = driver.stage.toast().expect("a notice");
+    driver.tap(Point::new(233, 360));
+    driver.wait(200_000);
+    assert!(driver.stage.drawer().is_none());
+    driver.tap(Point::new(233, 100));
+    assert_eq!(driver.stage.toast(), None);
+    let now = driver.now();
+    mesh(&mut driver).call(3, true, 0, now);
+    driver.wait(100_000);
+    let other = driver.stage.toast().expect("another notice");
+    assert_ne!(other, toast);
+    driver.tap(Point::new(233, 100));
+    assert_eq!(driver.stage.toast(), Some(other));
+    driver.wait(SECOND / 2);
+    let screen = driver.stage.screen();
+    driver.swipe(Point::new(320, 360), Point::new(80, 360), 250_000);
+    driver.settle();
+    assert_eq!(driver.stage.toast(), None);
+    assert_eq!(driver.stage.screen(), screen);
 }
 
 /// Each frame's damage covers what changed, on the page and on the faces around it.
@@ -384,5 +624,13 @@ fn the_damage_covers_every_change() {
     for frame in 0..120 {
         driver.step(Input::default());
         check(&driver, frame % 10 == 0, "a call over the page");
+    }
+    driver.touch(Some(TOAST_COMPACT.center()));
+    check(&driver, true, "touched");
+    driver.touch(None);
+    check(&driver, true, "tapped");
+    for frame in 0..30 {
+        driver.step(Input::default());
+        check(&driver, frame % 2 == 0, "the call opening over the page");
     }
 }

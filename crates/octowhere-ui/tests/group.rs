@@ -9,7 +9,9 @@ use embedded_graphics::prelude::Point;
 use octowhere_ui::{
     chrome::{self, Clip, Dirty, FB},
     ui::{
-        group::view::{Done, End, MeshView, Phase, Position, Reason, Refusal, Refused, Role},
+        group::view::{
+            Done, End, MeshView, MessagesView, Phase, Position, Reason, Refusal, Refused, Role,
+        },
         rest::{Rest, Timeout},
         screens::{Gnss, GnssHealth, PeripheralState, Screen},
         stage::{Key, Sensors, Stage},
@@ -360,6 +362,25 @@ fn a_cover_cancels_a_pairing_and_returns_to_the_clock() {
     assert_eq!(driver.stage.screen(), Screen::Clock);
 }
 
+/// SHOW WHERE on a call that came over a pairing leaves the pairing, which must not go on unseen.
+#[test]
+fn finding_a_caller_cancels_a_pairing() {
+    let mut driver = adding_at_the_code();
+    let messages = Box::leak(MessagesView::boxed());
+    driver.stage.use_messages(messages);
+    let now = driver.now();
+    sim(&mut driver).call(1, true, 0, now);
+    driver.wait(500_000);
+    tap(&mut driver, 233, 360);
+    driver.settle();
+    assert!(driver.stage.drawer().is_some());
+    tap(&mut driver, 160, 391);
+    driver.settle();
+    assert_eq!(phase(&driver), Some(Phase::Ended(End::Cancelled)));
+    assert!(driver.stage.page().is_none());
+    assert_eq!(driver.stage.member(), Some(1));
+}
+
 #[test]
 fn the_power_key_cancels_a_pairing_before_the_screen_rests() {
     for key in [Key::Short, Key::Long] {
@@ -415,6 +436,24 @@ fn joining_from_a_group_leaves_it_first() {
         view(&driver).pairing.as_ref().map(|pairing| pairing.role),
         Some(Role::Join)
     );
+}
+
+#[test]
+fn leaving_without_a_radio_promises_to_tell_nobody() {
+    let mut driver = hub(Some(8));
+    sim(&mut driver).view_mut().radio = false;
+    driver.wait(100_000);
+    tap(&mut driver, 233, 247);
+    tap(&mut driver, 310, 353);
+    assert!(
+        shows(&driver, "NO RADIO TO TELL THE OTHERS"),
+        "{:?}",
+        shown(&driver)
+    );
+    tap(&mut driver, 233, 353);
+    accept(&mut driver);
+    driver.wait(300_000);
+    assert!(shows(&driver, "NO RADIO / OTHERS STILL LIST IT"));
 }
 
 #[test]

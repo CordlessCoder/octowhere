@@ -27,7 +27,7 @@ use super::{
     gesture::{GestureEvent, GestureTracker, Micros, SILENT_LIFT},
     group::{
         self,
-        layout::{Line, List, format, line, upper},
+        layout::{List, format, line, upper},
         view::{MeshView, MessagesView, Request},
     },
     help::Help,
@@ -250,6 +250,8 @@ pub struct Stage {
     /// When the timeout timer last restarted, and the heading then.
     active_since: Micros,
     heading_anchor: Option<u16>,
+    /// The calibration's percentage when the timer last restarted.
+    calibration_anchor: u8,
     /// The level the display shows while awake, which the dim and the always-on face are taken
     /// from.
     level: u8,
@@ -271,7 +273,7 @@ pub struct Stage {
     help: Option<Help>,
     help_list: Option<alloc::boxed::Box<List>>,
     /// Who calls for help, while a call is open: the newest caller, or this device.
-    help_line: Option<Line>,
+    caller: Option<members::Caller>,
     /// The power-off confirmation, over whatever showed when the key opened it.
     power_off: Option<PowerOff>,
     /// [`Update::power_off`] has gone out.
@@ -302,6 +304,8 @@ pub struct Stage {
     toast: Option<Toast>,
     /// The event of a toast that timed out, while its box flickers away, and since when.
     toast_left: Option<(events::Id, Micros)>,
+    /// The touch under way, or the last, began on the toast, which takes all of it.
+    on_toast: bool,
     /// An event to tell of once the finger that was down when it came lifts.
     held_toast: Option<events::Id>,
     /// What lies over the screen after the last step: the toast, and the colour of the unread arc.
@@ -410,6 +414,7 @@ impl Stage {
             rest: Rest::Awake,
             active_since: 0,
             heading_anchor: None,
+            calibration_anchor: 0,
             level: peripherals.brightness,
             shown_level: peripherals.brightness,
             fade: None,
@@ -419,7 +424,7 @@ impl Stage {
             shown_battery: (None, 0),
             help: None,
             help_list: None,
-            help_line: None,
+            caller: None,
             power_off: None,
             powered_off: false,
             shift: Shift::default(),
@@ -436,6 +441,7 @@ impl Stage {
             cut: None,
             toast: None,
             toast_left: None,
+            on_toast: false,
             held_toast: None,
             overlay: None,
             overlay_spare: None,
@@ -733,6 +739,18 @@ impl Stage {
         })
     }
 
+    /// The text of the toast at the last step, for tests and tools to read.
+    pub fn toast_text(&self) -> impl Iterator<Item = &str> {
+        let items = self
+            .overlay
+            .as_ref()
+            .map_or(&[][..], |(list, _)| list.items());
+        items.iter().filter_map(|item| match &item.shape {
+            group::layout::Shape::Text(text) => Some(text.text.as_str()),
+            _ => None,
+        })
+    }
+
     /// The text the member face showed at the last step, its rim labels among it, for tests
     /// and tools to read.
     pub fn members_text(&self) -> impl Iterator<Item = &str> {
@@ -955,12 +973,15 @@ impl Stage {
         let messages_changed = core::mem::take(&mut self.messages_changed);
         if messages_changed && let Some(messages) = self.messages.as_deref() {
             let own = self.mesh.group.as_ref().map(|group| group.own);
-            self.help_line = messages.calls().next_back().map(|call| {
-                let name = call.peer_name();
-                match name {
-                    _ if Some(call.from) == own => line("YOU CALLED FOR HELP"),
-                    Some(name) => format(format_args!("HELP / {}", upper(name.as_str()))),
-                    None => format(format_args!("HELP / MEMBER {:02}", call.from)),
+            self.caller = messages.calls().next_back().map(|call| {
+                let own = Some(call.from) == own;
+                members::Caller {
+                    line: match call.peer_name() {
+                        _ if own => line("YOU CALLED FOR HELP"),
+                        Some(name) => format(format_args!("HELP / {}", upper(name.as_str()))),
+                        None => format(format_args!("HELP / MEMBER {:02}", call.from)),
+                    },
+                    device: (!own).then_some(call.peer),
                 }
             });
         }
@@ -1057,6 +1078,8 @@ impl Stage {
         self.step_toast(&event, now, &mut update);
         if self.toast_tapped(&event, now) {
             // The tap opened the drawer at its event, and does nothing else.
+        } else if self.on_toast {
+            // Nothing under the toast takes the touch.
         } else if self.drawer.is_some() {
             self.route_drawer(&event, now, &mut effects);
         } else {
@@ -1213,7 +1236,8 @@ impl Stage {
         // A pairing holds the screen awake until it ends.
         let pairing =
             matches!(&self.page, Some((Page::Group(flow), _)) if flow.holds_awake(&self.mesh));
-        if contact || cover || moved || pairing || self.heading_moved(face_shows) {
+        let turned = self.heading_moved(face_shows) || self.calibration_moved(face_shows);
+        if contact || cover || moved || pairing || turned {
             self.restart(now);
         }
         if let (Rest::Awake, Some(timeout)) = (self.rest, self.peripherals.timeout.duration())

@@ -108,6 +108,7 @@ fn an_incident_shows_a_toast_whose_tap_opens_its_detail() {
     health(&mut driver, true, 0);
     let id = driver.stage.toast().expect("the incident is told");
     assert_eq!(driver.stage.events().unread(), 1);
+    driver.wait(SECOND / 2);
     tap(&mut driver, 233, 360);
     assert_eq!(child(&driver), Some(Child::Event(id)));
     assert_eq!(driver.stage.events().unread(), 0, "opening it read it");

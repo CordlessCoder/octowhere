@@ -173,6 +173,8 @@ pub fn frames() -> Vec<(String, Box<FB>)> {
     // Removed while the review shows: SEND waits, and says why.
     remove(&mut ridge, 1);
     snap(&mut frames, "messages-10-recipient-removed-review", &ridge);
+    // The toast that tells of it goes before the title it covers is tapped.
+    ridge.wait(6 * SECOND);
     tap(&mut ridge, 233, 26);
     snap(&mut frames, "messages-11-recipient-removed-draft", &ridge);
     let mut other = identity();

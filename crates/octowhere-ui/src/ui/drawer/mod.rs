@@ -659,10 +659,12 @@ impl Drawer {
                     }
                     Kind::Help(call) if event.calls() => {
                         let to = Thread::Member(call.id, call.device);
-                        if !rows::answerable(&call, mail) {
-                        } else if parts::pressed(PAIR[0], point) {
+                        if parts::pressed(PAIR[0], point) && rows::findable(&call, mail) {
                             return Exit::Find(call.device);
-                        } else if parts::pressed(PAIR[1], point) && mail.writable(to) {
+                        } else if parts::pressed(PAIR[1], point)
+                            && rows::answerable(&call, mail)
+                            && mail.writable(to)
+                        {
                             self.write(to);
                         }
                     }

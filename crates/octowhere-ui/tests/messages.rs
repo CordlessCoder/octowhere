@@ -163,11 +163,46 @@ fn an_arrival_tells_of_its_conversation_and_its_toast_opens_it() {
             now,
         );
     }
-    driver.wait(100_000);
+    driver.wait(500_000);
     assert!(driver.stage.toast().is_some(), "a toast tells of it");
     tap(&mut driver, 233, 360);
     driver.wait(300_000);
     assert_eq!(child(&driver), Some(Child::Thread(member(&driver, 1))));
+}
+
+/// A message that took a while says when it was written: "on my way" may be an hour old.
+#[test]
+fn a_late_message_says_when_it_was_written() {
+    let now = start(false).now();
+    let toasts = [0, 1].map(|minutes| {
+        let mut driver = start(false);
+        let own = own(&driver);
+        if let Some(mesh) = &mut driver.mesh {
+            mesh.arrive(
+                Arrival {
+                    from: 1,
+                    to: Some(own),
+                    text: "On my way",
+                    ago: minutes * 40 * 60 * SECOND,
+                    carriage: Carriage::Received,
+                    unread: true,
+                },
+                now,
+            );
+        }
+        driver.wait(SECOND);
+        driver
+            .stage
+            .toast_text()
+            .map(String::from)
+            .collect::<Vec<_>>()
+    });
+    let says = |toast: &[String], line: &str| toast.iter().any(|text| text == line);
+    assert!(says(&toasts[0], "TAP TO OPEN CONVERSATION"), "{toasts:?}");
+    assert!(
+        says(&toasts[1], "WRITTEN 40M AGO / TAP TO OPEN"),
+        "{toasts:?}"
+    );
 }
 
 #[test]

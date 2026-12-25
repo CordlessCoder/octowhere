@@ -215,20 +215,20 @@ impl Stage {
         self.draw_overlay_over(surface, target);
     }
 
-    /// Draws the toast, and the unread arc on anything but the drawer.
+    /// Draws the toast, and the unread arc on anything but the drawer and the help page.
     fn draw_overlay_over<D>(&self, surface: Surface, target: &mut D)
     where
         D: CoverageTarget<Color = Color>,
         D::Error: core::fmt::Debug,
     {
-        if surface == Surface::Help {
-            return;
-        }
-        let drawer = matches!(surface, Surface::Drawer | Surface::DrawerRoot(_));
+        let bare = matches!(
+            surface,
+            Surface::Drawer | Surface::DrawerRoot(_) | Surface::Help
+        );
         if let Some((list, arc)) = &self.overlay {
             list.draw(&self.renderer, target)
                 .expect("drawing the toast failed");
-            if let (Some(color), false) = (*arc, drawer) {
+            if let (Some(color), false) = (*arc, bare) {
                 let arc = crate::ui::drawer::UNREAD_ARC;
                 crate::ui::stroke::draw_arc(
                     arc.center, arc.radius, arc.width, arc.span, color, target,

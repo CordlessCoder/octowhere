@@ -32,6 +32,7 @@ const SCALE_NEAR: f32 = 65.0;
 const SCALE_OVER: f32 = 80.0;
 const SCALE_DEPTH: f32 = 0.08;
 const SECOND: Micros = 1_000_000;
+const MINUTE: Micros = 60 * SECOND;
 
 #[must_use]
 pub fn height(event: &Event) -> i32 {
@@ -173,10 +174,10 @@ pub fn look(event: &Event, context: &Context) -> Look {
                     CallState::Open => whereabouts(caller(call.id, call.device, context), context),
                     _ => format(format_args!("{name} {line}")),
                 },
-                hint: if call.state == CallState::Open {
-                    "SEE WHERE"
-                } else {
-                    "VIEW EVENT"
+                hint: match call.state {
+                    CallState::Open if findable(&call, &context.mail()) => "SEE WHERE",
+                    CallState::Open => "VIEW CALL",
+                    _ => "VIEW EVENT",
                 },
             }
         }
@@ -289,15 +290,48 @@ fn caller<'a>(id: u8, device: [u8; 8], context: &Context<'a>) -> Option<&'a Memb
     (member.device == device).then_some(member)
 }
 
-/// How far `member` is from this device, in a figure and its unit, where both have a position.
+/// How far `member` was from this device's fix, and how long ago once that is no longer now.
 fn away(member: &MemberView, context: &Context) -> Option<Line> {
-    let own = context.gnss.position?;
+    let own = context.gnss.position.filter(|_| context.gnss.fix)?;
     let theirs = member.coordinates.filter(|_| members::placeable(member))?;
     let (figure, unit) = members::distance(members::bearing_distance(own, theirs).1);
-    Some(format(format_args!(
-        "{figure} {}",
-        if unit == "METRES" { "m" } else { "km" }
-    )))
+    let unit = if unit == "METRES" { "m" } else { "km" };
+    let elapsed = match member.position {
+        Position::At(at) => Some((context.now as At - at).max(0) as Micros),
+        _ => None,
+    };
+    Some(match elapsed.map(|elapsed| elapsed / MINUTE) {
+        Some(0) => format(format_args!("{figure} {unit} from here.")),
+        Some(minutes @ 1..60) => format(format_args!(
+            "{figure} {unit} from here, {minutes} min ago."
+        )),
+        Some(minutes @ 60..1_440) => {
+            let hours = minutes / 60;
+            format(format_args!("{figure} {unit} from here, {hours} h ago."))
+        }
+        Some(minutes) => {
+            let days = minutes / 1_440;
+            format(format_args!("{figure} {unit} from here, {days} d ago."))
+        }
+        None => format(format_args!("{figure} {unit} from here, age unknown.")),
+    })
+}
+
+/// Notes in `list` when the age that [`whereabouts`] gives a caller's position next changes.
+fn away_due(list: &mut List, event: &Event, context: &Context) {
+    if let Kind::Help(call) = event.kind
+        && call.state == CallState::Open
+        && let Some(member) = caller(call.id, call.device, context)
+        && let Position::At(at) = member.position
+    {
+        let elapsed = (context.now as At - at).max(0) as Micros;
+        // Under a minute nothing shows of it.
+        let due = match elapsed {
+            0..MINUTE => MINUTE - elapsed,
+            _ => age_due(elapsed),
+        };
+        list.changes_at(context.now + due);
+    }
 }
 
 /// Where a caller is, in a line.
@@ -306,13 +340,24 @@ fn whereabouts(member: Option<&MemberView>, context: &Context) -> Line {
         return format(format_args!("They are not a member now."));
     };
     match away(member, context) {
-        Some(away) => format(format_args!("{away} from here.")),
+        Some(away) => away,
         None if members::placeable(member) => format(format_args!("Their position is known.")),
         None => format(format_args!("Their position is not known.")),
     }
 }
 
-/// The member with `kind`'s caller's device, to find and to answer, while the call is open.
+/// Whether the member face can show whoever made `call`, which is still open. Without a position
+/// it would show somebody else.
+#[must_use]
+pub fn findable(call: &crate::ui::events::Call, mail: &super::Mail) -> bool {
+    answerable(call, mail)
+        && mail
+            .group
+            .and_then(|group| group.member(call.id))
+            .is_some_and(members::placeable)
+}
+
+/// Whether whoever made `call`, which is still open, can be written to.
 #[must_use]
 pub fn answerable(call: &crate::ui::events::Call, mail: &super::Mail) -> bool {
     call.state == CallState::Open && mail.reaches(Thread::Member(call.id, call.device))
@@ -499,6 +544,7 @@ pub fn row(list: &mut List, event: &Event, top: i32, height: i32, context: &Cont
     let look = look(event, context);
     let scaled = Scaled::new(top, height);
     let time = row_time(event, context.now, list);
+    away_due(list, event, context);
     scaled.text(
         list,
         look.state,
@@ -547,6 +593,7 @@ pub const TOAST_COMPACT: Rectangle = rect(140, 22, 326, 65);
 /// symbol, the title and where a tap leads.
 pub fn toast(list: &mut List, event: &Event, context: &Context, compact: bool) {
     let look = look(event, context);
+    away_due(list, event, context);
     let flat = Scaled {
         middle: 0.0,
         scale: 1.0,
@@ -566,8 +613,16 @@ pub fn toast(list: &mut List, event: &Event, context: &Context, compact: bool) {
         ));
         return;
     }
-    if let Kind::Messages { .. } = event.kind {
-        message_toast(list, &look);
+    if let Kind::Messages { newest, .. } = event.kind {
+        let message = context.messages.and_then(|messages| messages.get(newest));
+        // How long ago it was written, once it took a while to get here.
+        let late = message
+            .map(|message| (context.now as At - message.at).max(0) as Micros)
+            .filter(|&elapsed| elapsed >= MINUTE);
+        if let Some(elapsed) = late {
+            list.changes_at(context.now + age_due(elapsed));
+        }
+        message_toast(list, &look, late);
         return;
     }
     list.boxed(TOAST, look.color, chrome::BLACK);
@@ -609,8 +664,9 @@ pub fn toast(list: &mut List, event: &Event, context: &Context, compact: bool) {
 }
 
 /// A message's arrival: an envelope, whose conversation, and for a private one no more, so that
-/// its words do not show over the face.
-fn message_toast(list: &mut List, look: &Look) {
+/// its words do not show over the face. One written a while ago, `late`, says so, since "on my
+/// way" may be an hour old.
+fn message_toast(list: &mut List, look: &Look, late: Option<Micros>) {
     list.boxed(TOAST, chrome::WHITE, chrome::BLACK);
     list.path(
         &[
@@ -640,14 +696,17 @@ fn message_toast(list: &mut List, look: &Look) {
         16,
         chrome::WHITE,
     ));
-    list.text(parts::text(
-        "TAP TO OPEN CONVERSATION",
-        111,
-        387,
-        Face::Mono,
-        11,
-        chrome::GRAY,
-    ));
+    let (hint, color) = match late {
+        Some(elapsed) => (
+            format(format_args!("WRITTEN {} AGO / TAP TO OPEN", age(elapsed))),
+            chrome::ORANGE,
+        ),
+        None => (
+            format(format_args!("TAP TO OPEN CONVERSATION")),
+            chrome::GRAY,
+        ),
+    };
+    list.text(parts::text(&hint, 111, 387, Face::Mono, 11, color));
 }
 
 /// The colour a toast arrives in: its event's, or for a message the one that marks it new.
@@ -703,6 +762,7 @@ pub fn detail(list: &mut List, event: &Event, context: &Context) {
     };
     let look = look(event, context);
     let now = context.now;
+    away_due(list, event, context);
     parts::back(list);
     parts::title(list, category, context.font);
     parts::meta(list, state);
@@ -814,7 +874,8 @@ pub fn detail(list: &mut List, event: &Event, context: &Context) {
                 parts::button(list, FOOTER, "DISMISS", true);
             } else {
                 let there = answerable(&call, &context.mail());
-                parts::button(list, PAIR[0], "SHOW WHERE", there);
+                let placed = findable(&call, &context.mail());
+                parts::button(list, PAIR[0], "SHOW WHERE", placed);
                 parts::action(list, PAIR[1], "ANSWER", there && context.mesh.radio);
             }
         }

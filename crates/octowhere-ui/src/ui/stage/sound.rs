@@ -9,6 +9,7 @@ use crate::ui::{
     events::{self, CallState, Gnss, Kind},
     gesture::Micros,
     group::view::{End, Phase, Thread},
+    power_off::PowerOff,
     rest::Rest,
     startup,
 };
@@ -37,7 +38,10 @@ impl Stage {
     /// answering again, is not worth a sound, nor is a message in the conversation on the screen,
     /// nor a restart, which the start-up has just sounded.
     pub(super) fn ring_event(&mut self, id: events::Id, now: Micros, update: &mut Update) {
-        if self.startup.is_some() || self.power_off.is_some() {
+        // A call for help ends a power-off not yet confirmed, and nothing else rings over one.
+        let calls = self.events.get(id).is_some_and(|event| event.calls());
+        let off = |power_off: &PowerOff| !calls || power_off.confirmed().is_some();
+        if self.startup.is_some() || self.power_off.as_ref().is_some_and(off) {
             return;
         }
         let cue = match self.events.get(id).map(|event| event.kind) {
