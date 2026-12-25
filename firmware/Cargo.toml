@@ -62,6 +62,8 @@ fontdue-target-bench-gcc = ["fontdue-target-bench"]
 # Light-sleeps between the tasks' work while the screen rests; see
 # `context/POWER-INVESTIGATION.md`.
 light-sleep = []
+# Runs the CPU at 80 MHz while the screen rests.
+rest-clock = []
 lora-link-tx = []
 lora-link-rx = []
 # Plays the next of the device's sounds at each short press of the BOOT key.

@@ -1,6 +1,10 @@
-//! What the chip saves while the screen rests: light sleep between the tasks' work. It is a
-//! feature, off by default, and without it this does nothing.
+//! What the chip saves while the screen rests: light sleep between the tasks' work, and a slower
+//! CPU clock. Each is a feature, off by default, and without them this does nothing.
 
+#[cfg(feature = "rest-clock")]
+use esp_hal::clock::ll::{
+    ClockTree, CpuClkConfig, CpuPllDivOutConfig, configure_cpu_clk, configure_cpu_pll_div_out,
+};
 #[cfg(feature = "light-sleep")]
 use esp_hal::rtc_cntl::WakeLock;
 
@@ -40,6 +44,23 @@ impl Rest {
         if resting == self.awake.is_none() {
             return;
         }
+        #[cfg(feature = "rest-clock")]
+        set_cpu_clock(if resting {
+            CpuPllDivOutConfig::_80
+        } else {
+            CpuPllDivOutConfig::_240
+        });
         self.awake = (!resting).then(Awake::hold);
     }
+}
+
+/// Divides the PLL for both cores. The PLL and the peripherals' 80 MHz clock from it stay as they
+/// are, so no driver has to be told.
+#[cfg(feature = "rest-clock")]
+fn set_cpu_clock(divider: CpuPllDivOutConfig) {
+    ClockTree::with(|clocks| {
+        configure_cpu_pll_div_out(clocks, divider);
+        // The divider is written with the selector.
+        configure_cpu_clk(clocks, CpuClkConfig::Pll);
+    });
 }

@@ -911,6 +911,9 @@ All default off. None belongs in normal firmware behavior.
   `context/POWER-INVESTIGATION.md` has what may break. A driver that waits on a transfer esp-hal
   takes no wake lock for must hold a `rest::Awake`: the panel's flushes, the radio's SPI and the
   sound do. The USB log drops while the chip sleeps.
+- `rest-clock` runs the CPU at 80 MHz in place of 240 while the screen rests, through esp-hal's
+  experimental clock calls. The PLL and the peripherals' clocks stay as they are. It has not run on
+  a board.
 - `rtc-inject` lets `tools/rtc-inject.py` set the RTC over the USB JTAG with probe-rs, either as
   though GNSS set it or as the RTC's own unconfirmed time, without a reset. After one, GNSS no
   longer sets the clock until the firmware restarts.

@@ -125,6 +125,7 @@ These features are all off by default. Some let a script act on a running board 
 | `sound-demo` | Hearing the sounds: each short press of the BOOT key plays the next |
 | `gnss-raw-log`, `gnss-full-power` | Looking into satellite reception |
 | `light-sleep` | Sleeping between tasks while the screen rests, to measure what it saves |
+| `rest-clock` | Slowing the CPU while the screen rests, likewise |
 | `crash-test` | Crashing or hanging it, to see it restart: short presses of the BOOT key pick, a long one runs |
 
 A board that crashed restarts by itself, and logs its last crash as `[CRASH]` five seconds into every
