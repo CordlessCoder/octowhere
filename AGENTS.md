@@ -880,6 +880,10 @@ errata workaround, are in [`docs/hardware-notes.md`](docs/hardware-notes.md).
   messages, 53,256 bytes each: the node's, the one it publishes into, and the stage's.
   Never add PSRAM to the global allocator, even as a fallback after the internal regions: a value
   holding an atomic could land there, and atomics in PSRAM break (owner).
+- The last 8,176 bytes of the 72 KiB region, from `0x3FCEB710`, are the ROM's stack for core 1 until
+  that core has started (esp-hal 1.3.0 leaves them out). So what the heap holds then has to end
+  below them. By the types' sizes it is about 48 KB with seven members, and 67 KB at the most, with
+  31 members and every key message kept.
 - esp-alloc serves the internal heap's two regions first fit, the 72 KiB one first, and grows a
   block by allocating the new one and copying, so a large request needs that much contiguous
   room in one region. The start-up's identity held two 45,828-byte buffers for its title, and
