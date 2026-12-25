@@ -6,8 +6,9 @@
 // controls act on the one selected.
 
 const READING = {
-  heading: 0, pitch: 1, roll: 2, calibration: 3, disturbed: 4, live: 5, upright: 6,
+  heading: 0, pitch: 1, roll: 2, calibration: 3, disturbed: 4, stopped: 5, upright: 6,
   zone: 7, clock: 8, supply: 9, fix: 10, spinning: 11, level: 12, receiver: 13,
+  absent: 14,
 };
 // The power controller's long press, and how long PWR is held to power the board on.
 const LONG_MS = 1000;
@@ -372,7 +373,7 @@ function showReadings() {
   const get = (name) => wasm.get(READING[name]);
   const heading = String(Math.round(get("heading")) % 360).padStart(3, "0");
   const calibration = get("calibration");
-  if (!get("live")) showReading("compass-reading", "compass-sigil", "NO DATA", "unknown");
+  if (get("stopped")) showReading("compass-reading", "compass-sigil", "NO DATA", "unknown");
   else if (calibration < 100) {
     showReading("compass-reading", "compass-sigil", `${String(calibration).padStart(3, "0")}%`, "attention");
   } else if (get("upright")) showReading("compass-reading", "compass-sigil", "---", "unknown");
@@ -400,7 +401,7 @@ function showReadings() {
 const VIEW_NAMES = [
   null, "SETTINGS", "BRIGHTNESS", "DEVICE", "CLEAR", "TIME ZONE", "REPLAY", "TIMEOUT", "ALWAYS ON",
   "POWER OFF", "GROUP", "EVENTS", "MESSAGES", "EVENT", "MANAGE HISTORY", "CONVERSATION",
-  "SEND TO", "DRAFT", "REVIEW", "REQUEST DETAILS", "DECLINE", "TWO REQUESTS", "SOUND",
+  "SEND TO", "DRAFT", "REVIEW", "REQUEST DETAILS", "DECLINE", "TWO REQUESTS", "SOUND", "WRITE", "HELP",
 ];
 const RESTS = ["AWAKE", "DIMMING", "ALWAYS ON", "DARK"];
 const FACES = ["CLOCK", "COMPASS", "MEMBERS"];
@@ -438,6 +439,8 @@ SPEEDS.forEach((speed, index) => {
   speedRail.append(button);
 });
 
+// The state a click steps each link to: out of reach, in reach and lossy, by the module's numbers.
+const NEXT_LINK = [1, 2, 0];
 const LINK_NAMES = ["out of reach", "in reach", "lossy"];
 const matrix = document.getElementById("matrix");
 
@@ -465,7 +468,7 @@ function buildMatrix(count) {
         cell.dataset.from = String(from);
         cell.dataset.to = String(to);
         cell.addEventListener("click", () => {
-          wasm.cycle_link(from, to);
+          wasm.set_link(from, to, NEXT_LINK[wasm.link(from, to)]);
           showMesh();
         });
       }
@@ -700,7 +703,7 @@ document.addEventListener("keydown", (event) => {
     c: () => cycle("calibration", [0, 54, 100]),
     d: () => toggle("disturbed"),
     t: () => toggle("upright"),
-    l: () => toggle("live"),
+    l: () => cycle("stopped", [0, 1, 2]),
     r: () => cycle("clock", [0, 1, 2, 3]),
     z: () => cycle("zone", [0, 1, 2, 3]),
     g: () => toggle("fix"),
@@ -821,6 +824,7 @@ const HINTS = {
   dimming: "Dimming after the screen timeout. Touch the screen to keep it awake.",
   alwaysOn: "Resting on the always-on face. Double-tap the screen to wake it.",
   dark: "The screen is off. Double-tap it to wake it.",
+  noTouch: "The touch controller did not answer at start-up, so the screen takes no touch. PWR still rests and wakes it.",
   powered: "Powered off. Hold PWR for half a second to power it on.",
   clock: "The clock. Swipe sideways for the compass, drag down from the top for settings, or up for events.",
   compass: "The compass. Turn it with the heading control, or swipe sideways for the clock or the members.",
@@ -852,19 +856,25 @@ const VIEWS = [
   "Declining a removal. Slide the handle into the target to keep the member on this device, or tap CANCEL.",
   "Two removals that compete. Tap one to select it, then VIEW REQUEST.",
   "Sound. Drag to choose how loud the device is, then tap to keep it and hear it.",
+  "Write. Tap a ready message to review it, or TYPE to use the keyboard.",
+  "Help. Slide the handle to call the whole group, or tap POWER OFF. While a call is open it shows who has it, and slides to end it.",
 ];
 const GROUP_SEVERAL =
   "Group and name. The other devices run real nodes: ADD on one and JOIN on another, then confirm the same code on both.";
 
+let noTouch = false;
+
 function showStatus(status) {
   if (status === lastStatus) return;
   lastStatus = status;
+  noTouch = wasm.touch_absent() !== 0;
   const rest = (status >> 1) & 3;
   const viewIndex = (status >> 5) & 31;
   const view = several && viewIndex === 10 ? GROUP_SEVERAL : VIEWS[viewIndex];
   let text;
   if (status & 16) text = HINTS.powered;
   else if (status & 1) text = HINTS.starting;
+  else if (noTouch) text = HINTS.noTouch;
   else if (rest === 1) text = HINTS.dimming;
   else if (rest === 2) text = HINTS.alwaysOn;
   else if (rest === 3) text = HINTS.dark;
@@ -1049,14 +1059,17 @@ async function load() {
 }
 
 // With several devices these reset the selected one, whose node keeps what it stored.
-document.getElementById("replay").addEventListener("click", () => {
+function startAgain() {
   if (several) {
     wasm.reset(1);
     lastStatus = -1;
   } else {
     start(true);
   }
-});
+}
+document.getElementById("replay").addEventListener("click", startAgain);
+// What does not answer matters only as the device starts.
+document.getElementById("absent").addEventListener("change", startAgain);
 document.getElementById("skip").addEventListener("click", () => {
   if (several) {
     wasm.reset(0);

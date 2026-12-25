@@ -39,13 +39,13 @@
           <canvas class="damage" width="466" height="466" aria-hidden="true" hidden></canvas>
           <svg class="keys" viewBox="-300 -300 600 600">
             <circle class="rim" r="246"></circle>
-            <g class="key" data-key="power" role="button" tabindex="0" aria-label="PWR key: press to rest the screen, hold a second to power off">
+            <g class="key" data-key="power" role="button" tabindex="0" aria-label="PWR key: press to rest the screen, hold a second to call for help or power off">
               <path class="hit"></path>
               <path class="arc"></path>
               <path class="fill"></path>
               <text>PWR</text>
             </g>
-            <g class="key" data-key="boot" role="button" tabindex="0" aria-label="BOOT key: nothing uses it yet">
+            <g class="key" data-key="boot" role="button" tabindex="0" aria-label="BOOT key: the firmware gives it no job">
               <path class="hit"></path>
               <path class="arc"></path>
               <path class="fill"></path>
@@ -79,18 +79,31 @@
       </header>
       <div class="keys-row">
         <button type="button" class="hold" data-hold="power" title="Key: K">
-          <b>PWR</b><span>Press to rest the screen. Hold a second to power off.</span>
+          <b>PWR</b><span>Press to rest the screen. Hold a second for help or power off.</span>
         </button>
         <button type="button" class="hold" data-hold="boot" title="Key: O">
-          <b>BOOT</b><span>Nothing uses it yet.</span>
+          <b>BOOT</b><span>The firmware gives it no job.</span>
         </button>
         <button type="button" class="hold" data-hold="cover" title="Hold H">
           <b>COVER</b><span>A hand over the screen goes back to the clock.</span>
         </button>
       </div>
+      <label class="select">
+        <span class="name">At start-up</span>
+        <select data-reading="14" id="absent">
+          <option value="0">Every part answers</option>
+          <option value="1">The power controller does not answer</option>
+          <option value="2">The clock does not answer</option>
+          <option value="3">The touch controller does not answer</option>
+          <option value="4">The motion sensor does not answer</option>
+          <option value="5">The magnetometer does not answer</option>
+          <option value="6">The GNSS receiver does not answer</option>
+          <option value="7">The radio does not answer</option>
+        </select>
+      </label>
       <div class="row">
-        <button type="button" id="replay">Replay the start-up</button>
-        <button type="button" id="skip">Start on the clock</button>
+        <button type="button" id="replay">Start again</button>
+        <button type="button" id="skip">Skip to the clock</button>
       </div>
     </section>
 
@@ -162,7 +175,14 @@
       </div>
       <label class="check"><input type="checkbox" data-reading="4"><span>Magnetic interference</span></label>
       <label class="check"><input type="checkbox" data-reading="6"><span>Held upright, which withholds the heading</span></label>
-      <label class="check"><input type="checkbox" data-reading="5" checked><span>Motion sensors answering</span></label>
+      <div class="segmented" role="radiogroup" aria-labelledby="stopped-name" data-reading="5">
+        <span class="name" id="stopped-name">Sensors</span>
+        <div class="rail">
+          <button type="button" data-value="0">Answering</button>
+          <button type="button" data-value="1" title="The accelerometer and gyro stopped, which every reading needs">Motion stopped</button>
+          <button type="button" data-value="2" title="The magnetometer stopped, which the heading needs">Magnetometer stopped</button>
+        </div>
+      </div>
     </section>
 
     <section class="module" aria-labelledby="time-title">
@@ -276,7 +296,7 @@
         <dt>C</dt><dd>Calibration</dd>
         <dt>D</dt><dd>Magnetic interference</dd>
         <dt>T</dt><dd>Held upright</dd>
-        <dt>L</dt><dd>Motion sensors answering</dd>
+        <dt>L</dt><dd>Compass sensors answering, or which has stopped</dd>
         <dt>R</dt><dd>Clock</dd>
         <dt>Z</dt><dd>Time zone</dd>
         <dt>G</dt><dd>GNSS fix</dd>
