@@ -700,6 +700,17 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
         alloc: A,
         start: Start,
     ) -> Self {
+        let mut mesh = Self::started(radio, time, random, device, store, alloc, start);
+        let tuned = mesh.radio.tune(FREQUENCY_HZ, SYNC_WORD, POWER_DBM).await;
+        info!("[MESH] tuned={}", tuned);
+        mesh.publish();
+        mesh
+    }
+
+    /// The node before its radio is tuned. Its frame holds a node, so it is apart from the poll
+    /// that everything else the node does runs under.
+    #[inline(never)]
+    fn started(radio: R, time: T, random: G, device: D, store: S, alloc: A, start: Start) -> Self {
         let group = start.group.map(|group| *group);
         let own = group.as_ref().map_or(0, Group::own);
         let mut rekey = start.rekey.unwrap_or_default();
@@ -772,9 +783,6 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
         if let Some(group) = mesh.group.as_ref().filter(|group| group.generation() > 0) {
             mesh.removals.carry_on_key(group, &mesh.me, now);
         }
-        let tuned = mesh.radio.tune(FREQUENCY_HZ, SYNC_WORD, POWER_DBM).await;
-        info!("[MESH] tuned={}", tuned);
-        mesh.publish();
         mesh
     }
 
@@ -919,7 +927,7 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
             .map_or(now, |(time, _)| now - (time - i64::from(stamp) * 1_000_000))
     }
 
-    pub async fn run(mut self, commands: &impl Commands) -> ! {
+    pub async fn run(&mut self, commands: &impl Commands) -> ! {
         if let Some(group) = &self.group {
             info!(
                 "[MESH] id={} members={} generation={} removal pending={} declinable until={:?} old keys={}",
