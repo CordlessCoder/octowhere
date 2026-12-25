@@ -17,7 +17,7 @@ use embedded_graphics::{
     prelude::Point,
 };
 use octowhere_node::Command;
-use octowhere_sim::air::{Paced, Reach, SPEEDS, position};
+use octowhere_sim::air::{DUBLIN, Paced, Reach, SPEEDS, position};
 use octowhere_sound::{Player, SAMPLE_RATE, Sound};
 use octowhere_ui::{
     board::{LCD_HEIGHT, LCD_WIDTH},
@@ -27,7 +27,7 @@ use octowhere_ui::{
         compass::{CompassSensor, CompassView},
         drawer::{Child, Root},
         group::view::{Carriage, GroupView, MessagesView, Name, Position, Request, Text},
-        rest::Rest,
+        rest::{Rest, Timeout},
         screens::{Battery, Gnss, GnssHealth, PeripheralState, Screen},
         second::Page,
         shift,
@@ -533,6 +533,16 @@ impl Device {
             firmware: "0.1.0",
             ..PeripheralState::default()
         };
+        // On the air a device's time can run many times faster than the page's, and its screen
+        // would hardly come on before it rested.
+        let peripherals = PeripheralState {
+            timeout: if scripted.is_some() {
+                peripherals.timeout
+            } else {
+                Timeout::Never
+            },
+            ..peripherals
+        };
         let mut stage = if start_up {
             Stage::starting(peripherals)
         } else {
@@ -998,6 +1008,8 @@ pub extern "C" fn start(start_up: u32, in_group: u32) {
 pub extern "C" fn start_devices(count: u32, in_group: u32, utc: f64) {
     set_panic_hook();
     let count = (count as usize).clamp(2, MOST);
+    let paced = Paced::new(count, in_group != 0, utc as i64, LINES_KEPT);
+    paced.sim.record(true);
     WORLD.with_borrow_mut(|world| {
         let devices = (0..count)
             .map(|n| Device::new(false, readings_from(world.as_ref(), n), None, messages()))
@@ -1005,7 +1017,7 @@ pub extern "C" fn start_devices(count: u32, in_group: u32, utc: f64) {
         *world = Some(World {
             devices,
             air: Some(Air {
-                paced: Paced::new(count, in_group != 0, utc as i64, LINES_KEPT),
+                paced,
                 reach: [[Reach::InReach; MOST]; MOST],
                 taken: 0,
             }),
@@ -1306,6 +1318,90 @@ pub extern "C" fn set_link(from: u32, to: u32, reach: u32) {
             };
             world.relink();
         }
+    });
+}
+
+/// How many degrees × 10⁷ a metre is, north, and east at Dublin's latitude.
+fn degrees_per_metre() -> (f64, f64) {
+    let north = 1e7 / 111_320.0;
+    let latitude = (f64::from(DUBLIN.0) / 1e7).to_radians();
+    (north, north / latitude.cos())
+}
+
+/// Metres east and north of where the first device starts.
+fn metres((latitude, longitude): (i32, i32)) -> (f64, f64) {
+    let (north, east) = degrees_per_metre();
+    (
+        f64::from(longitude - DUBLIN.1) / east,
+        f64::from(latitude - DUBLIN.0) / north,
+    )
+}
+
+/// Moves device `n` to `east` and `north` metres from where the first device starts, which its
+/// GNSS receiver reports from then on.
+#[unsafe(no_mangle)]
+pub extern "C" fn place(n: u32, east: f64, north: f64) {
+    with_world(|world| {
+        if let Some(device) = world.devices.get_mut(n as usize) {
+            let (per_north, per_east) = degrees_per_metre();
+            device.readings.position = (
+                DUBLIN.0 + (north * per_north) as i32,
+                DUBLIN.1 + (east * per_east) as i32,
+            );
+            device.sensors_changed = true;
+        }
+    });
+}
+
+/// Where every device stands, and where the selected device's node last heard each other device
+/// was, as text, a line each: `at` or `held`, the device's number from 1, and metres east and
+/// north. It stays at [`text`] until the next call that fills it.
+#[unsafe(no_mangle)]
+pub extern "C" fn describe_places() {
+    with_world(|world| {
+        let mut text = std::mem::take(&mut world.text);
+        text.clear();
+        for (n, device) in world.devices.iter().enumerate() {
+            let (east, north) = metres(device.readings.position);
+            let _ = writeln!(text, "at\t{}\t{east:.0}\t{north:.0}", n + 1);
+        }
+        let mesh = world.devices[world.selected].stage.mesh();
+        if let Some(group) = &mesh.group
+            && world.air.is_some()
+        {
+            for (_, member) in group.members().filter(|&(id, _)| id != group.own) {
+                if let Some(coordinates) = member.coordinates {
+                    let (east, north) = metres(coordinates);
+                    // The air gives each device an address that ends in its number.
+                    let n = member.mac[5];
+                    let _ = writeln!(text, "held\t{}\t{east:.0}\t{north:.0}", n + 1);
+                }
+            }
+        }
+        world.text = text;
+    });
+}
+
+/// The packets that have ended since the last call, as text, a line each: the sender's number
+/// from 1, its length in bytes, and which devices heard it, a bit each, the first lowest. It
+/// stays at [`text`] until the next call that fills it.
+#[unsafe(no_mangle)]
+pub extern "C" fn take_packets() {
+    with_world(|world| {
+        let mut text = std::mem::take(&mut world.text);
+        text.clear();
+        if let Some(air) = &world.air {
+            for sent in air.paced.sim.take_recorded() {
+                let _ = writeln!(
+                    text,
+                    "{}\t{}\t{}",
+                    sent.sender + 1,
+                    sent.bytes.len(),
+                    sent.heard
+                );
+            }
+        }
+        world.text = text;
     });
 }
 

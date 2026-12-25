@@ -6,6 +6,7 @@
 <title>Octowhere Simulator</title>
 <meta name="description" content="The octowhere firmware's screens, running in the browser from the firmware's own drawing code.">
 <link rel="stylesheet" href="style.css">
+<script defer src="map.js"></script>
 <script defer src="sim.js"></script>
 </head>
 <body>
@@ -144,12 +145,29 @@
         <div class="links">
           <span class="name" id="links-name">Links</span>
           <div class="matrix" id="matrix" role="grid" aria-labelledby="links-name"></div>
-          <p class="note">A row's device sends, a column's hears. Click a link to put it out of reach, make it lossy, or bring it back.</p>
+          <p class="note">A row's device sends, a column's hears. Click a link to put it out of reach, make it lossy, or bring it back, which stops the map setting them.</p>
         </div>
         <div class="row">
           <button type="button" id="reset-device">Reset the selected device</button>
         </div>
       </div>
+    </section>
+
+    <section class="module" id="map-module" aria-labelledby="map-title" hidden>
+      <header>
+        <svg class="sigil" data-glyph="map" aria-hidden="true"></svg>
+        <h2 id="map-title">MAP</h2>
+        <output class="reading meta" id="map-reading">0 PACKETS</output>
+      </header>
+      <svg class="map" id="map" role="group" aria-label="Where the devices stand, 4 km across"></svg>
+      <p class="note">Drag a device to walk it, or click it to select it. A ring is a packet, with a line to each device that heard it. A hollow square is where the selected device last heard another was.</p>
+      <label class="slider">
+        <span class="name">Range</span>
+        <output id="range-out"></output>
+        <input type="range" id="range" min="200" max="3000" step="100" value="1500">
+      </label>
+      <label class="check"><input type="checkbox" id="by-distance" checked><span>Set the links by distance, lossy near the edge</span></label>
+      <p class="note">The range is only the simulator's. The real radio's has not been measured.</p>
     </section>
 
     <section class="module" aria-labelledby="compass-title">

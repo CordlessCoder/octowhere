@@ -123,12 +123,9 @@ main {
 /* Several devices take the page's width above the controls, which lay out in columns. */
 main.several { grid-template-columns: minmax(0, 1fr); }
 main.several .device { position: static; width: 100%; }
-main.several .controls {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
-  align-items: start;
-}
-main.several .log-module { grid-column: 1 / -1; }
+main.several .controls { display: block; columns: 340px; column-gap: 16px; }
+main.several .module { break-inside: avoid; margin-bottom: 16px; }
+main.several .log-module { column-span: all; }
 
 /* --- The stage: the device on unlit black, with registration marks at its corners ---------- */
 
@@ -538,6 +535,40 @@ select option { background: var(--ground); }
 
 .check input:checked { background: var(--white); border-color: var(--white); }
 .check:hover input { border-color: var(--white); }
+
+/* --- Map ------------------------------------------------------------------------------------ */
+
+.module[hidden] { display: none; }
+
+.map { display: block; width: 100%; background: var(--black); border: 1px solid var(--rule); }
+.map .grid line { stroke: var(--rule); stroke-width: 6; }
+.map .reach { fill: none; stroke: var(--gray); stroke-width: 10; stroke-dasharray: 40 40; }
+.map [hidden] { display: none; }
+.map .links line { stroke: var(--gray); stroke-width: 14; }
+.map .links line[data-state="part"] { stroke-dasharray: 60 50; }
+.map .links line[data-state="out"] { stroke: none; }
+.map .rings circle { fill: none; stroke: var(--blue); stroke-width: 16; }
+.map .rings line { stroke: var(--blue); stroke-width: 34; }
+.map .held line { stroke: var(--gray); stroke-width: 8; stroke-dasharray: 16 24; }
+.map .held rect { fill: var(--black); stroke: var(--gray); stroke-width: 14; }
+.map .held text { fill: var(--gray); }
+
+.map text {
+  font: 700 130px var(--mono);
+  text-anchor: middle;
+  dominant-baseline: central;
+  user-select: none;
+  pointer-events: none;
+}
+
+.device-mark { cursor: grab; touch-action: none; outline: none; }
+.device-mark:active { cursor: grabbing; }
+.device-mark .grab { fill: transparent; }
+.device-mark rect { fill: var(--white); }
+.device-mark.selected rect { fill: var(--lime); }
+.device-mark.off rect { fill: var(--rule); }
+.device-mark.off text { fill: var(--gray); }
+.device-mark:focus-visible .grab { stroke: var(--white); stroke-width: 14; }
 
 /* --- Mesh ----------------------------------------------------------------------------------- */
 

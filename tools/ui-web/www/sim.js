@@ -151,6 +151,7 @@ function choose(n) {
   releaseAll();
   selected = n;
   wasm.focus(n);
+  if (several) DeviceMap.show();
   units.forEach((unit, i) => unit.root.classList.toggle("selected", i === n));
   lastStatus = -1;
   sync();
@@ -230,6 +231,7 @@ function layoutUnits(count) {
   document.getElementById("air").hidden = !several;
   document.getElementById("scripted-note").hidden = several;
   document.getElementById("log-module").hidden = !several;
+  document.getElementById("map-module").hidden = !several;
   logLines = [];
   showLog();
   buildMatrix(count);
@@ -333,6 +335,7 @@ const GLYPHS = {
   // The page's own, in the same grammar: pixel shift's nine places, devices apart, and lines.
   shift: [0b10101, 0b00000, 0b10101, 0b00000, 0b10101],
   mesh: [0b11000, 0b11000, 0b00011, 0b11011, 0b11000],
+  map: [0b10001, 0b00100, 0b01110, 0b00100, 0b10001],
   log: [0b11111, 0b00000, 0b11100, 0b00000, 0b11110],
 };
 
@@ -481,6 +484,7 @@ function buildMatrix(count) {
         cell.dataset.to = String(to);
         cell.addEventListener("click", () => {
           wasm.set_link(from, to, NEXT_LINK[wasm.link(from, to)]);
+          DeviceMap.byHand();
           showMesh();
         });
       }
@@ -953,6 +957,7 @@ function startDevices(count, startUp) {
   wasm.start_devices(count, inGroup.checked ? 1 : 0, Date.now() / 1000);
   layoutUnits(count);
   prepare();
+  DeviceMap.reset(count);
 }
 
 let lastSync = 0;
@@ -984,8 +989,10 @@ function frame(now) {
     showMesh();
     lastSync = now;
   }
+  if (several) DeviceMap.animate(now);
   if (several && now - lastLog > 250) {
     pullLog();
+    DeviceMap.show();
     lastLog = now;
   }
   requestAnimationFrame(frame);
@@ -1093,6 +1100,15 @@ document.getElementById("skip").addEventListener("click", () => {
   }
 });
 
+DeviceMap.init({
+  wasm: () => wasm,
+  readText,
+  choose,
+  fill,
+  selected: () => selected,
+  isOff: (n) => !units[n].off.hidden,
+  linked: showMesh,
+});
 layoutUnits(1);
 // The page's fonts change how the hints wrap once they arrive.
 document.fonts?.ready.then(reserveHint);
