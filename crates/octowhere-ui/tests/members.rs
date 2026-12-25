@@ -236,6 +236,20 @@ fn a_tap_in_the_middle_steps_through_every_placed_member() {
     assert_eq!(driver.stage.member(), Some(1));
 }
 
+/// Two fixes a few metres apart give no bearing worth following, so the face says to look around.
+#[test]
+fn a_member_within_fifteen_metres_is_close() {
+    let close = |metres: f64, age: u64| {
+        let driver = start(|now| Some(group(&[(40.0, metres, age)], now)));
+        shows(&driver, "CLOSE / LOOK AROUND")
+    };
+    assert!(close(9.0, 5));
+    assert!(close(14.0, 5));
+    assert!(!close(16.0, 5));
+    // An old position is not where they are, however near it is.
+    assert!(!close(9.0, 6 * 60));
+}
+
 #[test]
 fn every_member_of_a_crowded_ring_can_be_selected() {
     let crowded = |now| {

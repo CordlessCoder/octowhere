@@ -72,6 +72,8 @@ pub const RECENT: Micros = 5 * 60 * SECOND;
 /// A position older than this has left the protocol's table, so the face places it only for the
 /// member it shows selected, as where that member was last known to be.
 pub const EXPIRES: Micros = MAX_DELTA as Micros * SECOND;
+/// A member nearer than this, in metres, is close: two fixes' errors swamp the bearing.
+const CLOSE: f32 = 15.0;
 /// The arrow to the selected member as it points up, in quarter pixels.
 const ARROW: [(i16, i16); 4] = [(932, 856), (900, 988), (932, 968), (964, 988)];
 /// The middle a tap selects the next member in, inside the rim labels.
@@ -220,6 +222,12 @@ impl Placed {
     /// Whether the position is recent enough to walk towards as where the member is.
     fn is_recent(&self) -> bool {
         self.age.is_some_and(|age| age < RECENT)
+    }
+
+    /// Whether it is so near `own`, by a recent position, that the two fixes' errors make its
+    /// bearing meaningless.
+    fn is_close(&self, own: (i32, i32)) -> bool {
+        self.is_recent() && bearing_distance(own, self.coordinates).1 < CLOSE
     }
 }
 
@@ -1047,7 +1055,19 @@ fn ring(
             .iter()
             .zip(&angles)
             .find(|(each, _)| Some(each.id) == selected);
-        if let Some((each, &angle)) = toward {
+        if let Some((each, _)) = toward
+            && each.is_close(own)
+        {
+            for radius in [28, 60] {
+                list.arc(Arc {
+                    center: CENTER,
+                    radius,
+                    width: 6,
+                    span: WHOLE,
+                    color: chrome::LIME,
+                });
+            }
+        } else if let Some((each, &angle)) = toward {
             let [tip, left, notch, right] = turned(&ARROW, angle);
             if each.is_recent() {
                 list.polygon(&[tip, left, notch, right], chrome::LIME);
@@ -1287,6 +1307,17 @@ fn middle(
         None => list.left("NEVER", 258, 318, Face::Heavy, 18, chrome::GRAY),
     }
 
+    if selected.is_close(own) {
+        list.centred(
+            "CLOSE / LOOK AROUND",
+            233,
+            341,
+            Face::Heavy,
+            15,
+            chrome::LIME,
+        );
+        return;
+    }
     let gnss = context.gnss;
     let fix_age = gnss
         .health
