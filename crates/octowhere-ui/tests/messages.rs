@@ -163,7 +163,7 @@ fn an_arrival_tells_of_its_conversation_and_its_toast_opens_it() {
             now,
         );
     }
-    driver.wait(100_000);
+    driver.wait(500_000);
     assert!(driver.stage.toast().is_some(), "a toast tells of it");
     tap(&mut driver, 233, 360);
     driver.wait(300_000);

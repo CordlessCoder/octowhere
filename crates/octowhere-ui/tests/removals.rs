@@ -116,7 +116,7 @@ fn ridge(driver: &mut Driver) {
 fn incoming(driver: &mut Driver, switch_in: u64) {
     let now = driver.now();
     sim(driver).request_removal(2, 1, switch_in, now);
-    driver.wait(200_000);
+    driver.wait(500_000);
     assert!(driver.stage.toast().is_some(), "a toast tells of it");
     tap(driver, TOAST);
 }
@@ -370,7 +370,7 @@ fn two_requests_show_side_by_side_and_each_opens_its_own() {
 fn incoming_rival(driver: &mut Driver) {
     let now = driver.now();
     sim(driver).request_removal(3, 2, SWITCH_AFTER, now);
-    driver.wait(200_000);
+    driver.wait(500_000);
     tap(driver, TOAST);
 }
 
@@ -379,7 +379,7 @@ fn this_device_removed_stays_and_leave_group_asks_first() {
     let mut driver = start();
     let now = driver.now();
     sim(&mut driver).removed_by(2, now);
-    driver.wait(200_000);
+    driver.wait(500_000);
     tap(&mut driver, TOAST);
     for line in [
         "REMOVED",

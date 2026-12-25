@@ -83,6 +83,7 @@ impl Stage {
                     Rest::Awake => now,
                 };
                 self.cut = None;
+                self.hold_toast();
                 self.help = Some(Help::new(shown, prior));
                 self.build_help(now);
                 self.changed.make_full();
@@ -230,6 +231,27 @@ impl Stage {
         if matches!(event, GestureEvent::Down(_)) {
             self.end_cut();
         }
+        if self.help.as_ref().is_some_and(Help::called) {
+            self.step_toast(&event, now, update);
+        } else if matches!(event, GestureEvent::Down(_)) {
+            self.on_toast = false;
+        }
+        if self.toast_tapped(&event, now) {
+            // The drawer opens at the event in place of the page.
+            self.help = None;
+            self.help_list = None;
+            self.forget_drawn();
+            self.build_drawer(now);
+            self.track_overlay(now);
+            self.step_cut(now);
+            self.step_fade(now, update);
+            return;
+        }
+        let event = if self.on_toast {
+            GestureEvent::None
+        } else {
+            event
+        };
         let Some(mut help) = self.help.take() else {
             return;
         };
@@ -254,11 +276,13 @@ impl Stage {
                 // What happened while the page showed, which wakes the screen again.
                 if let Some(id) = self.held_toast.take() {
                     self.announce(id, now, update);
+                    self.fading |= self.toast.is_some();
                 }
                 self.step_fade(now, update);
                 return;
             }
             Answer::PowerOff => {
+                self.hold_toast();
                 self.close_help();
                 self.power_off = Some(PowerOff::new(now, prior));
                 self.step_fade(now, update);
@@ -280,6 +304,7 @@ impl Stage {
         self.flood_from(&effects, now);
         self.apply(effects, update);
         self.build_help(now);
+        self.track_overlay(now);
         self.step_cut(now);
         self.step_fade(now, update);
     }
@@ -303,6 +328,13 @@ impl Stage {
         self.restart(now);
         // After the answer, so that a cancel turns a fade back before it moves on.
         self.answer_power_off(now, touch, update);
+        if !self.in_contact()
+            && let Some(id) = self.held_toast.take()
+        {
+            self.announce(id, now, update);
+            // This step has gone past drawing it.
+            self.fading |= self.toast.is_some();
+        }
         self.step_fade(now, update);
     }
 

@@ -302,6 +302,8 @@ pub struct Stage {
     toast: Option<Toast>,
     /// The event of a toast that timed out, while its box flickers away, and since when.
     toast_left: Option<(events::Id, Micros)>,
+    /// The touch under way, or the last, began on the toast, which takes all of it.
+    on_toast: bool,
     /// An event to tell of once the finger that was down when it came lifts.
     held_toast: Option<events::Id>,
     /// What lies over the screen after the last step: the toast, and the colour of the unread arc.
@@ -436,6 +438,7 @@ impl Stage {
             cut: None,
             toast: None,
             toast_left: None,
+            on_toast: false,
             held_toast: None,
             overlay: None,
             overlay_spare: None,
@@ -1057,6 +1060,8 @@ impl Stage {
         self.step_toast(&event, now, &mut update);
         if self.toast_tapped(&event, now) {
             // The tap opened the drawer at its event, and does nothing else.
+        } else if self.on_toast {
+            // Nothing under the toast takes the touch.
         } else if self.drawer.is_some() {
             self.route_drawer(&event, now, &mut effects);
         } else {

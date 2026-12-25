@@ -33,6 +33,10 @@ const HELP_GROUND: Rectangle = rect(208, 437, 258, 455);
 /// How long a toast shows while nothing touches the screen.
 pub(super) const TOAST_FOR: Micros = 5_000_000;
 
+/// How long a toast shows before a touch counts for it: a finger sooner was already on its way to
+/// what lay there before.
+const TOAST_SEEN: Micros = 333_000;
+
 /// A toast telling of an event, and when it showed. A toast that woke the screen keeps how it
 /// rested, to rest that way again when it times out untouched.
 #[derive(Clone, Copy, Debug)]
@@ -63,32 +67,35 @@ pub(super) fn new_list() -> alloc::boxed::Box<List> {
 
 impl Stage {
     /// Tells the user of event `id`: a toast over whatever shows, which wakes a resting screen.
-    /// A finger already down keeps the screen as it is until it lifts. Nothing shows during the
-    /// start-up or the power-off, or over the drawer, whose list shows the event itself, unless
-    /// a message is being written there.
+    /// A finger already down keeps the screen as it is until it lifts, and the slide that calls
+    /// for help and the page that powers off keep it until they close. Nothing shows during the
+    /// start-up or the power-off, or over the drawer, whose list shows the event itself, unless a message is
+    /// being written there. A member's call for help shows over the drawer too, and ends a
+    /// power-off not yet confirmed.
     pub(super) fn announce(&mut self, id: events::Id, now: Micros, update: &mut Update) {
-        if self.startup.is_some() || self.power_off.is_some() {
+        if self.startup.is_some() {
             return;
         }
-        // Over an open call it may be the answer to it; while the page asks whether to call, it
-        // waits.
-        let under = match &self.help {
-            Some(help) if help.called() && !self.in_contact() => Some(help.prior()),
-            Some(_) => {
+        let calls = self.events.get(id).is_some_and(|event| event.calls());
+        let asked = match &self.power_off {
+            Some(power_off) if power_off.confirmed().is_some() => return,
+            Some(_) if !calls => {
                 self.held_toast = Some(id);
                 return;
             }
+            Some(power_off) => Some(power_off.prior()),
             None => None,
         };
-        if under.is_some() {
-            self.close_help();
-        }
-        if self.drawer.is_some() && !self.writing() {
+        if self.drawer.is_some() && !self.writing() && !calls {
             return;
         }
-        if self.raw_touch[0].is_some() || self.gesture.in_contact() {
+        if self.in_contact() || self.help.as_ref().is_some_and(|help| !help.called()) {
             self.held_toast = Some(id);
             return;
+        }
+        if asked.is_some() {
+            self.power_off = None;
+            self.forget_drawn();
         }
         let woke = (self.rest != Rest::Awake).then_some(power_off::Prior {
             rest: self.rest,
@@ -96,8 +103,8 @@ impl Stage {
             at: now,
         });
         // A toast already up keeps the rest it woke the screen from.
-        let under = under.filter(|prior| prior.rest != Rest::Awake);
-        let woke = self.toast.and_then(|toast| toast.woke).or(under).or(woke);
+        let asked = asked.filter(|prior| prior.rest != Rest::Awake);
+        let woke = self.toast.and_then(|toast| toast.woke).or(asked).or(woke);
         // Over whatever the screen rested on, without the entry a wake by the user runs.
         self.enter(Rest::Awake, now, update);
         self.toast = Some(Toast {
@@ -105,10 +112,16 @@ impl Stage {
             since: now,
             woke,
         });
+        // The page the call came over stays long enough to answer from.
+        if let Some(help) = &mut self.help {
+            help.touched(now);
+        }
     }
 
     /// Shows a toast held for a finger once it lifts, and ends one that has shown long enough,
-    /// resting the screen again as it was. Any touch ends it, keeping the screen awake.
+    /// resting the screen again as it was. A touch beside it ends it, keeping the screen awake,
+    /// and so does a drag that starts on it. A touch that comes as it does was meant for what
+    /// lay there before, so it neither ends nor opens it.
     pub(super) fn step_toast(&mut self, event: &GestureEvent, now: Micros, update: &mut Update) {
         if !self.in_contact()
             && let Some(id) = self.held_toast.take()
@@ -122,22 +135,29 @@ impl Stage {
         {
             self.announce(id, now, update);
         }
-        let Some(toast) = self.toast else {
-            return;
-        };
-        if matches!(event, GestureEvent::Down(_)) {
+        if let GestureEvent::Down(point) = event {
+            self.on_toast = false;
+            let Some(toast) = self.toast else {
+                return;
+            };
+            if now < toast.since.max(self.entry_from) + TOAST_SEEN {
+                return;
+            }
+            self.on_toast = self.toast_area().contains(*point);
             // The next key would end it unread.
-            if !self.typing()
-                && !matches!(event, GestureEvent::Down(point) if self.toast_area().contains(*point))
-            {
-                self.toast = None;
-                if self.stays(&toast) {
-                    self.events.read(toast.event);
-                }
+            if !self.on_toast && !self.typing() {
+                self.end_toast();
             }
             return;
         }
-        if now >= toast.since + TOAST_FOR && !self.stays(&toast) {
+        if self.on_toast && matches!(event, GestureEvent::DragStart(_)) {
+            self.end_toast();
+        }
+        let Some(toast) = self.toast else {
+            return;
+        };
+        let touched = self.on_toast && self.in_contact();
+        if now >= toast.since + TOAST_FOR && !self.stays(&toast) && !touched {
             self.toast = None;
             if toast.woke.is_none() {
                 self.toast_left = Some((toast.event, now));
@@ -147,6 +167,24 @@ impl Stage {
                 self.step_always_on(now);
             }
         }
+    }
+
+    /// Ends the toast by a touch, which a call for help it told of counts as seen by.
+    fn end_toast(&mut self) {
+        if let Some(toast) = self.toast.take()
+            && self.stays(&toast)
+        {
+            self.events.read(toast.event);
+        }
+    }
+
+    /// Keeps a toast that shows for when what opens over it has closed. A call for help is told
+    /// of again by itself.
+    pub(super) fn hold_toast(&mut self) {
+        if let Some(toast) = self.toast.take() {
+            self.held_toast = Some(toast.event);
+        }
+        self.on_toast = false;
     }
 
     /// Draws the step of a toast going that shows at `now`, if one has timed out and is not a
@@ -178,9 +216,15 @@ impl Stage {
             .is_some_and(|event| event.calls())
     }
 
-    /// Where the toast shows: lower on the faces, or compact at the top while a keyboard shows.
+    /// Whether the toast is the compact one, clear of what a hand is busy with: the keys, the
+    /// drawer's rows, or this device's own call for help.
+    fn compact(&self) -> bool {
+        self.typing() || self.drawer.is_some() || self.help.is_some()
+    }
+
+    /// Where the toast shows: lower on the faces, or compact at the top.
     pub(super) fn toast_area(&self) -> embedded_graphics::primitives::Rectangle {
-        if self.typing() {
+        if self.compact() {
             drawer::TOAST_COMPACT
         } else {
             drawer::TOAST
@@ -201,18 +245,19 @@ impl Stage {
         let (Some(toast), GestureEvent::Tap(point)) = (self.toast, event) else {
             return false;
         };
-        if !self.toast_area().contains(*point) {
+        if !self.on_toast || !self.toast_area().contains(*point) {
             return false;
         }
         self.toast = None;
         self.events.read(toast.event);
+        let compact = self.compact();
         let mut drawer = Drawer::at_event(toast.event, &self.events);
         let draft = match &mut self.drawer {
             Some(open) => open.take_draft(),
             None => self.kept_draft.take(),
         };
         drawer.keep_draft(draft);
-        let writing = self.drawer.replace(drawer).is_some();
+        self.drawer = Some(drawer);
         let color = self
             .events
             .get(toast.event)
@@ -220,7 +265,7 @@ impl Stage {
         match color {
             Some(color) if color != chrome::RED => {
                 self.drawer_sheet.set(true);
-                self.open_from_notice(toast.event, color, writing, now);
+                self.open_from_notice(toast.event, color, compact, now);
             }
             _ => self.drawer_sheet.go(true, now),
         }
@@ -487,7 +532,11 @@ impl Stage {
     /// The colour of the arc along the bottom, while there is one: orange while anyone calls for
     /// help or a removal waits for the user's decision, white while anything is unread.
     pub(super) fn arc(&self) -> Option<Color> {
-        if self.startup.is_some() || self.power_off.is_some() || self.drawer_covers() {
+        if self.startup.is_some()
+            || self.power_off.is_some()
+            || self.help.is_some()
+            || self.drawer_covers()
+        {
             return None;
         }
         if self.help_line.is_some() {
@@ -512,7 +561,10 @@ impl Stage {
     pub(super) fn track_overlay(&mut self, now: Micros) {
         let covered = self.startup.is_some()
             || self.power_off.is_some()
-            || (self.drawer_covers() && !self.writing());
+            || self.help.as_ref().is_some_and(|help| !help.called())
+            || (self.drawer_covers()
+                && !self.writing()
+                && !self.toast.is_some_and(|toast| self.stays(&toast)));
         let (before, arc_before) = match self.overlay.take() {
             Some((list, arc)) => (Some(list), arc),
             None => (None, None),
@@ -526,7 +578,7 @@ impl Stage {
             && let Some(event) = self.events.get(toast.event)
         {
             let context = self.drawer_context(now);
-            drawer::toast(&mut list, &event, &context, self.typing());
+            drawer::toast(&mut list, &event, &context, self.compact());
             let color = drawer::toast_color(&event, &context);
             // The panel may still be waking. A fault shows at once.
             let step = motion::steps(toast.since.max(self.entry_from), now);

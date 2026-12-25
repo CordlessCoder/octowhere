@@ -9,7 +9,7 @@ use octowhere_sound::Cue;
 use octowhere_ui::{
     chrome::{Dirty, FB},
     ui::{
-        drawer::Child,
+        drawer::{Child, TOAST_COMPACT},
         events::{CallState, Kind},
         group::view::{Carriage, GroupView, MessageKind, MessagesView, Request, Thread},
         help,
@@ -418,24 +418,10 @@ fn a_call_whose_caller_is_known_only_later_stays_one_event() {
     assert!(matches!(kind, Some(Kind::Help(call)) if call.state == CallState::Over));
 }
 
-/// The caller sees an answer as it comes: the page gives way to its notice.
+/// The caller sees an answer as it comes, over the page that calls it off. One that comes while
+/// the page asks whether to call waits until it has been answered.
 #[test]
 fn an_answer_shows_over_an_open_call_and_waits_behind_the_slide_that_calls() {
-    let answer = |driver: &mut Driver| {
-        let now = driver.now();
-        mesh(driver).arrive(
-            Arrival {
-                from: 1,
-                to: Some(0),
-                text: "On my way",
-                ago: 0,
-                carriage: Carriage::Received,
-                unread: true,
-            },
-            now,
-        );
-        driver.wait(300_000);
-    };
     let mut driver = grouped();
     driver.key(Key::Long);
     driver.wait(200_000);
@@ -444,9 +430,115 @@ fn an_answer_shows_over_an_open_call_and_waits_behind_the_slide_that_calls() {
     slide_to_call(&mut driver);
     driver.wait(SECOND);
     assert!(driver.stage.help().is_some_and(help::Help::called));
-    answer(&mut driver);
-    assert!(driver.stage.help().is_none());
     assert!(driver.stage.toast().is_some());
+    driver.wait(6 * SECOND);
+    assert!(driver.stage.toast().is_none());
+    answer(&mut driver);
+    assert!(driver.stage.help().is_some_and(help::Help::called));
+    assert!(driver.stage.toast().is_some());
+    driver.wait(SECOND / 2);
+    driver.tap(TOAST_COMPACT.center());
+    driver.settle();
+    assert!(driver.stage.help().is_none());
+    let child = driver.stage.drawer().and_then(|drawer| drawer.child());
+    assert!(matches!(child, Some(Child::Thread(Thread::Member(1, _)))));
+}
+
+fn answer(driver: &mut Driver) {
+    let now = driver.now();
+    mesh(driver).arrive(
+        Arrival {
+            from: 1,
+            to: Some(0),
+            text: "On my way",
+            ago: 0,
+            carriage: Carriage::Received,
+            unread: true,
+        },
+        now,
+    );
+    driver.wait(300_000);
+}
+
+fn call(driver: &mut Driver, from: u8) -> Vec<Cue> {
+    let now = driver.now();
+    mesh(driver).call(from, true, 0, now);
+    let updates: Vec<_> = (0..20).map(|_| driver.step(Input::default())).collect();
+    let cues = updates.iter().filter_map(|update| update.sound);
+    cues.map(|sound| sound.cue).collect()
+}
+
+/// A member's call shows over the drawer, whose list may be scrolled elsewhere, and its notice
+/// leads from there to the call.
+#[test]
+fn a_call_shows_over_the_drawer() {
+    let mut driver = grouped();
+    driver.swipe(Point::new(233, 430), Point::new(233, 120), 250_000);
+    driver.settle();
+    assert!(driver.stage.drawer().is_some());
+    assert_eq!(call(&mut driver, 2), [Cue::Help]);
+    let event = driver.stage.toast().expect("a notice");
+    driver.tap(TOAST_COMPACT.center());
+    driver.wait(SECOND);
+    let child = driver.stage.drawer().and_then(|drawer| drawer.child());
+    assert_eq!(child, Some(Child::Event(event)));
+}
+
+/// A member's call takes the place of the page that asks whether to power off, though not from
+/// under a finger on its slide. Another event waits for that page to close.
+#[test]
+fn a_call_ends_a_power_off_not_yet_confirmed() {
+    let mut driver = grouped();
+    driver.ask_power_off();
+    driver.wait(500_000);
+    answer(&mut driver);
+    assert!(driver.stage.power_off().is_some() && driver.stage.toast().is_none());
+    driver.touch(Some(Point::new(113, 257)));
+    let now = driver.now();
+    mesh(&mut driver).call(2, true, 0, now);
+    let updates: Vec<_> = (0..30)
+        .map(|_| driver.touch(Some(Point::new(113, 257))))
+        .collect();
+    let cues = updates.iter().filter_map(|update| update.sound);
+    assert_eq!(cues.map(|sound| sound.cue).collect::<Vec<_>>(), [Cue::Help]);
+    assert!(driver.stage.power_off().is_some());
+    driver.touch(None);
+    driver.wait(SECOND);
+    assert!(driver.stage.power_off().is_none());
+    let event = driver
+        .stage
+        .toast()
+        .and_then(|id| driver.stage.events().get(id));
+    assert!(event.is_some_and(|event| event.calls()));
+}
+
+/// A touch that comes with a notice was meant for what it came over: it neither ends the notice
+/// nor opens it. Later, a drag from the notice ends it and moves nothing under it.
+#[test]
+fn a_touch_already_on_its_way_does_not_take_a_notice() {
+    let mut driver = grouped();
+    let now = driver.now();
+    mesh(&mut driver).call(2, true, 0, now);
+    driver.wait(100_000);
+    let toast = driver.stage.toast().expect("a notice");
+    driver.tap(Point::new(233, 360));
+    driver.wait(200_000);
+    assert!(driver.stage.drawer().is_none());
+    driver.tap(Point::new(233, 100));
+    assert_eq!(driver.stage.toast(), None);
+    let now = driver.now();
+    mesh(&mut driver).call(3, true, 0, now);
+    driver.wait(100_000);
+    let other = driver.stage.toast().expect("another notice");
+    assert_ne!(other, toast);
+    driver.tap(Point::new(233, 100));
+    assert_eq!(driver.stage.toast(), Some(other));
+    driver.wait(SECOND / 2);
+    let screen = driver.stage.screen();
+    driver.swipe(Point::new(320, 360), Point::new(80, 360), 250_000);
+    driver.settle();
+    assert_eq!(driver.stage.toast(), None);
+    assert_eq!(driver.stage.screen(), screen);
 }
 
 /// Each frame's damage covers what changed, on the page and on the faces around it.
@@ -481,5 +573,13 @@ fn the_damage_covers_every_change() {
     for frame in 0..120 {
         driver.step(Input::default());
         check(&driver, frame % 10 == 0, "a call over the page");
+    }
+    driver.touch(Some(TOAST_COMPACT.center()));
+    check(&driver, true, "touched");
+    driver.touch(None);
+    check(&driver, true, "tapped");
+    for frame in 0..30 {
+        driver.step(Input::default());
+        check(&driver, frame % 2 == 0, "the call opening over the page");
     }
 }

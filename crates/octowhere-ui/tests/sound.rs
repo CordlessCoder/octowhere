@@ -126,7 +126,7 @@ fn a_run_of_messages_rings_once_but_a_private_one_among_them_is_heard() {
 fn a_message_rings_unless_its_conversation_is_on_the_screen() {
     let mut driver = start();
     arrive(&mut driver, 1, true, false);
-    driver.wait(100_000);
+    driver.wait(500_000);
     // The toast opens the conversation.
     tap(&mut driver, 233, 360);
     driver.wait(4 * SECOND);
