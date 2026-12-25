@@ -945,7 +945,9 @@ impl Pairing {
                 }
             }
             // The joining device missed the done.
-            Stage::Done(_) | Stage::Ended(End::StoreFailed) if index + 1 == self.parts => {
+            Stage::Done(_) | Stage::Ended(End::StoreFailed)
+                if index.checked_add(1) == Some(self.parts) =>
+            {
                 self.send_now(now, None);
             }
             _ => {}
@@ -1422,6 +1424,68 @@ mod tests {
                 returning: false
             })
         );
+    }
+
+    /// The peer proved it holds the session's key, and no more than that. Whatever it seals, in
+    /// whichever phase, the pairing goes on or ends.
+    #[test]
+    fn nothing_the_peer_seals_stops_a_pairing() {
+        let (a, j) = (identity(1), identity(2));
+        for seed in 0..3_000_u32 {
+            let mut digest: [u8; 32] = Sha256::digest(seed.to_le_bytes()).into();
+            let mut random = |end: usize| {
+                digest = Sha256::digest(digest).into();
+                u32::from_le_bytes(digest[..4].try_into().unwrap()) as usize % end
+            };
+            let mut adder = Pairing::add(&a, group(&a, &[1, 3, 4]), [1; 16], 0, Some(UTC));
+            let mut joiner = Pairing::join(&j, [2; 16], 0);
+            let mut left = random(24);
+            let after = |_: From, _: Phase, _: &[u8]| {
+                left = left.saturating_sub(1);
+                left > 0
+            };
+            let now = run(
+                &mut adder,
+                &mut joiner,
+                8_000 * MS,
+                after,
+                users,
+                (true, true),
+            );
+            let mut blob = [0; WELCOME_MAX];
+            let len = welcome(&group(&a, &[1, 2, 3]), 2, false, &mut blob);
+            for _ in 0..12 {
+                let to_joiner = random(2) == 0;
+                let (from, to) = match to_joiner {
+                    true => (&adder, &mut joiner),
+                    false => (&joiner, &mut adder),
+                };
+                let index = random(4) as u8;
+                let mut body = [0; PART_HEADER + PART_DATA];
+                body[0] = random(7) as u8;
+                body[1] = if random(4) == 0 {
+                    random(256) as u8
+                } else {
+                    index
+                };
+                body[2] = if random(4) == 0 { random(256) as u8 } else { 2 };
+                let start = usize::from(index) * PART_DATA;
+                let part = &blob[start.min(len)..(start + PART_DATA).min(len)];
+                body[PART_HEADER..PART_HEADER + part.len()].copy_from_slice(part);
+                let at = random(body.len());
+                body[at] ^= random(256) as u8;
+                let len = match random(3) {
+                    0 => random(body.len() + 1),
+                    _ => PART_HEADER + part.len(),
+                };
+                let mut out = [0; MAX_FRAME];
+                out[0] = VERSION;
+                if let Some(len) = from.seal(&mut out, &body[..len]) {
+                    to.receive(&mut out[..len], now);
+                }
+                let _ = to.poll(now, &mut out);
+            }
+        }
     }
 
     #[test]
