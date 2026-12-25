@@ -1069,6 +1069,7 @@ fn startup_power_radio_failed(driver: &mut Driver) {
 
 fn power_off(driver: &mut Driver) {
     start(driver, Screen::Clock);
+    driver.mesh = Some(Sim::new(Some(sim::group(4, driver.now()))));
     driver.wait(ms(1_000));
     ask_power_off(driver);
     driver.wait(ms(700));
@@ -1097,6 +1098,7 @@ fn power_off_dim_cancel(driver: &mut Driver) {
         ..PeripheralState::default()
     });
     start(driver, Screen::Clock);
+    driver.mesh = Some(Sim::new(Some(sim::group(4, driver.now()))));
     driver.wait(ms(15_000));
     ask_power_off(driver);
     driver.wait(ms(1_200));
