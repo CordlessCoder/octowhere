@@ -29,6 +29,8 @@ const template = document.getElementById("unit-template");
 const held = { power: false, boot: false, cover: false };
 const pointer = { down: false, x: 0, y: 0, id: null };
 let wasm;
+// The scene playing, by its id and its generator. It touches the selected device with `finger`.
+let scene = null;
 // The module's time, in ms. It stops while the page is hidden, and runs slowed as `pace` has it.
 let clock = 0;
 let pace = 1;
@@ -146,6 +148,43 @@ function showProgress() {
   }
 }
 
+// --- The keyboard's finger, while the screen has the focus -----------------------------------
+
+const MOVES = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+// How fast it goes, in panel pixels a second.
+const KEYED_SPEED = 420;
+const KEYED_SLOW = 90;
+const finger = { x: 233, y: 233, down: false };
+const keyed = { on: false, slow: false, held: new Set() };
+
+function touchByKey(event) {
+  const down = event.type === "keydown";
+  const press = event.key === " " || event.key === "Enter";
+  keyed.slow = event.shiftKey;
+  if (!press && !MOVES[event.key]) return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (down && scene) stopScene();
+  if (press) finger.down = down;
+  else if (down) keyed.held.add(event.key);
+  else keyed.held.delete(event.key);
+  showFinger();
+}
+
+function moveKeyed(seconds) {
+  if (!keyed.on || scene || keyed.held.size === 0) return;
+  const by = (keyed.slow ? KEYED_SLOW : KEYED_SPEED) * seconds;
+  for (const key of keyed.held) {
+    finger.x += MOVES[key][0] * by;
+    finger.y += MOVES[key][1] * by;
+  }
+  // The finger stays on the round glass.
+  const [dx, dy] = [finger.x - 233, finger.y - 233];
+  const out = Math.hypot(dx, dy) / 228;
+  if (out > 1) [finger.x, finger.y] = [233 + dx / out, 233 + dy / out];
+  showFinger();
+}
+
 // --- The devices ---------------------------------------------------------------------------
 
 // Gives device `n` the pointer and the controls.
@@ -179,7 +218,22 @@ function makeUnit(n) {
     group: root.querySelector(".unit-group"),
   };
   root.querySelector(".unit-number").textContent = String(n + 1);
-  canvas.setAttribute("aria-label", `Device ${n + 1}'s touchscreen`);
+  canvas.setAttribute("aria-label", `Device ${n + 1}'s touchscreen. The arrow keys move a finger over it, and Space puts it down.`);
+  // A mouse leaves the focus where it is, so that the arrow keys go on turning the heading.
+  canvas.addEventListener("mousedown", (event) => event.preventDefault());
+  canvas.addEventListener("focus", () => {
+    if (!scene) choose(n);
+    keyed.on = true;
+    showFinger();
+  });
+  canvas.addEventListener("blur", () => {
+    keyed.on = false;
+    keyed.held.clear();
+    finger.down = false;
+    showFinger();
+  });
+  canvas.addEventListener("keydown", touchByKey);
+  canvas.addEventListener("keyup", touchByKey);
   // The keys as arcs of the bezel, as the desktop simulator draws them, with a larger area to
   // press and a fill that grows towards the long press.
   for (const key of root.querySelectorAll(".key")) {
@@ -199,7 +253,10 @@ function makeUnit(n) {
     if (pointer.id !== null) return;
     event.preventDefault();
     stopScene();
+    const small = narrow.matches && n !== selected;
     choose(n);
+    // Too small to aim at, so the touch only brings the device up.
+    if (small) return;
     capture(canvas, event);
     pointer.id = event.pointerId;
     pointer.down = true;
@@ -239,7 +296,7 @@ function layoutUnits(count) {
   document.getElementById("air").hidden = !several;
   document.getElementById("scripted-note").hidden = several;
   document.getElementById("log-module").hidden = !several;
-  document.getElementById("map-module").hidden = !several;
+  placeMap();
   logLines = [];
   showLog();
   buildMatrix(count);
@@ -250,6 +307,43 @@ function layoutUnits(count) {
   showDamageView();
   resize();
 }
+
+// The narrow page: one device's screen across it, the others small below, and the controls a group
+// at a time.
+const narrow = matchMedia("(max-width: 900px)");
+const mapCell = document.getElementById("map-cell");
+
+// The map stands beside the devices where there is room, and otherwise among the mesh's controls.
+function placeMap() {
+  if (several && !narrow.matches) unitsElement.append(mapCell);
+  else document.getElementById("map-home").append(mapCell);
+}
+narrow.addEventListener("change", placeMap);
+
+const modules = document.querySelectorAll(".module[data-tab]");
+const tabs = new Map();
+
+function showTab(name) {
+  for (const module of modules) module.classList.toggle("shown", module.dataset.tab === name);
+  for (const [tab, button] of tabs) button.setAttribute("aria-pressed", String(tab === name));
+}
+for (const module of modules) {
+  const name = module.dataset.tab;
+  if (tabs.has(name)) continue;
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = name;
+  button.addEventListener("click", () => {
+    showTab(name);
+    // The group starts at its top, under the device.
+    const from = document.querySelector(".controls").getBoundingClientRect().top;
+    const under = document.getElementById("tabs").getBoundingClientRect().bottom;
+    if (from < under) scrollBy({ top: from - under });
+  });
+  tabs.set(name, button);
+  document.getElementById("tabs").append(button);
+}
+showTab("SCENES");
 
 function place(event, canvas) {
   const box = canvas.getBoundingClientRect();
@@ -288,8 +382,22 @@ for (const select of document.querySelectorAll("select[data-reading]")) {
   select.addEventListener("change", () => wasm.set(Number(select.dataset.reading), Number(select.value)));
 }
 for (const group of document.querySelectorAll(".segmented")) {
-  for (const button of group.querySelectorAll("button")) button.setAttribute("role", "radio");
+  if (group.getAttribute("role") === "radiogroup") {
+    for (const button of group.querySelectorAll("button")) button.setAttribute("role", "radio");
+  }
 }
+// In a group of choices the arrow keys go between them, and choose, as radio buttons do.
+document.addEventListener("keydown", (event) => {
+  const by = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
+  const group = event.target.closest('[role="radiogroup"]');
+  if (!by || !group) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const choices = [...group.querySelectorAll('[role="radio"]')];
+  const next = choices[(choices.indexOf(event.target) + by + choices.length) % choices.length];
+  next.focus();
+  next.click();
+}, true);
 for (const group of document.querySelectorAll(".segmented[data-reading]")) {
   for (const button of group.querySelectorAll("button")) {
     button.addEventListener("click", () => {
@@ -705,10 +813,13 @@ const KEEPS_SCENE = [",", ".", "f", "m", "p", "s"];
 const HOLD_KEYS = { k: "power", o: "boot", h: "cover" };
 
 document.addEventListener("keydown", (event) => {
-  const target = event.target;
-  if (target instanceof HTMLInputElement || target instanceof HTMLSelectElement) return;
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   const key = event.key.toLowerCase();
+  // A control with the focus keeps the keys it takes itself.
+  const target = event.target;
+  if (target instanceof HTMLSelectElement) return;
+  if (target.type === "range" && (key.startsWith("arrow") || key === "home" || key === "end")) return;
+  if ((key === " " || key === "enter") && target.closest("button, input, a, summary, [role=button]")) return;
   if (key === "escape") {
     stopScene();
     return;
@@ -816,12 +927,19 @@ function resize() {
   const columns = style.gridTemplateColumns.split(" ").length > 1;
   const count = Math.max(1, units.length);
   // Beside the controls, one device keeps room for them; above them, the devices take the
-  // width, side by side. The stage pads them by 20 px a side, and on a wide screen the hint,
-  // the state strip and the view controls stay in sight below.
+  // width, with their map. The stage pads them by 20 px a side, and on a wide screen the hint
+  // and the state strip stay in sight below.
   let room;
-  if (count > 1) {
-    const width = (inner - 40 - (count - 1) * 20) / count;
-    room = Math.min(width, window.innerHeight - 260);
+  let across = 1;
+  if (narrow.matches) {
+    // Room is left below for a group of controls, which scroll under the device.
+    room = Math.min(inner, Math.max(340, window.innerHeight * 0.55));
+  } else if (count > 1) {
+    // The devices and the map, in as many columns as make them largest.
+    const cells = count + 1;
+    const fit = (n) => Math.min((inner - 40 - (n - 1) * 20) / n, (window.innerHeight - 260) / Math.ceil(cells / n) - 64);
+    for (let n = 2; n <= cells; n++) if (fit(n) > fit(across)) across = n;
+    room = fit(across);
   } else {
     const width = (columns ? inner - 24 - 360 : inner) - 40;
     const height = columns ? window.innerHeight - 210 : Infinity;
@@ -829,9 +947,10 @@ function resize() {
   }
   const roomPanel = Math.max(120, (room * 466) / BEZEL);
   const scale = Math.floor((roomPanel * ratio) / 466);
-  const whole = scale >= 1 && scale * 466 >= 0.8 * roomPanel * ratio;
+  const whole = scale >= 1 && scale * 466 >= (narrow.matches ? 0.95 : 0.8) * roomPanel * ratio;
   const css = whole ? (scale * 466) / ratio : roomPanel;
   document.documentElement.style.setProperty("--panel", `${css}px`);
+  unitsElement.style.maxWidth = across > 1 ? `${across * ((css * BEZEL) / 466) + (across - 1) * 20 + 1}px` : "";
   for (const unit of units) unit.canvas.classList.toggle("pixelated", whole && scale >= 2);
   reserveHint();
 }
@@ -961,9 +1080,6 @@ function playSound() {
 
 // --- Scenes --------------------------------------------------------------------------------
 
-// The scene playing: its generator, and the finger it touches the selected device with.
-let scene = null;
-const finger = { x: 0, y: 0, down: false };
 const sceneButtons = new Map();
 
 const director = new Director({
@@ -1016,12 +1132,13 @@ function showScene() {
 
 function showFinger() {
   units.forEach((unit, n) => {
-    const shown = scene !== null && n === selected;
+    const shown = (scene !== null || keyed.on) && n === selected;
     unit.finger.hidden = !shown;
     if (!shown) return;
     unit.finger.style.setProperty("--x", finger.x / wasm.size());
     unit.finger.style.setProperty("--y", finger.y / wasm.size());
     unit.finger.classList.toggle("down", finger.down);
+    unit.finger.classList.toggle("waiting", scene === null);
   });
 }
 
@@ -1140,6 +1257,7 @@ let lastLog = 0;
 let lastFrame;
 
 function frame(at) {
+  moveKeyed(Math.min(LONGEST_MS, at - (lastFrame ?? at)) / 1000);
   clock += Math.min(LONGEST_MS, at - (lastFrame ?? at)) * pace + stepping;
   stepping = 0;
   lastFrame = at;
@@ -1150,7 +1268,7 @@ function frame(at) {
 function step(now) {
   advanceScene();
   const controls = (held.power ? 1 : 0) | (held.boot ? 2 : 0) | (held.cover ? 4 : 0);
-  const touch = scene ? finger : pointer;
+  const touch = scene || (keyed.on && !pointer.down) ? finger : pointer;
   const changed = wasm.step(now, Date.now() / 1000, touch.x, touch.y, touch.down ? 1 : 0, controls);
   playSound();
   const size = wasm.size();

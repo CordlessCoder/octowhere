@@ -100,10 +100,6 @@ main {
   align-items: start;
 }
 
-@media (max-width: 900px) {
-  main { grid-template-columns: 1fr; padding: 16px; }
-  .masthead { padding: 20px 16px 0; }
-}
 
 .device {
   position: sticky;
@@ -116,16 +112,15 @@ main {
   min-width: 0;
 }
 
-@media (max-width: 900px) {
-  .device { position: static; }
-}
-
 /* Several devices take the page's width above the controls, which lay out in columns. */
 main.several { grid-template-columns: minmax(0, 1fr); }
 main.several .device { position: static; width: 100%; }
+main.several, body:has(main.several) .masthead { max-width: 1560px; }
 main.several .controls { display: block; columns: 340px; column-gap: 16px; }
 main.several .module { break-inside: avoid; margin-bottom: 16px; }
 main.several .log-module { column-span: all; }
+
+.tabs { display: none; }
 
 /* --- The stage: the device on unlit black, with registration marks at its corners ---------- */
 
@@ -155,7 +150,7 @@ main.several .log-module { column-span: all; }
 .several .unit-label { display: grid; grid-template-columns: auto 1fr; gap: 0 10px; }
 .unit-number { grid-row: span 2; color: var(--white); font: 800 22px/1 var(--sans); font-stretch: 125%; }
 .unit-name { color: var(--white); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.unit-group { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.unit-group { min-height: 2.8em; }
 .unit.selected .unit-label { border-top-color: var(--lime); }
 .unit.selected .unit-number { color: var(--lime); }
 
@@ -199,6 +194,9 @@ main.several .log-module { column-span: all; }
 .panel.pixelated { image-rendering: pixelated; }
 
 .panel.corners, .damage.corners { border-radius: 0; }
+
+.panel:focus { outline: none; }
+.panel:focus-visible { outline: 2px solid var(--white); outline-offset: 2px; }
 
 .damage { pointer-events: none; image-rendering: pixelated; }
 .damage[hidden] { display: none; }
@@ -303,10 +301,8 @@ main.several .log-module { column-span: all; }
   text-overflow: ellipsis;
 }
 
-@media (max-width: 520px) {
+@media (max-width: 900px) {
   .state { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .state div:nth-child(3) { border-left: 0; }
-  .state div:nth-child(n + 3) { border-top: 1px solid var(--rule); }
 }
 
 /* --- Modules ------------------------------------------------------------------------------- */
@@ -562,11 +558,17 @@ select option { background: var(--ground); }
 }
 
 .finger[hidden] { display: none; }
+.finger.waiting { opacity: 0.8; }
 .finger.down { opacity: 1; background: rgb(255 255 255 / 0.45); transition: none; }
 
 /* --- Map ------------------------------------------------------------------------------------ */
 
 .module[hidden] { display: none; }
+
+.map-cell { margin: 0; }
+.units .map-cell { width: calc(var(--panel) * 600 / 466); }
+.map-cell figcaption { padding-top: 8px; color: var(--gray); font-size: 13px; line-height: 1.35; }
+.map-cell figcaption b { display: block; font: 500 12px/1.6 var(--mono); }
 
 .map { display: block; width: 100%; background: var(--black); border: 1px solid var(--rule); }
 .map .grid line { stroke: var(--rule); stroke-width: 6; }
@@ -652,10 +654,6 @@ footer {
 
 footer p { max-width: 100ch; margin: 0; padding-top: 14px; border-top: 1px solid var(--rule); }
 
-@media (max-width: 900px) {
-  footer { padding: 0 16px 24px; }
-}
-
 .keyboard dl + dl { padding-top: 12px; border-top: 1px solid var(--rule); }
 
 /* --- Display -------------------------------------------------------------------------------- */
@@ -687,3 +685,67 @@ footer p { max-width: 100ch; margin: 0; padding-top: 14px; border-top: 1px solid
 
 .pad button[aria-checked="true"] { background: var(--white); border-color: var(--white); color: var(--black); }
 .pad.pinned button[aria-checked="true"] { background: var(--violet); border-color: var(--violet); }
+
+/* --- A narrow page ------------------------------------------------------------------------- */
+
+/* The device stays in sight at the top, with the controls below it a group at a time. */
+@media (max-width: 900px) {
+  .masthead { padding: 14px 12px 0; }
+  .wordmark { font-size: 28px; }
+  .intro { font-size: 13px; line-height: 1.4; }
+
+  main, main.several { display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 12px; }
+  .device, main.several .device { display: contents; }
+
+  .stage { padding: 0; order: 0; }
+  .loading { left: calc(var(--panel) * 67 / 466); top: calc(var(--panel) * 67 / 466); right: auto; }
+  .hint { order: 1; font-size: 14px; padding: 10px 12px; }
+  .state { order: 2; }
+  .state div:nth-child(n + 3) { display: none; }
+  .tabs { order: 3; }
+  .controls { order: 4; }
+
+  .tabs { display: flex; overflow-x: auto; margin: 12px -12px 0; padding: 0 12px; background: var(--ground); scrollbar-width: none; }
+  .tabs button { flex: 0 0 auto; min-height: 44px; margin-left: -1px; font: 500 12px/1 var(--mono); }
+  .tabs button[aria-pressed="true"] { background: var(--white); border-color: var(--white); color: var(--black); }
+
+  .controls, main.several .controls { display: block; }
+  .module, main.several .module { display: none; margin: 0 0 12px; border-top: 0; }
+  .module.shown, main.several .module.shown { display: flex; }
+  .module[hidden], main.several .module[hidden] { display: none; }
+
+  /* A finger needs more than a mouse. */
+  .rail button, .row button { min-height: 44px; }
+  .check { padding: 6px 0; }
+  input[type="range"] { height: 36px; }
+  .matrix { gap: 6px; }
+
+  /* The selected device fills the stage, and the others wait in the corners its round glass
+     leaves. */
+  .mark { display: none; }
+  .several .unit.selected .unit-label { display: none; }
+  .several .unit:not(.selected) {
+    --panel: 44px;
+    position: absolute;
+    z-index: 1;
+    bottom: 0;
+    left: 0;
+    flex-direction: row;
+    gap: 0;
+  }
+  .several .unit:nth-child(2 of :not(.selected)) { top: 0; bottom: auto; }
+  .several .unit:nth-child(3 of :not(.selected)) { top: 0; right: 0; bottom: auto; left: auto; flex-direction: row-reverse; }
+  .several .unit:not(.selected) .keys, .several .unit:not(.selected) .unit-group, .several .unit:not(.selected) .unit-name { display: none; }
+  .several .unit:not(.selected) .off { font-size: 0; }
+  .several .unit:not(.selected) .off button { display: none; }
+  .several .unit:not(.selected) .panel { outline: 1px solid var(--gray); }
+  .several .unit:not(.selected) .unit-label { display: block; width: auto; padding: 0; border: 0; }
+  .several .unit:not(.selected) .unit-number { font-size: 14px; }
+
+  footer { padding: 0 12px 24px; }
+}
+
+@media (max-width: 900px) and (min-height: 640px) {
+  .stage { position: sticky; top: 0; z-index: 2; }
+  .tabs { position: sticky; top: calc(var(--panel) * 600 / 466); z-index: 2; }
+}

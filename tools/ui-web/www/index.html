@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Octowhere Simulator</title>
 <meta name="description" content="The octowhere firmware's screens, running in the browser from the firmware's own drawing code.">
 <link rel="stylesheet" href="style.css">
@@ -14,10 +14,9 @@
 <header class="masthead">
   <h1 class="wordmark">OCTOWHERE</h1>
   <p class="tag">SIMULATOR</p>
-  <p class="intro">The firmware's screens, drawn by its own code and running in your browser.
-    Touch the round screen as you would the device. The controls stand in for its keys and
-    sensors, and every reading is synthetic. Run several devices to see them find each other
-    over a simulated radio, each on the firmware's own mesh code.</p>
+  <p class="intro">A handheld that shows a group of friends where everyone is, over its own encrypted
+    radio mesh. This is its firmware's screens and mesh code, running in your browser. Touch the
+    round screen as you would the device, or play a scene.</p>
 </header>
 
 <main>
@@ -37,7 +36,7 @@
     <template id="unit-template">
       <div class="unit">
         <div class="bezel">
-          <canvas class="panel" width="466" height="466" aria-label="The device's touchscreen"></canvas>
+          <canvas class="panel" width="466" height="466" tabindex="0" role="application"></canvas>
           <canvas class="damage" width="466" height="466" aria-hidden="true" hidden></canvas>
           <svg class="keys" viewBox="-300 -300 600 600">
             <circle class="rim" r="246"></circle>
@@ -73,8 +72,10 @@
     </dl>
   </section>
 
+  <nav class="tabs" id="tabs" aria-label="Control groups"></nav>
+
   <section class="controls" aria-label="Controls">
-    <section class="module" id="scenes-module" aria-labelledby="scenes-title">
+    <section class="module" data-tab="SCENES" id="scenes-module" aria-labelledby="scenes-title">
       <header>
         <svg class="sigil" data-glyph="play" aria-hidden="true"></svg>
         <h2 id="scenes-title">SCENES</h2>
@@ -84,7 +85,7 @@
       <div class="scenes" id="scenes"></div>
     </section>
 
-    <section class="module" aria-labelledby="device-title">
+    <section class="module" data-tab="DEVICE" aria-labelledby="device-title">
       <header>
         <svg class="sigil" data-glyph="device" aria-hidden="true"></svg>
         <h2 id="device-title">DEVICE</h2>
@@ -122,7 +123,7 @@
       </div>
     </section>
 
-    <section class="module" aria-labelledby="mesh-title">
+    <section class="module" data-tab="MESH" aria-labelledby="mesh-title">
       <header>
         <svg class="sigil" data-glyph="mesh" id="mesh-sigil" aria-hidden="true"></svg>
         <h2 id="mesh-title">MESH</h2>
@@ -151,6 +152,12 @@
         <p class="note" id="member-did" aria-live="polite">What it sends shows on the screen as it would arrive.</p>
       </div>
       <div class="air" id="air" hidden>
+        <div id="map-home">
+          <figure class="map-cell" id="map-cell">
+            <svg class="map" id="map" role="group" aria-label="Where the devices stand, 4 km across"></svg>
+            <figcaption><b id="map-reading">0 PACKETS</b><span>Drag a device to walk it. A ring is a packet, with a line to each that heard it. A hollow square is where the selected device last heard another was.</span></figcaption>
+          </figure>
+        </div>
         <p class="note">Each device runs the firmware's own mesh node on a simulated radio, and its screens show what that node holds. Click a device to touch it and give it the controls.</p>
         <div class="segmented" role="radiogroup" aria-labelledby="speed-name" id="speed">
           <span class="name" id="speed-name">Speed of the radio's time</span>
@@ -159,7 +166,14 @@
         <div class="links">
           <span class="name" id="links-name">Links</span>
           <div class="matrix" id="matrix" role="grid" aria-labelledby="links-name"></div>
-          <p class="note">A row's device sends, a column's hears. Click a link to put it out of reach, make it lossy, or bring it back, which stops the map setting them.</p>
+          <p class="note">A row's device sends, a column's hears. Click a link to put it out of reach, make it lossy, or bring it back, which stops their distance setting them.</p>
+          <label class="check"><input type="checkbox" id="by-distance" checked><span>Set the links by distance, lossy near the edge</span></label>
+          <label class="slider">
+            <span class="name">Range</span>
+            <output id="range-out"></output>
+            <input type="range" id="range" min="200" max="3000" step="100" value="1500">
+          </label>
+          <p class="note">The range is only the simulator's. The real radio's has not been measured.</p>
         </div>
         <div class="row">
           <button type="button" id="reset-device">Reset the selected device</button>
@@ -167,24 +181,7 @@
       </div>
     </section>
 
-    <section class="module" id="map-module" aria-labelledby="map-title" hidden>
-      <header>
-        <svg class="sigil" data-glyph="map" aria-hidden="true"></svg>
-        <h2 id="map-title">MAP</h2>
-        <output class="reading meta" id="map-reading">0 PACKETS</output>
-      </header>
-      <svg class="map" id="map" role="group" aria-label="Where the devices stand, 4 km across"></svg>
-      <p class="note">Drag a device to walk it, or click it to select it. A ring is a packet, with a line to each device that heard it. A hollow square is where the selected device last heard another was.</p>
-      <label class="slider">
-        <span class="name">Range</span>
-        <output id="range-out"></output>
-        <input type="range" id="range" min="200" max="3000" step="100" value="1500">
-      </label>
-      <label class="check"><input type="checkbox" id="by-distance" checked><span>Set the links by distance, lossy near the edge</span></label>
-      <p class="note">The range is only the simulator's. The real radio's has not been measured.</p>
-    </section>
-
-    <section class="module" aria-labelledby="compass-title">
+    <section class="module" data-tab="COMPASS" aria-labelledby="compass-title">
       <header>
         <svg class="sigil" data-glyph="arrow" id="compass-sigil" aria-hidden="true"></svg>
         <h2 id="compass-title">COMPASS</h2>
@@ -228,7 +225,7 @@
       </div>
     </section>
 
-    <section class="module" aria-labelledby="time-title">
+    <section class="module" data-tab="PLACE" aria-labelledby="time-title">
       <header>
         <svg class="sigil" data-glyph="gnss" id="time-sigil" aria-hidden="true"></svg>
         <h2 id="time-title">TIME AND PLACE</h2>
@@ -265,7 +262,7 @@
       </div>
     </section>
 
-    <section class="module" aria-labelledby="power-title">
+    <section class="module" data-tab="POWER" aria-labelledby="power-title">
       <header>
         <svg class="sigil" data-glyph="battery" id="power-sigil" aria-hidden="true"></svg>
         <h2 id="power-title">POWER</h2>
@@ -286,7 +283,7 @@
       </label>
     </section>
 
-    <section class="module" aria-labelledby="display-title">
+    <section class="module" data-tab="DISPLAY" aria-labelledby="display-title">
       <header>
         <svg class="sigil" data-glyph="shift" id="display-sigil" aria-hidden="true"></svg>
         <h2 id="display-title">DISPLAY</h2>
@@ -323,7 +320,7 @@
       </div>
     </section>
 
-    <section class="module log-module" id="log-module" aria-labelledby="log-title" hidden>
+    <section class="module log-module" data-tab="MESH" id="log-module" aria-labelledby="log-title" hidden>
       <header>
         <svg class="sigil" data-glyph="log" aria-hidden="true"></svg>
         <h2 id="log-title">NODE LOG</h2>
@@ -333,7 +330,7 @@
       <pre class="log" id="log"></pre>
     </section>
 
-    <details class="module keyboard">
+    <details class="module keyboard" data-tab="DEVICE">
       <summary><h2>GESTURES AND KEYS</h2></summary>
       <dl>
         <dt>Swipe sideways</dt><dd>Between the clock and the compass</dd>
@@ -342,6 +339,12 @@
         <dt>Tap</dt><dd>A setting, to open it</dd>
         <dt>Double-tap</dt><dd>A resting screen, to wake it</dd>
         <dt>Click a device</dt><dd>With several, gives it the controls</dd>
+      </dl>
+      <dl>
+        <dt>Tab</dt><dd>To the screen, where a ring shows the finger</dd>
+        <dt>← → ↑ ↓</dt><dd>There, move the finger, slowly with Shift</dd>
+        <dt>Space</dt><dd>There, put the finger down, and drag it while held</dd>
+        <dt>Esc</dt><dd>Stop a scene</dd>
       </dl>
       <dl>
         <dt>← →</dt><dd>Heading, 5° a press, 1° with Shift</dd>
