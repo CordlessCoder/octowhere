@@ -250,7 +250,7 @@ impl<T> OnceFlushed<T> {
 }
 
 /// Steps and draws the stage for ever, handing each frame to the display core.
-pub async fn frame_loop(mut stage: Stage, mut fb_st: Frames, mut rest: Rest) {
+pub async fn frame_loop(stage: &mut Stage, mut fb_st: Frames, mut rest: Rest) {
     let mut prev_swap_draw = Duration::MIN;
     // The buffer drawn next last held the frame before the current one, so it repaints the
     // current step's damage as well as its own.
@@ -299,7 +299,7 @@ pub async fn frame_loop(mut stage: Stage, mut fb_st: Frames, mut rest: Rest) {
                 TOUCH_POLL.signal(());
             }
             #[cfg_attr(not(feature = "touch-inject"), expect(unused_mut))]
-            let mut wait_timeout = step_timeout(&stage);
+            let mut wait_timeout = step_timeout(stage);
             #[cfg(feature = "touch-inject")]
             if injector.is_stroking() {
                 wait_timeout = wait_timeout.min(TOUCH_REPOLL);

@@ -203,6 +203,14 @@ struct Parts {
 
 #[embassy_executor::task]
 async fn async_main(spawner: Spawner) {
+    let (stage, fb_st, rest) = start(spawner);
+    frame_loop(stage, fb_st, rest).await;
+}
+
+/// Starts everything the frame loop runs beside. The start's own values take kilobytes of stack,
+/// so its frame is apart from the frame loop's, which everything else runs on top of.
+#[inline(never)]
+fn start(spawner: Spawner) -> (&'static mut Stage, display::Frames, Rest) {
     // A third of the heap lives in the RAM the bootloader frees, which is not static memory, so
     // core 0's stack gets the rest of DRAM.
     esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: 72 * 1024);
@@ -253,7 +261,7 @@ async fn async_main(spawner: Spawner) {
 
     #[cfg(feature = "fontdue-target-bench")]
     {
-        bench::run_fontdue_target_benchmark(chrome::FONTS[0]).await;
+        embassy_futures::block_on(bench::run_fontdue_target_benchmark(chrome::FONTS[0]));
     }
 
     recovery::arm(peripherals.RTC_TIMER);
@@ -318,14 +326,15 @@ async fn async_main(spawner: Spawner) {
     let mesh_start = mesh_start(mesh_saved);
     mesh::publish_start(&mesh_start);
 
-    let mut stage = Stage::starting(PeripheralState {
+    static STAGE: StaticCell<Stage> = StaticCell::new();
+    let stage = STAGE.init(Stage::starting(PeripheralState {
         brightness: saved.brightness.unwrap_or(DEFAULT_BRIGHTNESS),
         timeout: saved.timeout.unwrap_or_default(),
         always_on: saved.always_on.unwrap_or_default(),
         volume: saved.volume.unwrap_or_default(),
         firmware: env!("CARGO_PKG_VERSION"),
         ..PeripheralState::default()
-    });
+    }));
     stage.use_raster(raster);
     if let Some(crash) = restarted_from {
         stage.restarted_from(crash);
@@ -374,7 +383,7 @@ async fn async_main(spawner: Spawner) {
         })
         .unwrap(),
     );
-    frame_loop(stage, fb_st, rest).await;
+    (stage, fb_st, rest)
 }
 
 /// The mesh's identity and group as stored, making the identity on first boot.
