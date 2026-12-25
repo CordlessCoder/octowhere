@@ -90,7 +90,7 @@ initialization or peripheral mappings.
   turned to the true heading over a grid that keeps to true north, `stroke`, antialiased paths,
   arcs and polygons, `motion`, the sequences of 33 ms cuts (the slab from one
   screen to the next, the faces building in, from
-  dark and from the always-on face, a notice, a flood, a finished pairing, the
+  dark and from the always-on face, and the way back to it, a notice, a flood, a pairing's code and its end, the
   calibration's ring and power off), each picture worked out from its step
   alone, and `stage`, which holds the screen state and turns touch and readings
   into redraws and settings to store, with a module

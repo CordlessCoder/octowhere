@@ -92,7 +92,8 @@ result can be repeated. `AGENTS.md` [lists them](../AGENTS.md#measurement-code).
   the codec takes the bus's 400 kHz (Waveshare's examples use 100), and what the sound costs in
   power are all unknown. The `sound-demo` feature plays each sound from the BOOT key.
 - **The motion of the same date.** The slabs between screens, the faces building in, the notices, the
-  floods, the finished pairing, the calibration's ring and power off have run only on the host. They are timed for 30 pictures a
+  floods, the finished pairing, the calibration's ring, the start-up's new cuts, the way to the
+  always-on face and power off have run only on the host. They are timed for 30 pictures a
   second, and several redraw the whole panel; whether the board keeps up has not been measured.
 - **More than two real devices.** Hidden nodes, and two devices starting at the same instant, have
   been tested only in the simulator.

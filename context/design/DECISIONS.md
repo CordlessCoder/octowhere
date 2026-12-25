@@ -283,3 +283,15 @@ Recorded 2026-09-26. These override the hand-off where they differ.
     rests; the caller calls it off by a slide of its own; a member's call ends only by their word or
     after its 24 hours; and the sounds borrow others until their own are designed. The design has
     not seen it, and it has not run on a board.
+47. **The cuts carried into the start-up, to rest, and below the first screens** (2026-12-25). The
+    owner asked what else could take the same motion and named the start-up. These are all the
+    agent's own choices, which the owner has not reviewed: the self-test opens in cuts in place of
+    its 200 ms rise in level, a passed row lights instead of building its glyph, and all of them
+    light on the way out; the card's last frame shuts to a band instead of going black; the way to
+    the always-on face, which 45 left as one cut, runs the wake backwards from any screen; a tap that
+    goes on to another screen floods the panel in the group's screens and the drawer as it does from
+    the settings; a pairing's code lands, and its search has a running light; and what is let go
+    short settles in cuts. The wordmark, its subtitle row, the pin and the fault screen keep their
+    design, which already moves this way. The dim keeps its fade, which is a warning and not an
+    arrival; the panel going off keeps its own; and the help page opens at once, since it is for an
+    emergency. It has not run on a board.

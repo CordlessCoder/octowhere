@@ -583,7 +583,7 @@ open:
   the confirmation starts the slide again and changes the text to what declining costs after
   it, so a slide begun before the switch cannot finish after it. A request that can no longer be
   declined goes back to its detail. Both slides keep the leave slider's rules: a drag that
-  starts on the handle, 90 % of the travel, and a 160 ms ease back.
+  starts on the handle, 90 % of the travel, and four cuts back.
 - **Rivals.** While the node shows a losing rival beside the winner, either one's event opens
   TWO REQUESTS, the winner first and the one opened selected. A tap selects a row, and VIEW
   REQUEST opens it.
@@ -758,7 +758,7 @@ measured on the device.
 
 ## Motion in cuts, as built
 
-Built 2026-12-24 and 25, after the motion of Bungie's Marathon (`design/DECISIONS.md` 43 to 45),
+Built 2026-12-24 and 25, after the motion of Bungie's Marathon (`design/DECISIONS.md` 43 to 45 and 47),
 and run on the host only. The style is taken and nothing of Marathon's is copied. Every sequence here is a row of
 hard cuts on one grid: each picture stays for 33.3 ms (`motion::STEP`), two of the device's frames
 at best, with no fade and no easing between them. A picture depends on the step alone, so a late
@@ -779,7 +779,14 @@ frame skips a picture rather than stretching the sequence.
   knocked out, floods the panel from where it is, and the screen shows inverted for a cut and as
   itself after 167 ms. Going back to the panel shows it at once, with the row flickering in
   `VIOLET` for 133 ms, so that the eye finds where it was. A box on the member face opens its
-  screen the same way. The steps from one screen to the next below a row stay a single frame.
+  screen the same way.
+- **Going on from there.** In the group's screens, the drawer and the pages a setting leads to, a
+  tap that goes on to another screen floods the panel from the rows about the finger, on black,
+  since what was tapped has gone: a band at once, most of the panel at 33 ms, all of it at 67, the
+  new screen inverted at 100 and as itself at 133. It is `VIOLET`, or an event's own colour, and a
+  `RED` event opens at once. Whether a tap goes on is read from how far in each screen is
+  (`Flow::level`, `Child::level`). Going back shows what it leads to at once, and in the drawer
+  the row of the event or conversation flickers, as in the settings.
 - **The clock's build** (`ui/motion/build.rs`). On waking to the clock and as the start-up hands
   over to it, tall bars stand where the big digits will be (0 to 133 ms), hold until 167, and snap
   down into them, the middle last, by 300. The parts show as outlines at 300 and as themselves at
@@ -793,6 +800,12 @@ frame skips a picture rather than stretching the sequence.
   pass. The band is whole at 133, the icon shows from 167, and the small text fills in until 333.
   Without a zone the digits turn to dashes as the band closes, since the clock face withholds the
   time the always-on face shows in UTC.
+- **To the always-on face.** The same steps the other way, over whatever showed: the band whole
+  about the minutes, then columns, spread blocks, the blocks alone, and the always-on face from
+  167 ms. Its digits stand still from the first cut. The level stays until the last, then drops to
+  the always-on face's, and the screen counts as resting from the first, so a wake goes ahead at
+  once. A clock that is stopped or cannot be read
+  goes in one cut.
 - **The other faces on waking.** The members open from the middle (`ui/motion/scan.rs`): a ring of
   `PURPLE` blocks grows to the glass's edge in 200 ms, with the face inside it from 100. The
   compass's ring stands whole and closes into the dial, as after a calibration; one still
@@ -811,6 +824,13 @@ frame skips a picture rather than stretching the sequence.
   solid from 100 ms, inverted at 300, larger at 433, back at 567, black at 600, and the result
   from 667, whole at 833. It does not run for a device that waits for the other's confirmation, or
   for a pairing that failed. A sound that marks the result still comes with the result's state.
+- **A pairing's code** lands as it comes to be compared: guide lines at its slab's edges, a bar from
+  edge to edge, outlines, and the slab empty, each for a cut, and the screen with the code from
+  133 ms. The six digits show only then, and never change.
+- **Searching.** While the radio listens for a device, a light three blocks long runs along a row of
+  fourteen, a block every 100 ms. It says no more than that the search is on.
+- **What is let go short**, a slide's handle or the member list between rows, goes to its place in
+  four cuts over 133 ms (`ui/ease.rs`), where it eased over 160.
 - **The calibration's ring** (`ui/motion/ring.rs`). Thirty-six blocks round the glass's edge, inside
   radius 226, over the dim field. As many show as the percentage the calibration reports, and
   nothing else moves them. They land in clusters, each white for two cuts. On a heading the ring cuts between
@@ -831,7 +851,8 @@ contact goes to it, except on the pairing's tick, where the first tap only shows
 redraw the panel in full at each cut; the board's frame time for that has not been measured.
 
 The `ui-sim` scene `motion` plays them (`--record motion <out>`), and `wake` each face waking from
-the always-on face and from dark.
+the always-on face and from dark, and `onward` the start-up, the way to rest and what opens below
+the first screens.
 
 ## Start-up as built
 
@@ -843,11 +864,18 @@ recordings `startup.gif` and `startup-failed.gif`, also as `.mp4`, show it. Wher
 interpreted them:
 
 - **Boot order.** The firmware loads its settings, starts the panel, and draws the self-test
-  while the parts come up behind it. The panel comes on dark and climbs to the stored level over
-  the first 200 ms. The parts come up in cell order, and the clock, touch, motion and magnet
+  while the parts come up behind it. The panel is dark for the first 33 ms and at the
+  stored level from then. The parts come up in cell order, and the clock, touch, motion and magnet
   checks run during the second the GNSS module needs to settle after its reset. The radio's
   check starts as GNSS's ends and takes about 2 ms. On the device the last cell decides about
   2.35 s after power-on.
+- **The self-test opens in cuts** (2026-12-25): the list's first and last rules from edge to edge,
+  then all of them and a bar where the title goes, then the screen, from 100 ms. A part decided
+  sooner shows the screen at once.
+- **A row that passes** turns `LIME`, whole and knocked out, then its right half, then its state
+  alone, and shows as itself after 100 ms, where its glyph landed a row at a time over 120. When
+  all have passed, the rows light together for the last 67 ms of the hold, and the identity's
+  blocks take their place.
 - **What passes.** A cell passes when its part's driver brings it up: the power controller's
   chip ID, the clock's registers read (a clock that holds no valid time still passes, and the
   clock face shows it as stopped), the touch controller's start-up, the IMU's mode set, and the
@@ -860,7 +888,7 @@ interpreted them:
 - **Deadlines.** POWER 200 ms, CLOCK 200 ms, TOUCH 600 ms (its start-up waits 220 ms),
   MOTION 500 ms, MAGNET 500 ms, GNSS 1.5 s to answer and 4.5 s with a reset, RADIO 500 ms.
 - **Seven parts in six rows** (2026-10-03). As the radio's check starts, the list scrolls up a
-  row over 160 ms, the settle every sliding surface shares, timed by the clock. Each row is as
+  row in the four cuts a list settles in, 133 ms, timed by the clock. Each row is as
   wide as where its middle is: 342 px across the middle four places, 302 px at either end,
   and in between as it moves. Its index, glyph, name and status move with its edges and keep
   their sizes. The status stays 13 px inside the row's right edge, as built from S1, where the
@@ -926,7 +954,8 @@ interpreted them:
   the UTC digits when the minute changes.
 - **The card** shows the pin in place of the mark, 17.5 px a unit about the centre and 1.9 times
   that from frame 13, with the mark's cadence: striped, dark, lit, grown, then dark on lime. It
-  has no tile frame or hatch. The pin, and the row's square, are drawn as shapes symmetric
+  has no tile frame or hatch. On its last frame, black in the design, the lime page shuts to a band
+  44 px tall across the middle, where the clock's bars grow from (2026-12-25). The pin, and the row's square, are drawn as shapes symmetric
   about a centre line: solid spans for whole pixels, and 4 × 4 samples only where an edge
   crosses a pixel, as the design's 4× renders sample.
 - **The title's coverage** is built once per start-up, filled and hollow, a few glyphs a frame
@@ -1042,7 +1071,9 @@ show it with a 15 s timeout. Where the build differs from the spec or interprets
   500 ms. On the way to off, the level fades from the dim to dark over 300 ms, and then the
   panel gets its display-off and sleep commands. A touch in the dim, or as it darkens, fades back up
   over 250 ms. A wake from the always-on face or dark comes up at full level at once, since the
-  face builds in (owner, 2026-12-25); it faded too before. The cut to the always-on face is still one frame, as the spec has it.
+  face builds in (owner, 2026-12-25); it faded too before. On the way to the
+  always-on face, where the spec has one cut, the clock's band breaks up into it ("Motion in cuts,
+  as built").
 - **The dim** lasts 5 s from its start, fade included, then the always-on face or the fade to
   off.
 - **Off** is the panel's display-off and sleep. The touch controller still reports with the
@@ -1116,7 +1147,7 @@ velocity. It sees a second contact but no gesture uses one.
 | Drawer root | A vertical drag in the list | Scrolls it, a pixel at a time; a downward pull with the list at its top closes the drawer |
 | Drawer root | A tap on the chevron, a row, OPTIONS | Closes the drawer, opens the event, opens the management page |
 | Drawer child | A tap on the back arrow or a button | Goes back, or acts |
-| REMOVE, DECLINE | A drag that starts on the handle and lets go past 90 % of the track | Asks the mesh to remove the member, or to decline the request; anything short eases back |
+| REMOVE, DECLINE | A drag that starts on the handle and lets go past 90 % of the track | Asks the mesh to remove the member, or to decline the request; anything short goes back |
 | TWO REQUESTS | A tap on a row | Selects that request |
 | Messages root, SEND TO | A tap on a row | Opens the conversation, or a draft to that destination |
 | Conversation, SEND TO, review | A vertical drag | Scrolls it, a pixel at a time |

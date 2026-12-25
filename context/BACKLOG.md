@@ -16,7 +16,8 @@ until the feature set is complete, because profiling an incomplete firmware pric
   it draws two of; whether the full-panel `LIME`, `VIOLET` and `ORANGE`, and the drawer's `WHITE`
   slab, are too bright at a high level in the dark; the ring's pace while a real calibration fills
   it; whether power off's last pictures show before the panel goes dark; and on waking, whether the
-  level and the first cut arrive together, and whether full level at once is too much in the dark.
+  level and the first cut arrive together, and whether full level at once is too much in the dark;
+  and whether a flood at every tap through the group's screens and the messages is too much.
 
 - Calling for help (2026-12-25, `SCREEN-DESIGN-BRIEF.md`, "Help as built") has run on the host only.
   To see on boards: that a call reaches every other board, and each one's acknowledgement the
