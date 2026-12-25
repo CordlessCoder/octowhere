@@ -71,8 +71,8 @@ impl Stage {
                     at: now,
                 };
                 let shown = match prior.rest {
-                    Rest::AlwaysOn | Rest::Off => self.entry_from + rest::WAKE_FADE,
-                    Rest::Dimmed { .. } | Rest::Darkening { .. } => now + rest::WAKE_FADE,
+                    Rest::AlwaysOn | Rest::Off => self.entry_from,
+                    Rest::Dimmed { .. } | Rest::Darkening { .. } => now + rest::UNDIM_FADE,
                     Rest::Awake => now,
                 };
                 self.cut = None;
@@ -104,8 +104,8 @@ impl Stage {
     ///
     /// A wake restarts the timeout, and a finger down as it wakes does nothing else. From a dim
     /// it fades back up over what shows. From the always-on face or off it shows what lay
-    /// under them, at the stored level, once the panel is out of sleep; [`wake`](Self::wake)
-    /// moves on to a face from there.
+    /// under them, at the stored level at once, when the panel is out of sleep;
+    /// [`wake`](Self::wake) moves on to a face from there.
     ///
     /// A dim or darkening begun at `since` fades on for the time it has left. The always-on
     /// face and off come at once, and take away what would show over the face or wake to the
@@ -117,20 +117,20 @@ impl Stage {
             Rest::Awake => {
                 self.restart(now);
                 self.swallowed = self.raw_touch[0].is_some();
-                let mut start = now;
-                if matches!(from, Rest::AlwaysOn | Rest::Off) {
-                    self.entry_from = now;
-                    if from == Rest::Off {
-                        update.display_on = Some(true);
-                        self.entry_from += rest::PANEL_WAKE;
-                    }
-                    start = self.entry_from;
-                    self.drawn_always_on = None;
-                    self.shift.advance(now);
-                    self.level = self.peripherals.brightness;
-                    self.changed.make_full();
+                if !matches!(from, Rest::AlwaysOn | Rest::Off) {
+                    self.fade_to(self.level, rest::UNDIM_FADE, now);
+                    return;
                 }
-                self.fade_to(self.level, rest::WAKE_FADE, start);
+                self.entry_from = now;
+                if from == Rest::Off {
+                    update.display_on = Some(true);
+                    self.entry_from += rest::PANEL_WAKE;
+                    self.shift.advance(now);
+                }
+                self.drawn_always_on = None;
+                self.level = self.peripherals.brightness;
+                self.changed.make_full();
+                self.fade_to(self.level, 0, self.entry_from);
             }
             Rest::Dimmed { since } => {
                 self.fade_on(rest::dim_level(self.level), rest::DIM_FADE, since, now);
@@ -366,11 +366,12 @@ impl Stage {
     }
 
     /// Wakes the screen for the user, by a contact, a double tap or the key. From the always-on
-    /// face or off it wakes onto the face that showed, which builds in or runs its entry, or from
+    /// face or off it wakes onto the face that showed, which builds in, or from
     /// the panel or a page onto the clock face. The level comes back to the stored one, so an unsaved
     /// brightness goes with any other edit.
     pub(super) fn wake(&mut self, now: Micros, update: &mut Update) {
         let hidden = matches!(self.rest, Rest::AlwaysOn | Rest::Off);
+        self.roused = self.drawn_always_on.take();
         self.enter(Rest::Awake, now, update);
         if !hidden {
             return;
@@ -382,7 +383,8 @@ impl Stage {
         }
         match self.screen {
             Screen::Members => self.scan_members(self.entry_from),
-            _ => _ = self.build_clock(self.entry_from, now),
+            Screen::Clock => _ = self.build_clock(self.entry_from, now),
+            Screen::Compass => self.ring_compass(now),
         }
     }
 

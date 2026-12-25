@@ -14,10 +14,10 @@ use embedded_graphics::{
 use heapless::String;
 
 use super::{
-    charging,
+    always_on, charging,
     clock::{ClockState, ClockView, DateTime, ZoneMode, ZoneState},
     icon::{self, Glyph, Tile},
-    motion::build,
+    motion::{build, rouse},
     reveal::{Reveal, draw_revealed, revealed_bounds},
     scatter::{Changes, Field, Law, Look, Scatter, Tones},
     screens::Battery,
@@ -949,6 +949,50 @@ where
             style.draw_on_baseline(digits, pen, tall)?;
         }
         TILE.draw(glyph, chrome::PURPLE, rows, tall)?;
+    }
+    Ok(())
+}
+
+/// Draws `step` of the face taking over from `before`, the always-on face it wakes from, before
+/// [`rouse::WHOLE`].
+pub fn draw_rousing<D>(
+    before: &always_on::View,
+    (view, supply, accents): (&ClockView, Option<Battery>, Accents),
+    step: u32,
+    font: &FontdueRenderer<'static, Color>,
+    target: &mut D,
+) -> Result<(), D::Error>
+where
+    D: CoverageTarget<Color = Color>,
+{
+    if step >= rouse::BIG {
+        let step = build::BIG + step - rouse::BIG;
+        return draw_building(view, supply, accents, step, font, target);
+    }
+    let parts = parts(&(*view, supply, accents), font);
+    super::screens::clear(target)?;
+    if step >= rouse::BAND {
+        let (glyph, _, _) = parts.icon;
+        let faint = chrome::shade(parts.band, BUILD_HAIR_LEVEL);
+        TILE.draw(glyph, faint, 0, target)?;
+        band().draw(target, parts.band)?;
+        if let Some(digits) = &parts.hours {
+            let (style, pen) = hours(font, digits);
+            style.draw_on_baseline(digits, pen, target)?;
+        }
+        if let Some(digits) = &parts.minutes {
+            let (style, pen) = minutes(font, digits);
+            style.draw_on_baseline(digits, pen, target)?;
+        }
+        return Ok(());
+    }
+    always_on::draw_time(before, chrome::WHITE, font, target)?;
+    let pieces = rouse::pieces(step, &always_on::blocks(before), &BAND_ROWS);
+    rouse::fill(&pieces, parts.band, target)?;
+    // The digits are knocked out of what has closed over them.
+    for piece in &pieces {
+        let piece = &mut Window::new(&mut *target, Point::zero(), *piece);
+        always_on::draw_time(before, chrome::BLACK, font, piece)?;
     }
     Ok(())
 }

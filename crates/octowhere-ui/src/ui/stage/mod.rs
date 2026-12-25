@@ -258,6 +258,8 @@ pub struct Stage {
     entry_from: Micros,
     /// What the always-on face showed after the last step, while it shows.
     drawn_always_on: Option<always_on::View>,
+    /// What the always-on face showed when the screen last woke, if it woke from it.
+    roused: Option<always_on::View>,
     /// The battery the always-on face shows, taken again only when it redraws for a minute, and
     /// the stage's minute when it was, for a face whose time stands still.
     shown_battery: (Option<Battery>, Micros),
@@ -399,6 +401,7 @@ impl Stage {
             fade: None,
             entry_from: 0,
             drawn_always_on: None,
+            roused: None,
             shown_battery: (None, 0),
             power_off: None,
             powered_off: false,

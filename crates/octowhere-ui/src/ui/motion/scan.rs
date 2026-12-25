@@ -21,11 +21,28 @@ pub const DONE: u32 = 6;
 const BLOCKS: i32 = 16;
 const RINGS: [(i32, i32); DONE as usize] = [(0, 4), (2, 9), (6, 14), (10, 17), (13, 17), (15, 17)];
 
+/// Clears what the ring at `step`, before [`INSIDE`], has left behind it.
+pub fn clear_inside<D: DrawTarget<Color = Color>>(
+    step: u32,
+    target: &mut D,
+) -> Result<(), D::Error> {
+    let inner = RINGS.get(step as usize).map_or(0, |&(inner, _)| inner);
+    draw_ring((0, inner), chrome::BLACK, target)
+}
+
 /// Draws `step`'s ring over what is there.
 pub fn draw<D: DrawTarget<Color = Color>>(step: u32, target: &mut D) -> Result<(), D::Error> {
-    let Some(&(inner, outer)) = RINGS.get(step as usize) else {
+    let Some(&ring) = RINGS.get(step as usize) else {
         return Ok(());
     };
+    draw_ring(ring, chrome::PURPLE, target)
+}
+
+fn draw_ring<D: DrawTarget<Color = Color>>(
+    (inner, outer): (i32, i32),
+    color: Color,
+    target: &mut D,
+) -> Result<(), D::Error> {
     let edge = |block: i32| block * i32::from(board::LCD_WIDTH) / BLOCKS;
     // A block's distance from the middle, in half blocks, by its own middle.
     let covered = |row: i32, column: i32| {
@@ -46,7 +63,7 @@ pub fn draw<D: DrawTarget<Color = Color>>(step: u32, target: &mut D) -> Result<(
                         Point::new(left, top),
                         Size::new((edge(column) - left) as u32, (edge(row + 1) - top) as u32),
                     ),
-                    chrome::PURPLE,
+                    color,
                 )?;
             }
             column += 1;

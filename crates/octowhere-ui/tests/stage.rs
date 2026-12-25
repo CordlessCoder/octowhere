@@ -2012,7 +2012,7 @@ fn after_the_dim_the_panel_goes_off_and_nothing_redraws() {
 }
 
 #[test]
-fn a_wake_from_off_runs_the_entry_and_the_climb_once_the_panel_is_on() {
+fn a_wake_from_off_lights_the_panel_and_builds_the_face_once_it_is_on() {
     let mut driver = resting_on(Screen::Compass, Timeout::Seconds15, false);
     wait_until(&mut driver, 22_000_000, |rest| rest == Rest::Off);
     let woken = driver.now() + 2 * script::FRAME;
@@ -2035,11 +2035,7 @@ fn a_wake_from_off_runs_the_entry_and_the_climb_once_the_panel_is_on() {
         .iter()
         .filter_map(|update| update.brightness)
         .collect();
-    assert!(levels.len() > 3, "{levels:?}");
-    assert!(
-        levels.is_sorted() && levels.last() == Some(&120),
-        "{levels:?}"
-    );
+    assert_eq!(levels, [120], "the level comes back at once");
     assert_eq!(accents(&driver), Accents::FULL);
     assert_eq!(
         driver.stage.screen(),
@@ -2142,7 +2138,7 @@ fn frames_in(duration: Micros) -> Micros {
 }
 
 #[test]
-fn a_wake_from_the_always_on_face_climbs_from_its_level() {
+fn a_wake_from_the_always_on_face_comes_up_at_once() {
     let mut driver = resting_on(Screen::Clock, Timeout::Seconds15, true);
     wait_until(&mut driver, 22_000_000, |rest| rest == Rest::AlwaysOn);
     let mut updates = vec![driver.double_tap()];
@@ -2154,11 +2150,7 @@ fn a_wake_from_the_always_on_face_climbs_from_its_level() {
         .iter()
         .filter_map(|update| update.brightness)
         .collect();
-    assert!(
-        levels[0] > rest::dim_level(120) && levels.is_sorted(),
-        "{levels:?}"
-    );
-    assert_eq!(levels.last(), Some(&120));
+    assert_eq!(levels, [120]);
     assert_eq!(clock_accents(&driver), ClockAccents::FULL);
 }
 
@@ -2575,7 +2567,7 @@ fn a_short_press_wakes_a_dimming_or_darkening_screen() {
         driver.wait(100_000);
         driver.key(Key::Short);
         assert_eq!(driver.stage.rest(), Rest::Awake, "darkening {darkening}");
-        let levels = levels_over(&mut driver, rest::WAKE_FADE + script::FRAME);
+        let levels = levels_over(&mut driver, rest::UNDIM_FADE + script::FRAME);
         assert!(levels.is_sorted(), "{levels:?}");
         assert_eq!(levels.last(), Some(&120), "{levels:?}");
         driver.wait(10_000_000);
@@ -2728,7 +2720,7 @@ fn the_confirmation_waits_ten_seconds_from_full_view_and_from_the_last_touch() {
     wait_until(&mut driver, 22_000_000, |rest| rest == Rest::Off);
     driver.key(Key::Long);
     let opened = driver.now();
-    driver.wait(power_off::TIMEOUT + rest::PANEL_WAKE + rest::WAKE_FADE - 100_000);
+    driver.wait(power_off::TIMEOUT + rest::PANEL_WAKE - 100_000);
     assert!(
         driver.stage.power_off().is_some(),
         "counted from the panel coming up"
@@ -3048,7 +3040,7 @@ fn an_unchanging_screen_moves_after_ten_minutes() {
 
 /// The always-on face moves a step with each redraw, and a wake from it moves another.
 #[test]
-fn the_always_on_face_moves_with_each_redraw_and_a_wake() {
+fn the_always_on_face_moves_with_each_redraw_and_a_wake_leaves_it() {
     let mut driver = resting_on(Screen::Clock, Timeout::Seconds15, true);
     wait_until(&mut driver, 22_000_000, |rest| rest == Rest::AlwaysOn);
     let entered = driver.stage.shift();
@@ -3059,7 +3051,7 @@ fn the_always_on_face_moves_with_each_redraw_and_a_wake() {
     driver.double_tap();
     driver.wait(100_000);
     assert_eq!(driver.stage.rest(), Rest::Awake);
-    assert_ne!(driver.stage.shift(), minute);
+    assert_eq!(driver.stage.shift(), minute, "the digits moved on waking");
 }
 
 /// The start-up shows unshifted.

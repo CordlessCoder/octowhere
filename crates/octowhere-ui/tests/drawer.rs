@@ -112,7 +112,7 @@ fn an_untouched_toast_rests_the_screen_again() {
 }
 
 #[test]
-fn a_toast_from_off_climbs_once_the_panel_is_on() {
+fn a_toast_from_off_lights_the_panel_once_it_is_on() {
     let mut driver = start_with(Timeout::Seconds15, AlwaysOn::Off);
     driver.wait(25 * SECOND);
     assert_eq!(driver.stage.rest(), Rest::Off);
@@ -125,7 +125,7 @@ fn a_toast_from_off_climbs_once_the_panel_is_on() {
     }
     assert!(
         levels.iter().all(|&level| level == 0),
-        "the level climbed on a panel still asleep: {levels:?}"
+        "the level came up on a panel still asleep: {levels:?}"
     );
     while driver.stage.is_changing() {
         levels.extend(driver.step(Input::default()).brightness);

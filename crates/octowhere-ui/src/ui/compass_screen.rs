@@ -11,9 +11,13 @@ use embedded_graphics::{
 use embedded_layout::align::{horizontal, vertical};
 
 use super::{
+    always_on,
     compass::{CompassSensor, CompassView},
     icon::{self, Glyph, Tile},
-    motion::ring::{self, Close, Ring},
+    motion::{
+        ring::{self, Close, Ring},
+        rouse,
+    },
     reveal::{Reveal, draw_revealed, revealed_bounds},
     text::style,
 };
@@ -28,6 +32,8 @@ const _: () = assert!(
     CENTER.x * 2 == crate::board::LCD_WIDTH as i32
         && CENTER.y * 2 == crate::board::LCD_HEIGHT as i32
 );
+/// How bright the always-on face's time is as an outline, on its way out.
+const ROUSE_LEVEL: u8 = 101;
 /// Every state shares the slab, so a state change does not move it. It ends 16 px above the tilt
 /// line's ink. Every state fills it, which the clear before the screen relies on.
 pub(crate) const SLAB: Rectangle = Rectangle::new(Point::new(135, 204), Size::new(196, 91));
@@ -844,6 +850,27 @@ fn suffix_pen(style: &FontdueRenderer<'static, Color>, unit: &str) -> Point {
         super::text::pen_x_for_ink_centre(style, unit, SUFFIX_CENTRE),
         SUFFIX_BASELINE,
     )
+}
+
+/// Draws `step` of the face taking over from `before`, the always-on face it wakes from, before
+/// [`rouse::TURNED`].
+pub fn draw_rousing<D: CoverageTarget<Color = Color>>(
+    before: &always_on::View,
+    view: &CompassView,
+    accents: Accents,
+    step: u32,
+    font: &FontdueRenderer<'static, Color>,
+    target: &mut D,
+) -> Result<(), D::Error> {
+    super::screens::clear(target)?;
+    let color = Parts::of(view, accents).slab.new;
+    if step == 0 {
+        always_on::draw_time(before, chrome::WHITE, font, target)?;
+        return rouse::fill(&always_on::blocks(before), color, target);
+    }
+    let faint = chrome::shade(chrome::WHITE, ROUSE_LEVEL);
+    always_on::draw_hollow_time(before, faint, font, target)?;
+    rouse::fill(&rouse::slab_pieces(SLAB), color, target)
 }
 
 pub fn draw<D>(

@@ -80,13 +80,13 @@ pub enum Rest {
 /// How long the dim lasts before the always-on face or the panel off, counted from its start.
 pub const DIM_HOLD: Micros = 5_000_000;
 /// How long the level takes to fade down to the dim, from the dim to dark before the panel
-/// goes off, and back up after a wake.
+/// goes off, and back up from either on a touch. From the always-on face and off it comes back
+/// at once, as the face builds in.
 pub const DIM_FADE: Micros = 500_000;
 pub const OFF_FADE: Micros = 300_000;
-pub const WAKE_FADE: Micros = 250_000;
+pub const UNDIM_FADE: Micros = 250_000;
 /// How long the panel takes to leave sleep: 120 ms after its sleep-out command, then its
-/// display-on. A wake from off starts the page's entry and the fade up after it, so neither
-/// runs on a dark panel.
+/// display-on. A wake from off lights the panel and starts the face's build after it.
 pub const PANEL_WAKE: Micros = 140_000;
 /// A resting screen wakes on a second tap within this long of the first. The controller reports
 /// a double tap as two taps, about 130 to 190 ms apart.
@@ -192,7 +192,13 @@ impl Fade {
     #[must_use]
     pub fn level(&self, now: Micros) -> u8 {
         let (from, to) = (i64::from(self.from), i64::from(self.to));
-        let t = now.saturating_sub(self.start).min(self.duration) as i64;
+        if self.done(now) {
+            return self.to;
+        }
+        let t = now.saturating_sub(self.start) as i64;
+        if t == 0 {
+            return self.from;
+        }
         (from + (to - from) * t / self.duration as i64) as u8
     }
 

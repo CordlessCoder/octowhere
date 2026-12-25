@@ -11,7 +11,9 @@ use super::{
 use crate::{
     chrome::{self, Color, CoverageTarget},
     ui::{
+        always_on,
         clock_screen::{self, Mode},
+        compass_screen,
         drawer::{self, parts, removals},
         events,
         gesture::Micros,
@@ -19,7 +21,7 @@ use crate::{
         motion::{
             self, build,
             notice::{self, Inverted},
-            paired, scan, wipe,
+            paired, rouse, scan, wipe,
         },
         rest::Rest,
         screens::{self, Screen},
@@ -35,6 +37,10 @@ const OUTLINE_LEVEL: u8 = 101;
 pub(super) enum Kind {
     /// The clock face building in.
     Build,
+    /// The clock face taking over from the always-on face, which the screen woke from.
+    Rouse,
+    /// The always-on face giving way to the compass, whose ring closes after it.
+    RouseCompass,
     /// The member face, behind the ring that opens over it.
     Scan,
     /// A screen opening from what was tapped, in its colour.
@@ -91,6 +97,8 @@ impl Cut {
     fn steps(&self) -> u32 {
         match self.kind {
             Kind::Build => build::WHOLE,
+            Kind::Rouse => rouse::WHOLE,
+            Kind::RouseCompass => rouse::TURNED,
             Kind::Scan => scan::DONE,
             Kind::Open { .. } => notice::OPENED,
             Kind::Back { .. } => notice::BACK,
@@ -113,7 +121,11 @@ impl Stage {
             return false;
         }
         self.settle_clock(now);
-        self.cut = Some(Cut::new(Kind::Build, from));
+        let kind = match self.roused {
+            Some(_) => Kind::Rouse,
+            None => Kind::Build,
+        };
+        self.cut = Some(Cut::new(kind, from));
         true
     }
 
@@ -146,6 +158,22 @@ impl Stage {
         };
         let color = wipe::SETTINGS;
         self.cut = Some(Cut::new(Kind::Open { from, color }, now));
+    }
+
+    /// Leads from the always-on face to the compass, if the screen woke from it. A fault shows at
+    /// once.
+    pub(super) fn ring_compass(&mut self, now: Micros) {
+        use compass_screen::Mode;
+        if self.roused.is_some()
+            && !matches!(
+                Mode::of(&self.peripherals.compass),
+                Mode::NoData | Mode::Interference(_)
+            )
+        {
+            self.cut = Some(Cut::new(Kind::RouseCompass, now));
+            // The ring waits for the compass to show.
+            self.entry_from = now + Micros::from(rouse::TURNED) * motion::STEP;
+        }
     }
 
     /// Builds the member face in from `from`.
@@ -231,6 +259,7 @@ impl Stage {
 
     /// Ends the sequence running, if one is, on the screen it leads to.
     pub(super) fn end_cut(&mut self) {
+        self.roused = None;
         if self.cut.take().is_some_and(|cut| cut.drawn.is_some()) {
             self.changed.make_full();
         }
@@ -239,7 +268,7 @@ impl Stage {
     /// Whether what the sequence running leads to is still what shows.
     fn cut_holds(&self, kind: Kind) -> bool {
         match kind {
-            Kind::Build => {
+            Kind::Build | Kind::Rouse => {
                 let clock = &self.peripherals.clock;
                 self.screen == Screen::Clock
                     && self.faces_show()
@@ -260,8 +289,12 @@ impl Stage {
                 ..
             } => true,
             Kind::Open { .. } => self.page.is_some() && self.drawer.is_none(),
-            Kind::Scan => {
-                self.screen == Screen::Members && self.faces_show() && self.sheet.is_closed()
+            Kind::RouseCompass | Kind::Scan => {
+                let screen = match kind {
+                    Kind::Scan => Screen::Members,
+                    _ => Screen::Compass,
+                };
+                self.screen == screen && self.faces_show() && self.sheet.is_closed()
             }
             Kind::Back { .. } => {
                 self.page.is_none() && self.sheet.is_open() && self.drawer.is_none()
@@ -368,9 +401,45 @@ impl Stage {
                         .expect("covering the panel failed");
                 }
             }
+            Kind::Rouse | Kind::RouseCompass => {
+                let Some(before) = &self.roused else {
+                    return false;
+                };
+                if let Kind::RouseCompass = kind {
+                    compass_screen::draw_rousing(
+                        before,
+                        &self.peripherals.compass,
+                        self.accents,
+                        step,
+                        &self.renderer,
+                        target,
+                    )
+                } else {
+                    clock_screen::draw_rousing(
+                        before,
+                        (
+                            &self.peripherals.clock,
+                            self.peripherals.battery,
+                            self.clock_accents,
+                        ),
+                        step,
+                        &self.renderer,
+                        target,
+                    )
+                }
+                .expect("drawing the wake from the always-on face failed");
+                if step >= rouse::BIG {
+                    self.draw_overlay(target);
+                }
+            }
             Kind::Scan => {
                 if step < scan::INSIDE {
-                    screens::clear(target).expect("clearing the panel failed");
+                    match &self.roused {
+                        Some(before) => always_on::draw(before, &self.renderer, target)
+                            .and_then(|()| scan::clear_inside(step, target)),
+                        None => screens::clear(target),
+                    }
+                    .expect("clearing the panel failed");
                 } else {
                     self.draw_surface(self.surface(), WHOLE, target);
                 }

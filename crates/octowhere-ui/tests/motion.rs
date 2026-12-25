@@ -15,10 +15,10 @@ use octowhere_ui::{
         drawer::{Child, Root, TOAST},
         gesture::Micros,
         group::view::{Carriage, MessagesView, Request},
-        motion::{STEP, build, notice, ring, scan, wipe},
+        motion::{STEP, build, notice, ring, rouse, scan, wipe},
         panel::Cell,
         power_off,
-        rest::{AlwaysOn, Rest, Timeout},
+        rest::{self, AlwaysOn, Rest, Timeout},
         screens::{Battery, Gnss, GnssHealth, PeripheralState, Screen},
         stage::{Input, Key, Motion, Sensors, Stage},
     },
@@ -81,10 +81,15 @@ fn compass(heading: Option<u16>, percent: u8) -> Motion {
 
 /// Settled on `screen`, in a group with a conversation to come.
 fn settled_on(screen: Screen) -> Driver<'static> {
+    settled_with(screen, AlwaysOn::Dim)
+}
+
+/// The same, resting as `always_on` has it.
+fn settled_with(screen: Screen, always_on: AlwaysOn) -> Driver<'static> {
     let mut driver = Driver::new();
     driver.stage = Stage::new(PeripheralState {
         timeout: Timeout::Never,
-        always_on: AlwaysOn::Dim,
+        always_on,
         ..PeripheralState::default()
     });
     driver.stage.use_messages(Box::leak(MessagesView::boxed()));
@@ -144,13 +149,13 @@ const BARS_UP: Micros = 4 * STEP;
 
 #[test]
 fn a_wake_builds_the_clock_in_and_a_page_change_does_not() {
-    let mut driver = settled_on(Screen::Clock);
+    let mut driver = settled_with(Screen::Clock, AlwaysOn::Off);
     driver.key(Key::Short);
-    assert_eq!(driver.stage.rest(), Rest::AlwaysOn);
+    assert_eq!(driver.stage.rest(), Rest::Off);
     driver.wait(SECOND);
     check_damage(&mut driver);
     driver.key(Key::Short);
-    driver.wait(BARS_UP);
+    driver.wait(rest::PANEL_WAKE + BARS_UP);
     assert_eq!(pixel(&driver, 233, 40), chrome::PURPLE);
     let whole = Micros::from(build::WHOLE) * STEP;
     let took = BARS_UP + changes_for(&mut driver);
@@ -169,17 +174,53 @@ fn a_wake_builds_the_clock_in_and_a_page_change_does_not() {
 
 #[test]
 fn a_touch_ends_the_build_and_still_counts() {
+    for (always_on, into) in [
+        (AlwaysOn::Off, rest::PANEL_WAKE + BARS_UP),
+        (AlwaysOn::Dim, STEP),
+    ] {
+        let mut driver = settled_with(Screen::Clock, always_on);
+        driver.key(Key::Short);
+        driver.wait(SECOND);
+        driver.key(Key::Short);
+        driver.wait(into);
+        assert_ne!(pixel(&driver, 20, 233), chrome::LIME, "{always_on:?}");
+        driver.touch(Some(Point::new(400, 233)));
+        assert_eq!(pixel(&driver, 20, 233), chrome::LIME, "the face shows");
+        driver.touch(Some(Point::new(200, 233)));
+        driver.lift();
+        driver.settle();
+        assert_eq!(driver.stage.screen(), Screen::Compass);
+    }
+}
+
+/// From the always-on face the digits hold still to the pixel while the band closes about them,
+/// lit in full from the first cut.
+#[test]
+fn the_always_on_digits_stay_where_they_are_as_the_clock_wakes() {
+    // On the first digit of the hours and the last of the minutes.
+    let (hours, minutes) = (Point::new(110, 130), Point::new(200, 222));
     let mut driver = settled_on(Screen::Clock);
+    check_damage(&mut driver);
     driver.key(Key::Short);
     driver.wait(SECOND);
-    driver.key(Key::Short);
-    driver.wait(BARS_UP);
-    driver.touch(Some(Point::new(400, 233)));
-    assert_eq!(pixel(&driver, 20, 233), chrome::LIME, "the face shows");
-    driver.touch(Some(Point::new(200, 233)));
-    driver.lift();
-    driver.settle();
-    assert_eq!(driver.stage.screen(), Screen::Compass);
+    let shift = driver.stage.shift();
+    let at = |driver: &Driver, point: Point| pixel(driver, point.x, point.y);
+    assert_eq!(at(&driver, hours), chrome::WHITE);
+    assert_eq!(at(&driver, minutes), chrome::WHITE);
+    let update = driver.key(Key::Short);
+    assert_eq!(
+        update.brightness,
+        Some(driver.stage.peripherals().brightness)
+    );
+    for step in 0..=rouse::WHOLE {
+        assert_eq!(at(&driver, hours), chrome::WHITE, "step {step}");
+        let knocked_out = at(&driver, minutes) == chrome::BLACK;
+        assert!(knocked_out || at(&driver, minutes) == chrome::WHITE);
+        assert!(knocked_out || step < rouse::BAND, "step {step}");
+        driver.wait(STEP);
+    }
+    assert!(changes_for(&mut driver) <= 2 * FRAME);
+    assert_eq!(driver.stage.shift(), shift);
 }
 
 #[test]
@@ -188,7 +229,7 @@ fn a_clock_that_cannot_be_trusted_shows_at_once() {
     driver.key(Key::Short);
     driver.wait(SECOND);
     driver.key(Key::Short);
-    driver.wait(BARS_UP);
+    driver.wait(STEP);
     driver.sensors(sensors(true, 0));
     assert_eq!(
         pixel(&driver, 20, 233),
@@ -420,13 +461,28 @@ fn a_touch_ends_an_opening_and_counts() {
 
 #[test]
 fn a_wake_builds_every_face_in() {
-    for screen in [Screen::Members, Screen::Compass] {
-        let mut driver = settled_on(screen);
+    let faces = [Screen::Members, Screen::Compass];
+    for (screen, always_on) in faces
+        .into_iter()
+        .flat_map(|screen| [(screen, AlwaysOn::Off), (screen, AlwaysOn::Dim)])
+    {
+        let mut driver = settled_with(screen, always_on);
         check_damage(&mut driver);
         driver.key(Key::Short);
         driver.wait(SECOND);
         driver.key(Key::Short);
         assert_eq!(driver.stage.screen(), screen);
+        if always_on == AlwaysOn::Off {
+            assert_ne!(pixel(&driver, 110, 130), chrome::WHITE);
+            driver.wait(rest::PANEL_WAKE);
+        } else {
+            // The time still shows about the first of it.
+            assert_eq!(pixel(&driver, 110, 130), chrome::WHITE);
+            if screen == Screen::Compass {
+                assert!(ringed(&driver, chrome::WHITE) < 50, "no ring yet");
+                driver.wait(Micros::from(rouse::TURNED) * STEP);
+            }
+        }
         if screen == Screen::Members {
             assert_eq!(pixel(&driver, 233, 200), chrome::PURPLE);
             driver.wait(Micros::from(scan::DONE) * STEP);

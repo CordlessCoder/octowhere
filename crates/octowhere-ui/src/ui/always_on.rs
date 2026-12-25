@@ -166,6 +166,76 @@ impl View {
     }
 }
 
+/// The face's dim blocks, whole, where `view` shows them.
+#[must_use]
+pub fn blocks(view: &View) -> heapless::Vec<Rectangle, { BRIDGES.len() }> {
+    match (view.state, view.clock) {
+        (State::Local, Some((_, minute))) => {
+            (0..BRIDGES.len()).map(|i| bridge(i, minute)).collect()
+        }
+        _ => BARS
+            .into_iter()
+            .map(|(x, y, width)| Rectangle::new(Point::new(x, y), Size::new(width, 6)))
+            .collect(),
+    }
+}
+
+/// Where the `i`th block stands at `minute`.
+fn bridge(i: usize, minute: u8) -> Rectangle {
+    let (x, y, width, height, _) = BRIDGES[i];
+    let x = if i % 2 == 0 {
+        x
+    } else {
+        x + ((i32::from(minute) + i as i32) % 3 - 1) * 4
+    };
+    Rectangle::new(Point::new(x, y), Size::new(width, height))
+}
+
+/// Draws the hours and minutes alone, in `color`.
+pub fn draw_time<D: CoverageTarget<Color = Color>>(
+    view: &View,
+    color: Color,
+    font: &FontdueRenderer<'static, Color>,
+    target: &mut D,
+) -> Result<(), D::Error> {
+    each_digit(view, color, font, |digits, text, pen| {
+        digits.draw_on_baseline(text, pen, target)
+    })
+}
+
+/// Draws the hours and minutes alone, as outlines in `color`.
+pub fn draw_hollow_time<D: CoverageTarget<Color = Color>>(
+    view: &View,
+    color: Color,
+    font: &FontdueRenderer<'static, Color>,
+    target: &mut D,
+) -> Result<(), D::Error> {
+    each_digit(view, color, font, |digits, text, pen| {
+        digits.draw_hollow_on_baseline(text, pen, 2, target)
+    })
+}
+
+/// Calls `draw` with each digit's style, text and pen.
+fn each_digit<E>(
+    view: &View,
+    color: Color,
+    font: &FontdueRenderer<'static, Color>,
+    mut draw: impl FnMut(&FontdueRenderer<'static, Color>, &str, Point) -> Result<(), E>,
+) -> Result<(), E> {
+    let face = if view.clock.is_some() {
+        MONO_HEAVY
+    } else {
+        MONO_BOLD
+    };
+    let digits = clock_screen::style(font, color, DIGITS_PX, face);
+    for (text, baseline) in view.time.iter().zip([HOURS_BASELINE, MINUTES_BASELINE]) {
+        for (i, pen) in DIGIT_PENS.into_iter().enumerate() {
+            draw(&digits, &text[i..=i], Point::new(pen, baseline))?;
+        }
+    }
+    Ok(())
+}
+
 fn shaded(color: Color, level: u8) -> Color {
     chrome::shade(color, level)
 }
@@ -244,17 +314,7 @@ pub fn draw<D: CoverageTarget<Color = Color>>(
         )?;
     }
 
-    let face = if view.clock.is_some() {
-        MONO_HEAVY
-    } else {
-        MONO_BOLD
-    };
-    let digits = clock_screen::style(font, chrome::WHITE, DIGITS_PX, face);
-    for (text, baseline) in view.time.iter().zip([HOURS_BASELINE, MINUTES_BASELINE]) {
-        for (i, pen) in DIGIT_PENS.into_iter().enumerate() {
-            digits.draw_on_baseline(&text[i..=i], Point::new(pen, baseline), target)?;
-        }
-    }
+    draw_time(view, chrome::WHITE, font, target)?;
     let (line, color, face) = match view.state {
         State::Local => (view.date.as_deref().unwrap_or(""), chrome::GRAY, MONO),
         State::NoZone => ("UTC / NO ZONE", chrome::GRAY, MONO_HEAVY),
@@ -273,13 +333,9 @@ fn draw_bridges<D: CoverageTarget<Color = Color>>(
     target: &mut D,
 ) -> Result<(), D::Error> {
     let phase = i32::from(minute % 3);
-    for (i, (x, y, width, height, shade)) in BRIDGES.into_iter().enumerate() {
-        let x = if i % 2 == 0 {
-            x
-        } else {
-            x + ((i32::from(minute) + i as i32) % 3 - 1) * 4
-        };
-        let block = Rectangle::new(Point::new(x, y), Size::new(width, height));
+    for (i, (_, y, width, height, shade)) in BRIDGES.into_iter().enumerate() {
+        let block = bridge(i, minute);
+        let x = block.top_left.x;
         target.fill_solid(&block, shaded(chrome::BLUE, BRIDGE_LEVELS[shade]))?;
         for line in (y + phase..y + height as i32).step_by(3) {
             target.fill_solid(

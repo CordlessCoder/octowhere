@@ -51,6 +51,7 @@ impl Stage {
                 if !entry {
                     self.settle_clock(now);
                 }
+                self.roused = None;
                 let builds = entry && self.build_clock(now, now);
                 if builds {
                     // The gauge builds in too, once the big parts show.
