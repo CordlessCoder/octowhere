@@ -75,6 +75,8 @@ not start.
 - [ ] In the dark, at a high brightness: the full-screen green, violet, orange and white, and waking
       at full level. Are they too bright?
 - [ ] A flood at every tap in the group's screens and messages. Is it too much?
+- [ ] The backgrounds. The darkest purple and the dim orange show at a low brightness, and neither
+      distracts at a high one in the dark. Small text reads over the messages' rings.
 
 To hear all twelve sounds, flash one board with `--features sound-demo` and press BOOT for each.
 
