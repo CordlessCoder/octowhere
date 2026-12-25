@@ -201,8 +201,14 @@ pub const SCENES: &[Scene] = &[
         captioned: true,
     },
     Scene {
+        name: "to-rest",
+        about: "each screen going to the always-on face by its own shapes: the clock, the members, the compass, settings and events",
+        run: to_rest,
+        captioned: true,
+    },
+    Scene {
         name: "onward",
-        about: "the start-up, each face going to the always-on face, a conversation and a pairing opened a tap at a time, the code landing, and a slide let go short",
+        about: "the start-up, a conversation and a pairing opened a tap at a time, the code landing, and a slide let go short",
         run: onward,
         captioned: true,
     },
@@ -1429,21 +1435,35 @@ fn wake(driver: &mut Driver) {
     }
 }
 
-/// The start-up's cuts, the way to rest, and what opens from a tap below the first screen.
+/// Each screen on its way to the always-on face.
+fn to_rest(driver: &mut Driver) {
+    grouped_resting(driver, false, AlwaysOn::Dim);
+    driver.wait(ms(900));
+    say("TO REST, THE CLOCK'S BAND BREAKS UP ABOUT ITS DIGITS.");
+    wake_again(driver);
+    page_right(driver, ms(250));
+    driver.wait(ms(900));
+    say("THE MEMBERS' RING CLOSES.");
+    wake_again(driver);
+    page_right(driver, ms(250));
+    driver.wait(ms(900));
+    say("THE COMPASS OPENS TO ITS RING, AND ITS SLAB BREAKS UP.");
+    wake_again(driver);
+    wake_again(driver);
+    say("SETTINGS GO UP BEHIND THEIR SLAB, AND EVENTS DOWN BEHIND THEIRS.");
+    drop_settings(driver, ms(250));
+    driver.wait(ms(900));
+    wake_again(driver);
+    driver.swipe(Point::new(233, 430), Point::new(233, 120), ms(250));
+    driver.wait(ms(900));
+    wake_again(driver);
+}
+
+/// The start-up's cuts, and what opens from a tap below the first screen.
 fn onward(driver: &mut Driver) {
     boot(driver, &ANSWERING);
     say("START-UP. EACH PART THAT ANSWERS LIGHTS ITS ROW.");
     driver.wait(ms(5_900));
-
-    grouped_resting(driver, false, AlwaysOn::Dim);
-    driver.wait(ms(900));
-    say("TO REST, THE BAND BREAKS UP INTO THE ALWAYS-ON FACE.");
-    for _ in 0..2 {
-        wake_again(driver);
-        page_right(driver, ms(250));
-        driver.wait(ms(900));
-    }
-    wake_again(driver);
 
     grouped_resting(driver, true, AlwaysOn::Dim);
     driver.wait(ms(900));
