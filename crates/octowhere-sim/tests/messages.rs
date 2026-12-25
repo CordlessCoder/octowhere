@@ -1,6 +1,7 @@
 //! What the screens are shown of messages on simulated nodes: each one's text, and how far it
 //! has gone as far as its device can tell.
 
+use octowhere_mesh::members::Group;
 use octowhere_node::{
     Command,
     view::{Carriage, MessageKind, MessageView, Text},
@@ -295,5 +296,42 @@ fn the_latest_call_for_help_stands_for_the_ones_before() {
     assert_eq!(calls(&sim, 1, 0), 1);
     sim.command(0, Command::HelpOver);
     let over = sim.run_while_not(10 * 60, |sim| calls(sim, 1, 0) == 0);
+    assert!(over, "after {} s", sim.now_s());
+}
+
+/// A call can come before the record of the member that made it. It shows at once, and is
+/// acknowledged and can be called off once the record is here.
+#[test]
+fn a_call_from_a_member_not_known_yet_is_acknowledged_once_it_is() {
+    let mut sim = Sim::new(19);
+    for (n, mut start) in grouped(3, UTC0_S as u32 - 3_600).into_iter().enumerate() {
+        if n == 2 {
+            let group = start.group.take().unwrap();
+            let slots = std::array::from_fn(|id| match id {
+                0 => None,
+                _ => group.slot(id as u8).copied(),
+            });
+            start.group = Group::restore(group.key().clone(), 0, 2, slots).map(Box::new);
+        }
+        sim.add(start, Config::default());
+    }
+    sim.link(0, 1, Some(Link::default()));
+    sim.link(1, 0, Some(Link::default()));
+    sim.run_for(5 * 60);
+    sim.command(0, Command::Help);
+    sim.link(1, 2, Some(Link::default()));
+    sim.link(2, 1, Some(Link::default()));
+    let shown = sim.run_while_not(10 * 60, |sim| calls(sim, 2, 0) == 1);
+    assert!(shown, "after {} s", sim.now_s());
+    let known = |sim: &Sim| sim.view(2).unwrap().group.unwrap().member(0).is_some();
+    assert!(!known(&sim), "the call came first");
+
+    let answered = sim.run_while_not(20 * 60, |sim| {
+        message(sim, 0, "HELP").is_some_and(|call| call.reached == 0b110)
+    });
+    assert!(answered, "after {} s", sim.now_s());
+    assert_eq!(calls(&sim, 2, 0), 1);
+    sim.command(0, Command::HelpOver);
+    let over = sim.run_while_not(20 * 60, |sim| calls(sim, 2, 0) == 0);
     assert!(over, "after {} s", sim.now_s());
 }

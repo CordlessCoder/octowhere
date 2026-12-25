@@ -190,7 +190,8 @@ impl<A: Allocator> Inbox<A> {
     /// Shows a message that arrived: another member's, or after a restart this device's own,
     /// which another member carried. One stamped before this node had a timebase came back
     /// after a restart, and counts as unread only past what was read of its sender. A call for
-    /// help is never unread: it stands on its own while it is open.
+    /// help is never unread: it stands on its own while it is open. One already shown takes only
+    /// its sender's device, if that was not known before. Returns whether it was not shown yet.
     #[expect(clippy::too_many_arguments)]
     pub fn arrived(
         &mut self,
@@ -202,9 +203,15 @@ impl<A: Allocator> Inbox<A> {
         at: At,
         text: &[u8],
         peer: Peer,
-    ) {
-        if self.by_name(name).is_some() {
-            return;
+    ) -> bool {
+        if let Some(message) = self.by_name(name) {
+            if let Some((device, name)) = peer
+                && message.peer == [0; 8]
+            {
+                message.set_peer(device, name);
+                self.changed = true;
+            }
+            return false;
         }
         let (origin, seq) = name;
         let recovered = self.since.is_none_or(|since| stamp < since);
@@ -235,6 +242,7 @@ impl<A: Allocator> Inbox<A> {
         }
         self.view.push(message);
         self.changed = true;
+        true
     }
 
     pub fn read(&mut self, id: u32) {

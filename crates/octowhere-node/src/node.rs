@@ -182,7 +182,8 @@ fn zeroed_in<T: Zeroable, A: Allocator>(alloc: A) -> Box<T, A> {
 enum Arrival {
     /// Acted on, or there was nothing to act on.
     Done,
-    /// Not yet: the sender's record or a timebase was missing, so it is tried again later.
+    /// Not yet, or not all of it: the sender's record or a timebase was missing, so it is tried
+    /// again later.
     Later,
 }
 
@@ -2688,33 +2689,38 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
                     }
                     _ => None,
                 };
-                match read {
-                    Some((kind, text)) => {
-                        if origin != own {
-                            info!("[MSG] from {} to all: {}", origin, Ascii(text));
-                        }
-                        let at = self.local_at(message.stamp());
-                        let peer = (origin != own)
-                            .then(|| self.peer(origin, message.stamp()))
-                            .flatten();
-                        self.inbox.arrived(
-                            kind,
-                            message.name(),
-                            own,
-                            None,
-                            message.stamp(),
-                            at,
-                            text,
-                            peer,
-                        );
-                        if kind == MessageKind::Help && origin != own {
-                            self.acknowledge(message);
-                        }
-                    }
-                    None if origin != own => {
+                let Some((kind, text)) = read else {
+                    if origin != own {
                         info!("[MSG] from {} to all, kind unknown", origin);
                     }
-                    None => {}
+                    return Arrival::Done;
+                };
+                let at = self.local_at(message.stamp());
+                let peer = (origin != own)
+                    .then(|| self.peer(origin, message.stamp()))
+                    .flatten();
+                let new = self.inbox.arrived(
+                    kind,
+                    message.name(),
+                    own,
+                    None,
+                    message.stamp(),
+                    at,
+                    text,
+                    peer,
+                );
+                if new && origin != own {
+                    info!("[MSG] from {} to all: {}", origin, Ascii(text));
+                }
+                // Shown at once, and again once the record says whose it is: until then nothing
+                // can be sealed to its sender.
+                let known =
+                    (self.group.as_ref()).is_some_and(|group| group.member(origin).is_some());
+                if !known {
+                    return Arrival::Later;
+                }
+                if kind == MessageKind::Help && origin != own {
+                    self.acknowledge(message);
                 }
                 Arrival::Done
             }
