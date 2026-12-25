@@ -15,7 +15,8 @@ until the feature set is complete, because profiling an incomplete firmware pric
   floods and the slab as it follows a fast finger, over the settings and the drawer too, whose lists
   it draws two of; whether the full-panel `LIME`, `VIOLET` and `ORANGE`, and the drawer's `WHITE`
   slab, are too bright at a high level in the dark; the ring's pace while a real calibration fills
-  it; and whether power off's last pictures show before the panel goes dark.
+  it; whether power off's last pictures show before the panel goes dark; and on waking, whether the
+  level and the first cut arrive together, and whether full level at once is too much in the dark.
 
 - Simulate several boards on the host, the next step (owner, 2026-10-03). The plan is the
   owner's doc "Simulating several boards"

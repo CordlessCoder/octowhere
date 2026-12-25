@@ -758,7 +758,7 @@ measured on the device.
 
 ## Motion in cuts, as built
 
-Built 2026-12-24 and 25, after the motion of Bungie's Marathon (`design/DECISIONS.md` 43 and 44),
+Built 2026-12-24 and 25, after the motion of Bungie's Marathon (`design/DECISIONS.md` 43 to 45),
 and run on the host only. The style is taken and nothing of Marathon's is copied. Every sequence here is a row of
 hard cuts on one grid: each picture stays for 33.3 ms (`motion::STEP`), two of the device's frames
 at best, with no fade and no easing between them. A picture depends on the step alone, so a late
@@ -784,13 +784,21 @@ frame skips a picture rather than stretching the sequence.
   over to it, tall bars stand where the big digits will be (0 to 133 ms), hold until 167, and snap
   down into them, the middle last, by 300. The parts show as outlines at 300 and as themselves at
   333, and the small text fills in cell by cell until 500. The gauge then builds as before. It
-  does not run on a change of page (owner), nor with the clock stopped, which is a fault. The
-  wake's 250 ms fade up (owner, 25 Sep 2026) still runs over it, so the bars come up from dark. A
+  does not run on a change of page (owner), nor with the clock stopped, which is a fault. A
   minute that turns meanwhile shows in one frame.
+- **From the always-on face to the clock** (`ui/motion/rouse.rs`). The two faces' digits stand on
+  the same pixels, so they hold still, at full level from the first cut, and the bars do not run.
+  The always-on face's dim blocks light in the band's colour, spread along their rows at 33 ms,
+  and close in columns about the minutes at 67 and 100, which are knocked out of them as they
+  pass. The band is whole at 133, the icon shows from 167, and the small text fills in until 333.
+  Without a zone the digits turn to dashes as the band closes, since the clock face withholds the
+  time the always-on face shows in UTC.
 - **The other faces on waking.** The members open from the middle (`ui/motion/scan.rs`): a ring of
   `PURPLE` blocks grows to the glass's edge in 200 ms, with the face inside it from 100. The
   compass's ring stands whole and closes into the dial, as after a calibration; one still
-  calibrating lands its blocks as far as it has come. NO DATA and interference show at once.
+  calibrating lands its blocks as far as it has come. NO DATA and interference show at once. From
+  the always-on face the members' ring opens over it, and for the compass its blocks light, then
+  close into the slab as its digits go to outlines, before the ring stands at 67 ms.
 - **A notice arriving** (`ui/motion/notice.rs`). Guide lines at the toast's edges, a solid in its
   colour at 33 ms, outlines at 67, solid with its text knocked out from 100 to 300, outlines again,
   and the toast itself from 333. It can be tapped throughout. A `RED` toast shows whole at once.
@@ -822,7 +830,8 @@ panel, over a screen that is already in place (`ui/stage/cut.rs`). A new contact
 contact goes to it, except on the pairing's tick, where the first tap only shows the result. They
 redraw the panel in full at each cut; the board's frame time for that has not been measured.
 
-The `ui-sim` scene `motion` plays every one of them (`--record motion <out>`).
+The `ui-sim` scene `motion` plays them (`--record motion <out>`), and `wake` each face waking from
+the always-on face and from dark.
 
 ## Start-up as built
 
@@ -969,7 +978,7 @@ The confirmation follows the power-off hand-off of 2026-09-29. Captures: `power-
 - **A short press** rests the screen at once, on the always-on face if ALWAYS ON is on and
   dark otherwise, without the dim. On a resting screen it wakes it, as a double tap would.
 - **A long press** cuts to the confirmation from any face or settings screen. On a resting
-  screen it fades up onto it over the 250 ms wake, with no clock frame first. The screen
+  screen it shows at full level at once, with no clock frame first. The screen
   keeps what showed under it, and a cancel returns to it.
 - **The layout** is the settings cap titled `POWER OFF`, with the section `SYSTEM / POWER`, a
   `CANCEL` button and an orange power icon. Under it are the orange `SLIDE TO POWER OFF`, a
@@ -997,8 +1006,9 @@ show it with a 15 s timeout. Where the build differs from the spec or interprets
 
 - **Fades (owner, 25 Sep 2026).** The level fades instead of stepping. The dim fades down over
   500 ms. On the way to off, the level fades from the dim to dark over 300 ms, and then the
-  panel gets its display-off and sleep commands. A wake fades up over 250 ms, from the dim, the
-  always-on face or dark. The cut to the always-on face is still one frame, as the spec has it.
+  panel gets its display-off and sleep commands. A touch in the dim, or as it darkens, fades back up
+  over 250 ms. A wake from the always-on face or dark comes up at full level at once, since the
+  face builds in (owner, 2026-12-25); it faded too before. The cut to the always-on face is still one frame, as the spec has it.
 - **The dim** lasts 5 s from its start, fade included, then the always-on face or the fade to
   off.
 - **Off** is the panel's display-off and sleep. The touch controller still reports with the
@@ -1006,8 +1016,8 @@ show it with a 15 s timeout. Where the build differs from the spec or interprets
 - **A double tap wakes** the always-on face or the dark screen (owner, 30 Sep 2026), rather
   than any contact: its second tap must come within 400 ms of the first. The touch controller
   recognises the taps itself, in its gesture mode, while the screen rests.
-- **A wake from off** builds the face in ("Motion in cuts, as built") and fades up after 140 ms,
-  once the panel is out of sleep, so neither plays on a dark panel.
+- **A wake from off** lights the panel and builds the face in ("Motion in cuts, as built") after
+  140 ms, once the panel is out of sleep.
 - **The timer restarts** on a wake, any contact, a cover, the pager, the panel or the grid moving, a
   second-level screen opening or closing, and on the compass a heading more than 10° from the
   heading at the last restart. It does not run during the start-up or a replay, and restarts
@@ -1039,8 +1049,9 @@ show it with a 15 s timeout. Where the build differs from the spec or interprets
 - **Pixel shift** moves the whole picture along round 3's nine positions, (0, 0) then eight
   round a 3 px circle, a step at a time (`ui::shift`; `design/DECISIONS.md` entry 23). The
   faces, the panel and its screens move when a new page settles, when the panel settles open
-  or shut, and at a wake, and failing those at a minute's change once 10 minutes have passed
-  since the last move. The always-on face moves at each of its redraws. The start-up shows
+  or shut, and at a wake from off, and failing those at a minute's change once 10 minutes have passed
+  since the last move. The always-on face moves at each of its redraws, and
+  a wake from it moves nothing, so that its digits stay where they are. The start-up shows
   unmoved, and so does a replay of it from DEVICE, so its authored composition never moves
   mid-way; the handover to the clock is where the held position returns. The display core
   moves the picture as it sends it, repeating the framebuffer's edge past it, so a move is a

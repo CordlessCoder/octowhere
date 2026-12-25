@@ -260,6 +260,15 @@ Recorded 2026-09-26. These override the hand-off where they differ.
     the settings' slab and `WHITE` for the drawer's; the settings panel's rows no longer build in
     one by one; the row that opened a screen flickers on the way back, and the steps below it do
     not move; and power off's 300 ms fade to dark, now a flood that shuts in 467 ms. Left as they
-    were: the wake's fade up, the dim and the fade to off (owner, 25 Sep 2026), the picker's and
+    were: the wake's fade up (until entry 45), the dim and the fade to off (owner, 25 Sep 2026), the picker's and
     the lists' scrolling, the slide's way back, the always-on face, and the start-up. The design
     has not seen it, and it has not run on a board.
+45. **No fade on waking, and a way from the always-on face** (owner, 2026-12-25). The 250 ms fade up
+    is dropped, since the faces build in: a wake from the always-on face or dark is at full level
+    from its first cut. The owner asked what coming from the always-on face could look like. Its
+    digits are the clock's, on the same pixels, so they hold still and its dim blocks close into the
+    band about them; the members' ring opens over it, and for the compass the blocks close into
+    the slab. These are the agent's own choices, which the owner has not reviewed: the sequence
+    itself; that a touch in the dim keeps its fade, since nothing else moves there; and that the
+    pixel shift no longer moves on a wake from the always-on face, which moves with each of its own
+    redraws. Going to the always-on face is still one cut. It has not run on a board.
