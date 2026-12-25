@@ -6,7 +6,7 @@ use alloc::boxed::Box;
 use core::alloc::Allocator;
 
 use octowhere_mesh::{
-    members,
+    Ids, members,
     messages::{MessageId, Store},
 };
 
@@ -25,9 +25,9 @@ pub struct Inbox<A: Allocator> {
     since: Option<u32>,
     /// Whether the view changed since the screens were last shown it.
     changed: bool,
-    /// Acknowledgements of this device's messages not shown yet, by who sent each and the
-    /// sequence number it acknowledges. After a restart one can come back before its message.
-    early_acks: heapless::Deque<(u8, u32), 8>,
+    /// Acknowledgements of this device's messages not shown yet, by sequence number and who sent
+    /// them. After a restart they can come back before their message.
+    early_acks: heapless::Deque<(u32, Ids), 16>,
     /// How far each device's messages are read, kept across restarts, and whether that changed
     /// since it was last stored.
     notes: Box<Notes>,
@@ -179,10 +179,14 @@ impl<A: Allocator> Inbox<A> {
                 self.changed = true;
             }
             None => {
+                if let Some((_, acked)) = self.early_acks.iter_mut().find(|(of, _)| *of == seq) {
+                    acked.insert(by);
+                    return;
+                }
                 if self.early_acks.is_full() {
                     self.early_acks.pop_front();
                 }
-                _ = self.early_acks.push_back((by, seq));
+                _ = self.early_acks.push_back((seq, Ids::of(by)));
             }
         }
     }
@@ -223,12 +227,13 @@ impl<A: Allocator> Inbox<A> {
         }
         message.recovered = recovered;
         if origin == own {
+            let early = (self.early_acks.iter())
+                .find(|(of, _)| *of == seq)
+                .map_or(Ids::EMPTY, |&(_, acked)| acked);
             if kind == MessageKind::Help {
-                message.reached = (self.early_acks.iter())
-                    .filter(|&&(_, acked)| acked == seq)
-                    .fold(0, |reached, &(by, _)| reached | 1 << by);
+                message.reached = early.bits();
             }
-            let acked = to.is_some_and(|to| self.early_acks.iter().any(|&ack| ack == (to, seq)));
+            let acked = to.is_some_and(|to| early.contains(to));
             message.carriage = if acked {
                 Carriage::Delivered
             } else {
@@ -288,5 +293,33 @@ impl<A: Allocator> Inbox<A> {
         *self.notes = Notes::default();
         self.notes_changed = false;
         self.changed = true;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// After a restart the group's acknowledgements can all come back before the call they
+    /// answer.
+    #[test]
+    fn a_call_back_after_a_restart_has_every_acknowledgement_that_came_first() {
+        let mut inbox = Inbox::new(MessagesView::boxed(), Box::default());
+        for by in 1..32 {
+            inbox.delivered(0, by, 7);
+        }
+        let new = inbox.arrived(
+            MessageKind::Help,
+            (0, 7),
+            0,
+            None,
+            100,
+            0,
+            MessageKind::HELP.as_bytes(),
+            None,
+        );
+        assert!(new);
+        let call = inbox.view().calls().next().expect("an open call");
+        assert_eq!(call.reached, !1);
     }
 }
