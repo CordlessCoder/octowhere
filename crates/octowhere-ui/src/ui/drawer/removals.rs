@@ -537,6 +537,16 @@ pub fn detail(list: &mut List, removal: &RemovalView, show: &Show) {
                 17,
                 chrome::GRAY,
             );
+            if removal.remover == own {
+                centred(
+                    list,
+                    "Ask again once the other is over.",
+                    286,
+                    Face::Sans,
+                    17,
+                    chrome::GRAY,
+                );
+            }
             parts::button(list, FOOTER, "VIEW GROUP", true);
         }
     }

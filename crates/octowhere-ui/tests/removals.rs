@@ -175,6 +175,31 @@ fn removing_a_member_takes_a_slide_then_counts_down_to_its_switch() {
     );
 }
 
+/// A request of this device's that loses to another says so where it counted down.
+#[test]
+fn a_removal_that_loses_says_so_on_its_own_screen() {
+    let mut driver = start();
+    ridge(&mut driver);
+    tap(&mut driver, REMOVE);
+    slide(&mut driver, 236);
+    assert!(group_shows(&driver, "SWITCH IN"));
+    let now = driver.now();
+    sim(&mut driver).request_removal(2, 3, SWITCH_AFTER, now);
+    driver.wait(100_000);
+    for line in [
+        "RIDGE",
+        "Another removal won over this one.",
+        "This request has no effect.",
+        "Ask again once the other is over.",
+    ] {
+        assert!(
+            group_shows(&driver, line),
+            "{line}: {:?}",
+            group_shown(&driver)
+        );
+    }
+}
+
 #[test]
 fn remove_is_unavailable_while_another_removal_is_under_way() {
     let mut driver = start();

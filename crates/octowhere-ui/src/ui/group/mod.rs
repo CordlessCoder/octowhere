@@ -1086,11 +1086,14 @@ impl Flow {
                     now,
                     font,
                 };
-                match mesh.removals.current {
-                    Some(removal) if removal.device == *device => {
-                        removals::detail(l, &removal, &show);
-                    }
-                    _ => {
+                // One that lost to another is its rival now.
+                let requests = [mesh.removals.current, mesh.removals.rival];
+                let mine = |removal: &RemovalView| {
+                    removal.device == *device && removal.remover == show.own
+                };
+                match requests.into_iter().flatten().find(mine) {
+                    Some(removal) => removals::detail(l, &removal, &show),
+                    None => {
                         parts::back(l);
                         parts::title(l, "REMOVING", font);
                         parts::meta(l, "YOUR REQUEST");
@@ -1111,7 +1114,12 @@ impl Flow {
                     chrome::ORANGE,
                 );
                 big(l, "LEAVE GROUP?", chrome::ORANGE);
-                copy(l, &["DELETE MEMBERSHIP HERE", "OTHERS ARE TOLD BY RADIO"]);
+                let told = if mesh.radio {
+                    "OTHERS ARE TOLD BY RADIO"
+                } else {
+                    "NO RADIO TO TELL THE OTHERS"
+                };
+                copy(l, &["DELETE MEMBERSHIP HERE", told]);
                 action(l, "CONTINUE", ACTION);
                 footer(l, COVER);
             }
@@ -1142,7 +1150,11 @@ impl Flow {
                     l,
                     &[
                         "THIS DEVICE IS NO LONGER A MEMBER",
-                        "OTHERS DROP IT ONCE THEY HEAR",
+                        if mesh.radio {
+                            "OTHERS DROP IT ONCE THEY HEAR"
+                        } else {
+                            "NO RADIO / OTHERS STILL LIST IT"
+                        },
                     ],
                 );
                 pair(l, ACTIONS, ["ADD", "JOIN"]);
@@ -1720,6 +1732,7 @@ fn remove_confirm(
         "This takes effect in some minutes.",
         &reads,
         "until then. It cannot be undone.",
+        "Others can decline for themselves.",
     ]
     .iter()
     .enumerate()
