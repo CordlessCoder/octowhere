@@ -20,7 +20,8 @@ pub const SPREAD_US: i64 = 10_000_000;
 pub const NEWS_US: i64 = 20_000_000;
 /// News found already due waits up to this long, drawn once. A node looks for news when it hears
 /// a packet or a round ends, which many nodes do at once, and the backoff alone is too short to
-/// keep them all apart.
+/// keep them all apart. It looks this often too once news may go, since its own move wakes it for
+/// nothing else.
 pub const NEWS_SPREAD_US: i64 = 10_000_000;
 /// A summary or a request, which asks for what a node lacks, waits up to this long once due,
 /// drawn once. Nodes that cannot hear each other often answer one packet together, and the
@@ -140,6 +141,19 @@ impl Access {
         self.after_quiet(repair.map_or(due, |repair| repair.min(due)))
     }
 
+    /// When to look for news again at local time `now`, with none held: when it may next go, and
+    /// then every [`NEWS_SPREAD_US`].
+    #[must_use]
+    pub fn look_for_news(&self, now: i64) -> Option<i64> {
+        let (at, spread) = self.own?;
+        let from = at - spread + NEWS_US;
+        Some(if from > now {
+            from
+        } else {
+            now + NEWS_SPREAD_US
+        })
+    }
+
     /// When a transmission due at local time `at` may go: after the rest, and once the hour
     /// has room for the longest packet.
     #[must_use]
@@ -238,6 +252,16 @@ mod tests {
             NOW + FLOOR_US,
             "the floor does not wait for it"
         );
+    }
+
+    #[test]
+    fn a_node_looks_for_news_when_it_may_go_and_then_now_and_again() {
+        let mut access = Access::default();
+        assert_eq!(access.look_for_news(NOW), None);
+        access.sent(NOW, 40, Some(3_000_000));
+        let from = NOW + NEWS_US - 3_000_000;
+        assert_eq!(access.look_for_news(NOW + 1), Some(from));
+        assert_eq!(access.look_for_news(from), Some(from + NEWS_SPREAD_US));
     }
 
     #[test]

@@ -2,7 +2,8 @@
 //! than in slots. These hold the scheme to what it was built for, a message's latency, and to
 //! what it risks, packets lost when two nodes send at once.
 
-use octowhere_node::{Command, view::Text};
+use octowhere_mesh::packet::Quality;
+use octowhere_node::{Command, Fix, view::Text};
 use octowhere_sim::{Config, Link, Sim, UTC0_S, grouped};
 
 /// `count` nodes of one group, all in reach of each other or each only of the next in a `line`,
@@ -174,4 +175,29 @@ fn a_chain_keeps_one_clock_to_seconds() {
         let spread = (at.iter().max().unwrap() - at.iter().min().unwrap()) as f64 / 1e6;
         assert!(spread < 3.0, "seed {seed}: {spread} s, at {at:?}");
     }
+}
+
+/// A few members walking, whose own moves are most of the news, send it at the pace of news and
+/// not a round apart.
+#[test]
+fn walking_members_send_their_positions_at_the_pace_of_news() {
+    let mut sim = group(3, 4, false);
+    let before = sim.recorded().len();
+    for second in 0..30 * 60 {
+        let stamp = (sim.utc_us() / 1_000_000) as u32;
+        for node in 0..3 {
+            let fix = Fix {
+                // About 1.4 m further on.
+                latitude: 533_000_000 + second * 126 + node as i32 * 5_000,
+                longitude: -62_600_000,
+                stamp,
+                quality: Quality::Autonomous,
+                hdop_milli: Some(1_000),
+            };
+            sim.set_fix(node, Some(fix), true);
+        }
+        sim.run_for(1);
+    }
+    let apart = 30.0 * 60.0 * 3.0 / (sim.recorded().len() - before) as f64;
+    assert!((18.0..32.0).contains(&apart), "a packet every {apart:.1} s");
 }

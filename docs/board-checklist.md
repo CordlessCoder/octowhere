@@ -75,7 +75,7 @@ To hear all twelve sounds, flash one board with `--features sound-demo` and pres
 
 ## 5. Outdoors, with a fix
 
-- [ ] Walk about 50 m from A with B and back. B's mark on A's member face follows, about every 45 s.
+- [ ] Walk about 50 m from A with B and back. B's mark on A's member face follows, about every 25 s.
 - [ ] Each member face puts the other in the right direction. `ALL MEMBERS` answers a finger at its
       edge.
 - [ ] Calibrate the compass and restart. The calibration is kept, and the heading is right. Try it

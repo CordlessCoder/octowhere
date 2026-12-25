@@ -122,7 +122,10 @@ the channel is clear (`octowhere-node`'s `access`).
 - **News found overdue** waits a time drawn up to 10 s (owner, 2026-12-24). A node looks for news
   only when it wakes, at a packet heard or a round's end, and those come to many nodes at once:
   in the simulator, 32 nodes in reach, each moving every 30 s, lost 16.6% of receptions without
-  the draw, and 0.9% with it.
+  the draw, and 0.9% with it. Its own move wakes nothing, so once news may go it also wakes to look
+  every 10 s. Without that a walking member's position went out at each round's end: in groups of 3
+  to 32 in reach the positions held were 23 s old at the median and 45 s at p95, and with it 13 and
+  26. Each of those nodes sends a packet about every 25 s, 0.4% of the time, twice as often as before.
 - **The backoff.** Once due, a packet waits a random 0 to 31 steps of 10 ms, listening. A packet
   heard meanwhile ends the wait, and the node looks again at what is due, since the cancel rule
   below may have taken its news. At the end of the wait it checks the channel, and sends at once

@@ -1309,7 +1309,11 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
         if at > now {
             // A packet heard, a new round, a flood settling or a relay unheard can change what
             // is due.
-            let wake = [self.settle, self.relays.next()]
+            let look = match holding.news {
+                true => None,
+                false => self.access.look_for_news(now),
+            };
+            let wake = [self.settle, self.relays.next(), look]
                 .into_iter()
                 .flatten()
                 .fold(at.min(round_ends), i64::min);
