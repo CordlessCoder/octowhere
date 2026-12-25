@@ -85,6 +85,10 @@ impl Stage {
                 self.sheet.set(false);
                 self.find(device);
             }
+            group::Exit::Face => {
+                self.page = None;
+                self.sheet.set(false);
+            }
             group::Exit::Request(key) => {
                 // Checked as it is tapped: the request it names, ended or not, or none.
                 let Some(id) = self.events.removal(key).map(|event| event.id) else {

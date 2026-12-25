@@ -347,6 +347,12 @@ fn all_members_opens_the_list_with_and_without_a_fix() {
         driver.wait(300_000);
         assert!(driver.stage.group_text().any(|text| text == "MEMBERS"));
         assert_eq!(driver.stage.member(), selected);
+        // BACK leads where it came from.
+        driver.tap(Point::new(130, 140));
+        driver.settle();
+        assert!(driver.stage.page().is_none());
+        assert_eq!(driver.stage.panel_offset(), 0);
+        assert_eq!(driver.stage.screen(), Screen::Members);
     }
 }
 

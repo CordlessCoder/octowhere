@@ -512,7 +512,7 @@ impl Stage {
             Some(Tap::Members) => {
                 self.sheet.set(true);
                 self.open_page(
-                    Page::Group(Flow::members()),
+                    Page::Group(Flow::all_members()),
                     From::Button(members::button(&self.members_context(now), point)),
                     now,
                 );

@@ -397,12 +397,16 @@ pub enum Exit {
     Write(Thread),
     /// FIND: the member with this device, on the member face.
     Find([u8; 8]),
+    /// Back to the face they opened from.
+    Face,
 }
 
 /// The group screens, opened from the panel.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Flow {
     screen: Screen,
+    /// The member list opened from the member face, and goes back there.
+    from_face: bool,
 }
 
 impl Flow {
@@ -411,6 +415,7 @@ impl Flow {
     pub fn group() -> Self {
         Self {
             screen: Screen::Hub,
+            from_face: false,
         }
     }
 
@@ -425,6 +430,16 @@ impl Flow {
     pub fn members() -> Self {
         Self {
             screen: Screen::Members(Roster::default()),
+            from_face: false,
+        }
+    }
+
+    /// The group's members, as the member face's ALL MEMBERS opens them.
+    #[must_use]
+    pub fn all_members() -> Self {
+        Self {
+            from_face: true,
+            ..Self::members()
         }
     }
 
@@ -433,6 +448,7 @@ impl Flow {
     pub fn leave() -> Self {
         Self {
             screen: Screen::Leave { from: From::Hub },
+            from_face: false,
         }
     }
 
@@ -445,6 +461,7 @@ impl Flow {
                 asked: None,
                 back: None,
             },
+            from_face: false,
         }
     }
 
@@ -571,6 +588,7 @@ impl Flow {
                             from: From::Hub,
                         }),
                         Some(_) if tapped(HUB_ACTIONS[0]) => {
+                            self.from_face = false;
                             Some(Screen::Members(Roster::default()))
                         }
                         Some(_) if tapped(HUB_ACTIONS[1]) => Some(Screen::PairOptions),
@@ -603,6 +621,9 @@ impl Flow {
                 roster.follow(mesh.group.as_ref());
                 let Roster { scroll, order } = roster;
                 if tapped(NAV_HIT) {
+                    if self.from_face {
+                        return Exit::Face;
+                    }
                     Some(Screen::Hub)
                 } else {
                     scroll

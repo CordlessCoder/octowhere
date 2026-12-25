@@ -439,6 +439,24 @@ fn joining_from_a_group_leaves_it_first() {
 }
 
 #[test]
+fn leaving_without_a_radio_promises_to_tell_nobody() {
+    let mut driver = hub(Some(8));
+    sim(&mut driver).view_mut().radio = false;
+    driver.wait(100_000);
+    tap(&mut driver, 233, 247);
+    tap(&mut driver, 310, 353);
+    assert!(
+        shows(&driver, "NO RADIO TO TELL THE OTHERS"),
+        "{:?}",
+        shown(&driver)
+    );
+    tap(&mut driver, 233, 353);
+    accept(&mut driver);
+    driver.wait(300_000);
+    assert!(shows(&driver, "NO RADIO / OTHERS STILL LIST IT"));
+}
+
+#[test]
 fn a_failed_leave_keeps_the_group() {
     let mut driver = hub(Some(8));
     driver.mesh.as_mut().unwrap().store_fails = true;
