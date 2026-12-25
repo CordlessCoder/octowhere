@@ -190,7 +190,7 @@ pub const SCENES: &[Scene] = &[
     },
     Scene {
         name: "motion",
-        about: "every sequence of cuts: a page change, the clock's build, a notice arriving and opening, a finished pairing and the calibration's ring",
+        about: "every sequence of cuts: the slabs between pages, settings and events, an opening setting, the faces building in, a notice, a message sent, a finished pairing, the calibration's ring, a member removed and power off",
         run: motion,
         captioned: true,
     },
@@ -1262,35 +1262,58 @@ fn motion(driver: &mut Driver) {
     page_left(driver, ms(250));
     driver.wait(ms(1_200));
 
-    say("PWR RESTS THE SCREEN. WAKING, THE CLOCK BUILDS IN FROM BARS.");
-    for _ in 0..2 {
-        press(driver, Button::Power, Key::Short);
-        driver.wait(ms(1_600));
-        press(driver, Button::Power, Key::Short);
-        driver.wait(ms(1_800));
+    say("THE SAME SLAB BRINGS SETTINGS DOWN, AND CHANGES THEIR PAGES.");
+    drop_settings(driver, ms(450));
+    driver.wait(ms(900));
+    page_left(driver, ms(250));
+    driver.wait(ms(900));
+    page_right(driver, ms(250));
+    driver.wait(ms(900));
+    say("A ROW TAKES THE PANEL TO OPEN, AND FLICKERS ON THE WAY BACK.");
+    for (x, y) in [(233, 190), (233, 265)] {
+        slow_tap(driver, x, y);
+        driver.wait(ms(1_100));
+        slow_tap(driver, 120, 120);
+        driver.wait(ms(900));
     }
+    driver.swipe(Point::new(233, 420), Point::new(233, 80), ms(250));
+    driver.wait(ms(1_100));
 
-    say("A MESSAGE FLICKERS IN. A TAP FLOODS THE PANEL AND OPENS IT.");
-    let now = driver.now();
-    let own = mesh(driver)
-        .view()
-        .group
-        .as_ref()
-        .map_or(0, |group| group.own);
-    mesh(driver).arrive(
-        Arrival {
-            from: 1,
-            to: Some(own),
-            text: "Where are you?",
-            ago: 0,
-            carriage: Carriage::Received,
-            unread: true,
-        },
-        now,
-    );
+    say("EVENTS COME UP THE SAME WAY, AND MESSAGES ACROSS.");
+    driver.swipe(Point::new(233, 430), Point::new(233, 120), ms(450));
+    driver.wait(ms(1_000));
+    page_left(driver, ms(250));
+    driver.wait(ms(1_000));
+    driver.swipe(Point::new(233, 60), Point::new(233, 400), ms(250));
+    driver.wait(ms(1_100));
+
+    say("PWR RESTS THE SCREEN. WAKING, THE CLOCK BUILDS IN FROM BARS.");
+    wake_again(driver);
+    wake_again(driver);
+    say("THE MEMBERS SCAN OUT, AND THE COMPASS CLOSES INTO ITS DIAL.");
+    page_right(driver, ms(250));
+    driver.wait(ms(900));
+    wake_again(driver);
+    page_right(driver, ms(250));
+    driver.wait(ms(900));
+    wake_again(driver);
+    page_right(driver, ms(250));
+    driver.wait(ms(900));
+
+    say("A MESSAGE FLICKERS IN, AND OUT AGAIN IF IT IS LEFT.");
+    ask_where(driver, "Are you far?");
+    driver.wait(ms(6_200));
+    say("A TAP FLOODS THE PANEL AND OPENS IT.");
+    ask_where(driver, "Where are you?");
     driver.wait(ms(1_800));
     slow_tap(driver, 233, 360);
-    driver.wait(ms(2_000));
+    driver.wait(ms(1_500));
+    say("SENT, A MESSAGE TAKES THE PANEL FROM ITS BUTTON.");
+    slow_tap(driver, 233, 426);
+    slow_tap(driver, 233, 212);
+    driver.wait(ms(900));
+    slow_tap(driver, 306, 391);
+    driver.wait(ms(1_600));
 
     say("PAIRING. ONCE BOTH DEVICES HAVE STORED IT, A TICK TAKES THE PANEL.");
     driver.stage = Stage::new(PeripheralState {
@@ -1315,7 +1338,10 @@ fn motion(driver: &mut Driver) {
     driver.wait(ms(2_200));
 
     say("CALIBRATING, THE RING FILLS WITH THE PERCENTAGE, THEN CLOSES INTO THE DIAL.");
-    driver.stage = Stage::new(PeripheralState::default());
+    driver.stage = Stage::new(PeripheralState {
+        timeout: Timeout::Never,
+        ..PeripheralState::default()
+    });
     driver.stage.show(Screen::Compass);
     driver.sensors(dublin());
     driver.motion(calibrating(0));
@@ -1324,6 +1350,59 @@ fn motion(driver: &mut Driver) {
     driver.wait(ms(300));
     driver.motion(facing(212.0));
     driver.wait(ms(2_000));
+
+    say("A SLIDE THAT GIVES SOMETHING UP TAKES THE PANEL IN ITS COLOUR.");
+    grouped(driver, false);
+    open_settings(driver);
+    page_left(driver, ms(300));
+    slow_tap(driver, 233, 190);
+    slow_tap(driver, 159, 353);
+    slow_tap(driver, 233, 380);
+    driver.wait(ms(400));
+    slow_tap(driver, 233, 386);
+    driver.wait(ms(500));
+    driver.swipe(Point::new(110, 372), Point::new(350, 372), ms(500));
+    driver.wait(ms(2_000));
+
+    say("POWER OFF, IT SHUTS.");
+    press(driver, Button::Power, Key::Long);
+    driver.wait(ms(900));
+    driver.swipe(Point::new(113, 258), Point::new(400, 258), ms(500));
+    driver.wait(ms(1_500));
+}
+
+/// Drags the settings down over the face.
+fn drop_settings(driver: &mut Driver, over: Micros) {
+    driver.swipe(Point::new(233, 80), Point::new(233, 420), over);
+}
+
+/// Rests the screen and wakes it.
+fn wake_again(driver: &mut Driver) {
+    press(driver, Button::Power, Key::Short);
+    driver.wait(ms(1_200));
+    press(driver, Button::Power, Key::Short);
+    driver.wait(ms(1_800));
+}
+
+/// A private message to this device from a member.
+fn ask_where(driver: &mut Driver, text: &str) {
+    let now = driver.now();
+    let own = mesh(driver)
+        .view()
+        .group
+        .as_ref()
+        .map_or(0, |group| group.own);
+    mesh(driver).arrive(
+        Arrival {
+            from: 1,
+            to: Some(own),
+            text,
+            ago: 0,
+            carriage: Carriage::Received,
+            unread: true,
+        },
+        now,
+    );
 }
 
 /// Waits until the pairing reaches a phase, for at most a minute.
