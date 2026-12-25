@@ -18,7 +18,7 @@ use octowhere_ui::{
         stage::{Input, Motion, Sensors, Stage},
     },
 };
-use octowhere_ui_script::Driver;
+use octowhere_ui_script::{Driver, FRAME};
 
 const SECOND: u64 = 1_000_000;
 const DUBLIN: (i32, i32) = (533_498_000, -62_603_000);
@@ -614,4 +614,26 @@ fn a_cover_on_the_member_face_goes_to_the_clock() {
     driver.cover();
     driver.settle();
     assert_eq!(driver.stage.screen(), Screen::Clock);
+}
+
+/// The mesh dates what it hears by its own reading of the clock, so a packet can come out later
+/// than the step that first shows it.
+#[test]
+fn news_from_after_the_step_leaves_the_face_kept() {
+    let mut driver = Driver::on(Screen::Members);
+    driver.wait(SECOND);
+    let now = driver.now();
+    let mut members = [None; IDS as usize];
+    members[0] = Some(member(now));
+    members[1] = Some(MemberView {
+        device: [1; 8],
+        heard: Some((now + FRAME) as i64 + 400),
+        ..member(now)
+    });
+    driver.stage.set_mesh(MeshView {
+        radio: true,
+        group: Some(GroupView { own: 0, members }),
+        ..MeshView::default()
+    });
+    driver.wait(SECOND);
 }

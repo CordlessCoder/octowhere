@@ -419,11 +419,15 @@ impl Stage {
             && from.selected == self.member
     }
 
-    /// Builds the member face it kept again, and checks it came out the same.
+    /// Builds the member face it kept again, and checks it came out the same. The one kept may
+    /// be due sooner: news dated after the step it was built in counted as of that step.
     #[cfg(debug_assertions)]
     pub(super) fn check_kept_members(&mut self, now: Micros) {
         let mut list = self.members_spare.take().unwrap_or_else(new_list);
         let member = members::build(&self.members_context(now), &self.renderer, &mut list);
+        if let Some(due) = self.members_list.as_ref().and_then(|kept| kept.due()) {
+            list.changes_at(due);
+        }
         debug_assert!(
             self.members_list.as_deref() == Some(&*list) && member == self.member,
             "the member face changed while what it is built from did not"
