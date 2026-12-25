@@ -4,6 +4,7 @@
 
 use octowhere_mesh::{
     members::Name,
+    messages::{self, Message},
     packet::{Builder, Header, MAX_PACKET, Source, Timebase},
     schedule::{GUARD_US, REPEAT_US, ROUND_US, round_at},
     seal::{self, Key, SIV_LEN},
@@ -362,4 +363,52 @@ fn a_replayed_packet_from_the_root_does_not_set_a_clock() {
     clock_after_replay(Replay::FromTheRoot, true);
     clock_after_replay(Replay::FromTheRoot, false);
     clock_after_replay(Replay::RecentFromTheRoot, true);
+}
+
+/// Texts are printable ASCII, which is what the screens lay out. A member's node sends nothing
+/// else, but its message stays with its neighbours for a day, so one that stopped the screens
+/// would stop them again after every restart.
+#[test]
+fn a_text_the_screens_cannot_lay_out_is_not_shown() {
+    let mut sim = group(3, 83, |_| Config::default());
+    let channel = last_sent(&sim, 0).channel;
+    sim.power_off(2);
+    let faulty = grouped(3, 0).swap_remove(2).me;
+    let radio = sim.add_radio();
+    sim.link(radio, 0, Some(Link::default()));
+    let (key, _) = sim.key(0).expect("node 0 is in the group");
+    let public = grouped(1, 0).swap_remove(0).me.public();
+    let pairwise = messages::pairwise(&faulty, &public).expect("an honest device's key");
+    let now = (sim.utc_us() / 1_000_000) as u32;
+    let text = |text: &str| [&[messages::kind::TEXT], text.as_bytes()].concat();
+    let messages = [
+        Message::to_group(2, 1, 0, now, &text("Réunion à 5h")),
+        Message::private(2, 0, 2, 1, now, &text("Réunion à 5h"), &pairwise),
+        Message::to_group(2, 3, 2, now, &text("Meet at 5")),
+        Message::private(2, 0, 4, 3, now, &text("Meet at 6"), &pairwise),
+    ];
+    let mut packet = [0; MAX_PACKET];
+    let header = Header::new(
+        2,
+        Timebase {
+            source: Source::Node(0),
+            hops: 1,
+        },
+        sim.utc_us(),
+    );
+    let mut builder = Builder::new(&mut packet[SIV_LEN..], &header);
+    for message in messages {
+        builder
+            .message(&message.expect("a message"))
+            .expect("it fits");
+    }
+    let plain_len = builder.finish();
+    let len = seal::seal(&key, &mut packet, plain_len);
+    let round = round_at(sim.utc_us()) + 1;
+    run_into(&mut sim, round);
+    sim.transmit(radio, &packet[..len], channel);
+    sim.run_for(10);
+    let shown = sim.messages(0);
+    let texts: Vec<&str> = shown.iter().map(|message| message.text()).collect();
+    assert_eq!(texts, ["Meet at 5", "Meet at 6"]);
 }

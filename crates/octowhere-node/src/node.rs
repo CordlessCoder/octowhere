@@ -17,7 +17,7 @@ use octowhere_mesh::{
     members::{Gone, Group, Member, Name, PUBLIC_LEN, Requests, fingerprint},
     messages::{
         self, BODY_MAX, Insert, Message, Pairwise, SETTLE_US, Sequence, Store, Summaries, TEXT_MAX,
-        To, kind,
+        To, is_text, kind,
     },
     packet::{Entry, Hdop, Header, MAX_PACKET, Plain, Quality, Record, Sealing, Source, Timebase},
     pair::{Done, End, Identity, MAX_FRAME, Pairing, Phase, Role},
@@ -2685,7 +2685,7 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
         match message.to() {
             To::Group => {
                 let read = match message.body().split_first() {
-                    Some((&kind::TEXT, text)) => Some((MessageKind::Text, text)),
+                    Some((&kind::TEXT, text)) if is_text(text) => Some((MessageKind::Text, text)),
                     Some((&kind::HELP, _)) => {
                         Some((MessageKind::Help, MessageKind::HELP.as_bytes()))
                     }
@@ -2696,7 +2696,7 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
                 };
                 let Some((kind, text)) = read else {
                     if origin != own {
-                        info!("[MSG] from {} to all, kind unknown", origin);
+                        info!("[MSG] from {} to all, kind unknown or malformed", origin);
                     }
                     return Arrival::Done;
                 };
@@ -2750,7 +2750,7 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
                     return Arrival::Done;
                 };
                 match plain.split_first() {
-                    Some((&kind::TEXT, text)) => {
+                    Some((&kind::TEXT, text)) if is_text(text) => {
                         info!("[MSG] from {} to this device: {}", origin, Ascii(text));
                         let at = self.local_at(message.stamp());
                         let peer = self.peer(origin, message.stamp());
@@ -2807,7 +2807,7 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
                         });
                     }
                     Some((&kind, _)) => {
-                        warn!("[MSG] from {}, kind {} unknown", origin, kind);
+                        warn!("[MSG] from {}, kind {} unknown or malformed", origin, kind);
                     }
                     None => return Arrival::Done,
                 }
