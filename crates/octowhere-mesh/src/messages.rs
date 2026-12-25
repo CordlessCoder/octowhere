@@ -44,6 +44,10 @@ pub mod kind {
     pub const KEY: u8 = 3;
     /// The destination was removed from the group.
     pub const REMOVED: u8 = 4;
+    /// A call for help to the whole group. Each member's device acknowledges it.
+    pub const HELP: u8 = 5;
+    /// The end of the sender's calls for help before it, to the whole group.
+    pub const HELP_OVER: u8 = 6;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

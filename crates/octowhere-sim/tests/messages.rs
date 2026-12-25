@@ -3,7 +3,7 @@
 
 use octowhere_node::{
     Command,
-    view::{Carriage, MessageView, Text},
+    view::{Carriage, MessageKind, MessageView, Text},
 };
 use octowhere_sim::{Config, Link, Sim, UTC0_S, grouped};
 
@@ -231,4 +231,69 @@ fn a_private_message_goes_only_to_the_device_it_was_written_to() {
     assert_eq!(sim.count(0, "is another device now; not sent"), 1);
     assert_eq!(message(&sim, 0, "Not for you."), None);
     assert_eq!(carriage(&sim, 0, "For you."), Some(Carriage::Queued));
+}
+
+/// How many calls for help node `node` shows open from member `from`.
+fn calls(sim: &Sim, node: usize, from: u8) -> usize {
+    sim.messages(node)
+        .calls()
+        .filter(|call| call.from == from)
+        .count()
+}
+
+/// The far end of a line hears a call its caller cannot reach directly, and its
+/// acknowledgement comes back the same way.
+#[test]
+fn a_call_for_help_reaches_every_member_and_says_which() {
+    let mut sim = line(16);
+    sim.command(0, Command::Help);
+    let known = sim.run_while_not(20 * 60, |sim| {
+        message(sim, 0, "HELP").is_some_and(|call| call.reached == 0b110)
+    });
+    assert!(known, "after {} s", sim.now_s());
+    assert_eq!([calls(&sim, 1, 0), calls(&sim, 2, 0)], [1, 1]);
+    let theirs = message(&sim, 2, "HELP").unwrap();
+    assert_eq!((theirs.kind, theirs.unread), (MessageKind::Help, false));
+
+    sim.command(0, Command::HelpOver);
+    let over = sim.run_while_not(20 * 60, |sim| (0..3).all(|node| calls(sim, node, 0) == 0));
+    assert!(over, "after {} s", sim.now_s());
+}
+
+/// The caller's device finds its own call again after a restart, with who had it, and so does a
+/// device that was off when it was made.
+#[test]
+fn a_call_for_help_outlives_a_restart() {
+    let mut sim = group(3, 17);
+    sim.power_off(2);
+    sim.command(0, Command::Help);
+    let known = sim.run_while_not(20 * 60, |sim| {
+        message(sim, 0, "HELP").is_some_and(|call| call.reached == 0b010)
+    });
+    assert!(known, "after {} s", sim.now_s());
+    sim.restart(0);
+    sim.restart(2);
+    let back = sim.run_while_not(60 * 60, |sim| {
+        message(sim, 0, "HELP").is_some_and(|call| call.reached == 0b110) && calls(sim, 2, 0) == 1
+    });
+    assert!(back, "after {} s", sim.now_s());
+    assert_eq!(calls(&sim, 0, 0), 1);
+}
+
+/// Calling twice leaves one call open, and one word ends both.
+#[test]
+fn the_latest_call_for_help_stands_for_the_ones_before() {
+    let mut sim = group(2, 18);
+    sim.command(0, Command::Help);
+    sim.command(0, Command::Help);
+    let both = |sim: &Sim| {
+        let held = sim.messages(1);
+        let helps = held.iter().filter(|held| held.kind == MessageKind::Help);
+        helps.count() == 2
+    };
+    assert!(sim.run_while_not(10 * 60, both), "after {} s", sim.now_s());
+    assert_eq!(calls(&sim, 1, 0), 1);
+    sim.command(0, Command::HelpOver);
+    let over = sim.run_while_not(10 * 60, |sim| calls(sim, 1, 0) == 0);
+    assert!(over, "after {} s", sim.now_s());
 }

@@ -37,9 +37,9 @@ use crate::{
     removals::Removals,
     unsaved::{Due, Unsaved},
     view::{
-        Answer, Decline, GroupView, MemberView, MeshView, MessagesView, PairingView, Position,
-        RecoveryPhase, RecoveryView, Refusal, Refused, RemovalStage, RemovalView, RemovalsView,
-        Request, Text, Thread, Unremovable,
+        Answer, Decline, GroupView, MemberView, MeshView, MessageKind, MessagesView, PairingView,
+        Position, RecoveryPhase, RecoveryView, Refusal, Refused, RemovalStage, RemovalView,
+        RemovalsView, Request, Text, Thread, Unremovable,
     },
 };
 
@@ -121,6 +121,10 @@ pub enum Command {
         device: [u8; 8],
         text: Text,
     },
+    /// Calls the whole group for help.
+    Help,
+    /// Tells the group that this device's call for help is over.
+    HelpOver,
     /// Counts the message this device numbered so as read.
     Read(u32),
     /// Removes the member with this id from the group.
@@ -229,6 +233,8 @@ impl From<Request> for Command {
                 to: Thread::Member(id, device),
                 text,
             } => Self::SendDevice { id, device, text },
+            Request::Help => Self::Help,
+            Request::HelpOver => Self::HelpOver,
             Request::Read(id) => Self::Read(id),
             Request::Remove { id, device } => Self::RemoveDevice { id, device },
             Request::Keep { key } => Self::KeepKey(key),
@@ -1029,6 +1035,8 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
                 self.shown.answer(Answer::Renamed(saved));
             }
             Command::Send { to, text } => self.queue_text(to, text),
+            Command::Help => self.queue_call(MessageKind::Help),
+            Command::HelpOver => self.queue_call(MessageKind::HelpOver),
             Command::SendDevice { id, device, text } => {
                 if self.holds(id, device) {
                     self.queue_text(Some(id), text);
@@ -2525,12 +2533,60 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
         let peer = destination
             .and_then(|id| group.member(id))
             .map(|member| (fingerprint(&member.public), member.name));
-        outgoing.shown = self
-            .inbox
-            .queue(own, destination, text.as_bytes(), self.time.now(), peer);
+        outgoing.shown = self.inbox.queue(
+            MessageKind::Text,
+            own,
+            destination,
+            text.as_bytes(),
+            self.time.now(),
+            peer,
+        );
         _ = self.outbox.push_back(outgoing);
         info!("[MSG] queued to {:?}: {}", to, Ascii(text.as_bytes()));
         self.show_messages();
+    }
+
+    /// Queues a call for help to the group, or its end.
+    fn queue_call(&mut self, call: MessageKind) {
+        let Some(group) = &self.group else {
+            warn!("[HELP] in no group to call");
+            return;
+        };
+        let (kind, text) = match call {
+            MessageKind::Text => return,
+            MessageKind::Help => (kind::HELP, MessageKind::HELP),
+            MessageKind::HelpOver => (kind::HELP_OVER, MessageKind::HELP_OVER),
+        };
+        let own = group.own();
+        if self.outbox.is_full() {
+            warn!("[HELP] the outbox is full");
+            return;
+        }
+        let mut outgoing = Outgoing::new(To::Group, None, &[kind]);
+        outgoing.shown = self
+            .inbox
+            .queue(call, own, None, text.as_bytes(), self.time.now(), None);
+        _ = self.outbox.push_back(outgoing);
+        info!("[HELP] queued {}", text);
+        self.show_messages();
+    }
+
+    /// Queues the acknowledgement of `message` to its origin.
+    fn acknowledge(&mut self, message: &Message) {
+        let origin = message.origin();
+        let mut ack = [kind::ACK, 0, 0, 0, 0];
+        ack[1..].copy_from_slice(&message.seq().to_be_bytes());
+        if self
+            .outbox
+            .push_back(Outgoing::new(To::Member(origin), None, &ack))
+            .is_err()
+        {
+            warn!(
+                "[MSG] the outbox is full; {}/{} goes unacknowledged",
+                origin,
+                message.seq()
+            );
+        }
     }
 
     /// Posts each message waiting in the outbox, in order, until one has to wait.
@@ -2622,8 +2678,18 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
         let origin = message.origin();
         match message.to() {
             To::Group => {
-                match message.body().split_first() {
-                    Some((&kind::TEXT, text)) => {
+                let read = match message.body().split_first() {
+                    Some((&kind::TEXT, text)) => Some((MessageKind::Text, text)),
+                    Some((&kind::HELP, _)) => {
+                        Some((MessageKind::Help, MessageKind::HELP.as_bytes()))
+                    }
+                    Some((&kind::HELP_OVER, _)) => {
+                        Some((MessageKind::HelpOver, MessageKind::HELP_OVER.as_bytes()))
+                    }
+                    _ => None,
+                };
+                match read {
+                    Some((kind, text)) => {
                         if origin != own {
                             info!("[MSG] from {} to all: {}", origin, Ascii(text));
                         }
@@ -2632,6 +2698,7 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
                             .then(|| self.peer(origin, message.stamp()))
                             .flatten();
                         self.inbox.arrived(
+                            kind,
                             message.name(),
                             own,
                             None,
@@ -2640,9 +2707,14 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
                             text,
                             peer,
                         );
+                        if kind == MessageKind::Help && origin != own {
+                            self.acknowledge(message);
+                        }
                     }
-                    _ if origin != own => info!("[MSG] from {} to all, kind unknown", origin),
-                    _ => {}
+                    None if origin != own => {
+                        info!("[MSG] from {} to all, kind unknown", origin);
+                    }
+                    None => {}
                 }
                 Arrival::Done
             }
@@ -2673,6 +2745,7 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
                         let at = self.local_at(message.stamp());
                         let peer = self.peer(origin, message.stamp());
                         self.inbox.arrived(
+                            MessageKind::Text,
                             message.name(),
                             own,
                             Some(own),
@@ -2728,19 +2801,7 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
                     }
                     None => return Arrival::Done,
                 }
-                let mut ack = [kind::ACK, 0, 0, 0, 0];
-                ack[1..].copy_from_slice(&message.seq().to_be_bytes());
-                if self
-                    .outbox
-                    .push_back(Outgoing::new(To::Member(origin), None, &ack))
-                    .is_err()
-                {
-                    warn!(
-                        "[MSG] the outbox is full; {}/{} goes unacknowledged",
-                        origin,
-                        message.seq()
-                    );
-                }
+                self.acknowledge(message);
                 Arrival::Done
             }
             // This device's own private message, back from another member after a restart.
@@ -2769,6 +2830,7 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
                         .filter(|member| member.public == public)
                         .map(|member| (fingerprint(&public), member.name));
                     self.inbox.arrived(
+                        MessageKind::Text,
                         message.name(),
                         own,
                         Some(dest),

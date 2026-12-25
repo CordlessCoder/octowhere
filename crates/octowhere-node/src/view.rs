@@ -384,6 +384,24 @@ pub enum Carriage {
     Received,
 }
 
+/// What a message is.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[repr(u8)]
+pub enum MessageKind {
+    #[default]
+    Text,
+    /// A call for help, to the group.
+    Help,
+    /// The end of its sender's calls for help before it, to the group.
+    HelpOver,
+}
+
+impl MessageKind {
+    /// What a call shows as its text.
+    pub const HELP: &str = "HELP";
+    pub const HELP_OVER: &str = "Help is over.";
+}
+
 /// A message this device can read: one of its own, one to the whole group, or one to it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(C)]
@@ -406,6 +424,9 @@ pub struct MessageView {
     /// The other member's name when the message was taken, which names it once it is no
     /// member.
     peer_name: [u8; NAME_LEN],
+    pub kind: MessageKind,
+    /// The members whose devices acknowledged this device's call for help, as a set of ids.
+    pub reached: u32,
     pub carriage: Carriage,
     /// Arrived and not yet read.
     pub unread: bool,
@@ -431,6 +452,8 @@ impl MessageView {
             peer: [0; 8],
             peer_name_len: 0,
             peer_name: [0; NAME_LEN],
+            kind: MessageKind::Text,
+            reached: 0,
             carriage: Carriage::Queued,
             unread: false,
             recovered: false,
@@ -442,6 +465,15 @@ impl MessageView {
     #[must_use]
     pub fn text(&self) -> &str {
         core::str::from_utf8(&self.text[..usize::from(self.len)]).unwrap_or_default()
+    }
+
+    /// Whether its sender made it after `other`, of the same sender's.
+    fn follows(&self, other: &Self) -> bool {
+        if self.seq != 0 && other.seq != 0 {
+            self.seq > other.seq
+        } else {
+            self.id > other.id
+        }
     }
 
     /// The conversation it belongs to, seen from member `own`: the group, or the other member.
@@ -489,7 +521,7 @@ pub struct MessagesView {
 }
 
 // SAFETY: every field is an integer, an array of them, an `Option<u8>` or a `bool`, whose all-zero
-// value is valid, or a `Carriage`, whose zero is `Queued`.
+// value is valid, a `Carriage`, whose zero is `Queued`, or a `MessageKind`, whose zero is `Text`.
 unsafe impl Zeroable for MessageView {}
 // SAFETY: as above, and `len` 0 holds none.
 unsafe impl Zeroable for MessagesView {}
@@ -504,6 +536,19 @@ impl MessagesView {
 
     pub fn iter(&self) -> impl DoubleEndedIterator<Item = &MessageView> + Clone {
         self.messages[..usize::from(self.len)].iter()
+    }
+
+    /// The calls for help still open, oldest first: each sender's latest, until it says that
+    /// help is over or the message passes its horizon.
+    pub fn calls(&self) -> impl DoubleEndedIterator<Item = &MessageView> + Clone {
+        self.iter().filter(|call| {
+            call.kind == MessageKind::Help
+                && !self.iter().any(|other| {
+                    other.kind != MessageKind::Text
+                        && (other.from, other.peer) == (call.from, call.peer)
+                        && other.follows(call)
+                })
+        })
     }
 
     #[must_use]
@@ -607,6 +652,10 @@ pub enum Request {
         to: Thread,
         text: Text,
     },
+    /// Calls the whole group for help.
+    Help,
+    /// Tells the group that this device's call for help is over.
+    HelpOver,
     /// Counts the message this device numbered so as read.
     Read(u32),
     /// Removes the member at `id`, if it is still the device with this fingerprint.

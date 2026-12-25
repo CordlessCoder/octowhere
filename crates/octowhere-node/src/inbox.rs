@@ -11,7 +11,7 @@ use octowhere_mesh::{
 };
 
 use crate::notes::Notes;
-use crate::view::{At, Carriage, MessageView, MessagesView};
+use crate::view::{At, Carriage, MessageKind, MessageView, MessagesView};
 
 /// The other member of a message, by its device's fingerprint and its name.
 pub type Peer = Option<([u8; 8], members::Name)>;
@@ -108,9 +108,18 @@ impl<A: Allocator> Inbox<A> {
 
     /// Shows a message made here, queued at `at`, to `peer`'s device if it is private, and
     /// returns its number.
-    pub fn queue(&mut self, from: u8, to: Option<u8>, text: &[u8], at: At, peer: Peer) -> u32 {
+    pub fn queue(
+        &mut self,
+        kind: MessageKind,
+        from: u8,
+        to: Option<u8>,
+        text: &[u8],
+        at: At,
+        peer: Peer,
+    ) -> u32 {
         let id = self.number();
         let mut message = MessageView::new(id, at, from, to, text);
+        message.kind = kind;
         if let Some((device, name)) = peer {
             message.set_peer(device, name);
         }
@@ -154,12 +163,17 @@ impl<A: Allocator> Inbox<A> {
         });
     }
 
-    /// Member `by` acknowledged this device's message numbered `seq`.
+    /// Member `by` acknowledged this device's message numbered `seq`: a private one to it, or a
+    /// call for help.
     pub fn delivered(&mut self, own: u8, by: u8, seq: u32) {
         match self
             .by_name((own, seq))
-            .filter(|message| message.to == Some(by))
+            .filter(|message| message.to == Some(by) || message.kind == MessageKind::Help)
         {
+            Some(message) if message.kind == MessageKind::Help => {
+                message.reached |= 1 << by;
+                self.changed = true;
+            }
             Some(message) => {
                 message.carriage = Carriage::Delivered;
                 self.changed = true;
@@ -175,10 +189,12 @@ impl<A: Allocator> Inbox<A> {
 
     /// Shows a message that arrived: another member's, or after a restart this device's own,
     /// which another member carried. One stamped before this node had a timebase came back
-    /// after a restart, and counts as unread only past what was read of its sender.
+    /// after a restart, and counts as unread only past what was read of its sender. A call for
+    /// help is never unread: it stands on its own while it is open.
     #[expect(clippy::too_many_arguments)]
     pub fn arrived(
         &mut self,
+        kind: MessageKind,
         name: MessageId,
         own: u8,
         to: Option<u8>,
@@ -194,11 +210,17 @@ impl<A: Allocator> Inbox<A> {
         let recovered = self.since.is_none_or(|since| stamp < since);
         let mut message = MessageView::new(self.number(), at, origin, to, text);
         message.seq = seq;
+        message.kind = kind;
         if let Some((device, name)) = peer {
             message.set_peer(device, name);
         }
         message.recovered = recovered;
         if origin == own {
+            if kind == MessageKind::Help {
+                message.reached = (self.early_acks.iter())
+                    .filter(|&&(_, acked)| acked == seq)
+                    .fold(0, |reached, &(by, _)| reached | 1 << by);
+            }
             let acked = to.is_some_and(|to| self.early_acks.iter().any(|&ack| ack == (to, seq)));
             message.carriage = if acked {
                 Carriage::Delivered
@@ -207,8 +229,9 @@ impl<A: Allocator> Inbox<A> {
             };
         } else {
             message.carriage = Carriage::Received;
-            message.unread =
-                !recovered || peer.is_some_and(|(device, _)| self.notes.is_new(device, seq, stamp));
+            message.unread = kind == MessageKind::Text
+                && (!recovered
+                    || peer.is_some_and(|(device, _)| self.notes.is_new(device, seq, stamp)));
         }
         self.view.push(message);
         self.changed = true;
