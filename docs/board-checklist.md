@@ -82,6 +82,16 @@ To time the member face's cheaper drawing, check out `bench/member-face-draw` an
 --release --features member-face-bench`. Its `[FACE-BENCH]` lines give the old drawing and the new
 beside each other. Go back to `improvements` and flash again after it.
 
+To measure core 0's stack, check out `bench/stack-watermark` and flash both boards with `cargo run
+--release --features stack-watermark-bench`. Remove one from the group and pair it again with the
+member face opened in between, send a message each way, and call for help. The `[STACK]` line, every
+15 s, gives the deepest use so far and the stack's size.
+
+- [ ] The deepest use stays under about 50,000 bytes. The estimate is 43,000 with nothing for
+      interrupts. Above 70,000, tell what was on the screen when `deeper by` was not 0.
+
+Go back to `improvements` and flash both again after it.
+
 ## 5. Outdoors, with a fix
 
 - [ ] Walk about 50 m from A with B and back. B's mark on A's member face follows, about every 25 s.

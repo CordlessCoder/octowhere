@@ -59,7 +59,8 @@ initialization or peripheral mappings.
   Scenarios are its tests (`tests/scenarios.rs`), which read each node's log lines;
   `OCTOWHERE_SIM_LOG=1` prints them as they come. `tests/security.rs` stages the open items of
   the mesh's security review, with a recording of the air and a bare radio that replays or
-  forges packets. `tests/screens.rs` drives devices through
+  forges packets. `tests/bad_data` gives a node and its screens damaged and made-up packets,
+  pairings, NMEA and stored records. `tests/screens.rs` drives devices through
   their screens instead, each stage on `octowhere-ui-script`'s driver linked to its node
   (`MeshLink`). The simulators run it open-ended through its `air`: from the host's
   UTC, paced by the host's clock at up to 120 times, but at the host's pace while a finger or
@@ -826,11 +827,12 @@ errata workaround, are in [`docs/hardware-notes.md`](docs/hardware-notes.md).
 
 ## Memory
 
-- The internal heap is 192 KiB, from two `esp_alloc::heap_allocator!` calls in `main`: 72 KiB
+- The internal heap is 192 KiB, from two `esp_alloc::heap_allocator!` calls in `start`: 64 KiB
   in the RAM the second-stage bootloader frees after boot (`#[esp_hal::ram(reclaimed)]`), and
-  120 KiB as a static in `.bss`. Core 0's stack is whatever DRAM `.data` and `.bss` leave,
+  128 KiB as a static in `.bss`. Core 0's stack is whatever DRAM `.data` and `.bss` leave,
   119,556 bytes at `da41826`, 87,788 with the sound, which took 5,768, and 80,580 with the motion, help
-  and crash recovery (`71c88c4`); `_stack_end_cpu0` and `_stack_start_cpu0` in the ELF give it
+  and crash recovery (`71c88c4`), and 96,340 since the start-up left the tasks' polls (below);
+  `_stack_end_cpu0` and `_stack_start_cpu0` in the ELF give it
   exactly. The tasks' futures are statics, so the stack shrinks as they grow. It was about
   19 KiB with the whole heap in `.bss`, and the clock face overflowed it. The mesh's work took
   it to about 60 KB, and the radio task overflowed it from under a group screen. Tasks on
@@ -854,7 +856,16 @@ errata workaround, are in [`docs/hardware-notes.md`](docs/hardware-notes.md).
   `async_main`'s 15,840; keeping key messages in flash (`e1b7176`) took them to 14,864 and
   16,096, and contention (`a75dcfe`) the radio task's to 14,912, and pacing the repairs
   (`874d599`) to 15,328, and hearing relays as acknowledgements (`07b449c`) to 15,376. The clean-up took a pairing's copy of the group off its receive path,
-  so `Pairing::start_transfer` went from 5,344 to 320. This lists the largest frames, from the
+  so `Pairing::start_transfer` went from 5,344 to 320.
+  A value made in a poll and moved on takes room in that poll's frame and in the task's static
+  for as long as the task runs. So the firmware's `start` and the node's `Mesh::started` hold
+  what only the start-up needs, in frames of their own (18,688 and 10,272 bytes) that are gone
+  before the rest goes deep. That took `async_main`'s poll from 17,360 to 2,176 and the radio
+  task's from 15,600 to 6,016, and 24 KB off the statics. By the calls in the ELF, thread mode
+  now goes 16,896 bytes deep and the radio task 26,032 on top of it, about 43 KB of 96,340 with
+  nothing for interrupts or calls through pointers, against about 68 KB of 80,324 before. Not
+  yet measured on a board.
+  This lists the largest frames, from the
   root:
 
   ```text
@@ -880,11 +891,10 @@ errata workaround, are in [`docs/hardware-notes.md`](docs/hardware-notes.md).
   messages, 53,256 bytes each: the node's, the one it publishes into, and the stage's.
   Never add PSRAM to the global allocator, even as a fallback after the internal regions: a value
   holding an atomic could land there, and atomics in PSRAM break (owner).
-- The last 8,176 bytes of the 72 KiB region, from `0x3FCEB710`, are the ROM's stack for core 1 until
-  that core has started (esp-hal 1.3.0 leaves them out). So what the heap holds then has to end
-  below them. By the types' sizes it is about 48 KB with seven members, and 67 KB at the most, with
-  31 members and every key message kept.
-- esp-alloc serves the internal heap's two regions first fit, the 72 KiB one first, and grows a
+- The reclaimed region stays at 64 KiB. The 8,192 bytes from `0x3FCEB710`, just past it, are the
+  ROM's stack for core 1 until that core has started (esp-hal 1.3.0 leaves them out), and by the
+  types' sizes the heap can hold about 67 KB by then, with 31 members and every key message kept.
+- esp-alloc serves the internal heap's two regions first fit, the 64 KiB one first, and grows a
   block by allocating the new one and copying, so a large request needs that much contiguous
   room in one region. The start-up's identity held two 45,828-byte buffers for its title, and
   with them a raster that still had to grow left no room on 2026-10-03, which panicked both

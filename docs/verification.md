@@ -103,6 +103,8 @@ result can be repeated. `AGENTS.md` [lists them](../AGENTS.md#measurement-code).
   tested on the host. The panic handler, the watchdog and the memory the record waits in have never
   run on a board, and nor has the watchdog against a day's normal use, where a false alarm would
   restart a working device. The `crash-test` feature sets off each kind of crash.
+- **Core 0's stack** since the start-up's values left the tasks' polls, on the same date. By the
+  calls in the ELF it goes about 43 KB deep of 96 KB. `bench/stack-watermark` measures it.
 - **The motion of the same date.** The slabs between screens, the faces building in, the notices, the
   floods, the finished pairing, the calibration's ring, the start-up's new cuts, the way to the
   always-on face and power off have run only on the host. They are timed for 30 pictures a

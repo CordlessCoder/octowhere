@@ -189,18 +189,30 @@ until the feature set is complete, because profiling an incomplete firmware pric
     `bench/fault-draw` times each part (`fault-draw-bench`), and at start-up the row write
     alone.
 
+- Keep the settings through a power cut during a save. On the host, with ekv on a simulated flash
+  and the power cut at a random word while it saved without a break, about 0.6 % of the cuts left a
+  database that ekv would not mount, and the firmware then formats it: the settings, the identity
+  and the group are gone. A chunk header torn at the end of the meta page makes ekv refuse the
+  whole page, and when it starts a new meta page, it writes the page's header before what the page
+  holds. Its newest commit does the same. The ways out are a patched ekv, or a copy of the
+  identity and the group outside the database. Beside that: with the identity lost and the group
+  kept, a device makes a new identity and goes on in the group, where its record does not verify.
+  It could leave the group and ask to pair again.
 - Lay out the 512 KiB of SRAM deliberately. esp-hal's linker script gives `.data`, `.bss` and
   core 0's stack 341,760 bytes (`0x3FC88000` to `0x3FCDB700`); the stack is whatever the other
   two leave. Since 2026-09-26, 72 KiB of the heap sits in `dram2`, the RAM the ROM needs only
   during boot, and 168 KiB in `.bss`, which left core 0 about 90 KiB of stack (AGENTS.md,
   "Memory"). On 2026-10-02 the static part went to 120 KiB, which left 115,724 bytes of stack,
-  after the radio task overflowed about 60 KB from under a group screen. Still open: size the
+  after the radio task overflowed about 60 KB from under a group screen. They are 64 and 128 KiB
+  now, clear of the stack core 1 starts on. Still open: size the
   heap from a peak measured across every screen (about 50 KB over the clock and the compass,
   `bench/clock-draw`; the fault screen's 40 KB glyph raster, the picker and the group screens
   were not in that run), the data cache's reclaimed segment above `0x3FCF0000`,
   what IRAM holds (15 KiB of `.rwtext`), the two 8 KiB display DMA buffers and the 8 KiB
   core-1 stack. Do not measure core 0's stack by painting it from `_stack_end` up to the stack
-  pointer: that crash-looped the board, probably because esp-rtos keeps data there.
+  pointer: that crash-looped the board. esp-hal keeps a guard word 60 bytes above the end
+  (`__stack_chk_guard`), and from `esp_hal::init` on a write to it is an exception, which is the
+  likely cause. `bench/stack-watermark` starts above it.
 - Speed up the identity's title (owner, 2026-10-03). Since `3a774d1` the title is kept as
   recorded runs of coverage (`chrome::Recording`, `TITLE_BYTES` in `ui/identity.rs`) rather than
   two buffers, which saves 55 KB of the start-up's heap, and the owner chose to keep that. But
