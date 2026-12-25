@@ -251,17 +251,22 @@ fn fill_rows<D: CoverageTarget<Color = Color>>(
     coverage: impl Fn(f32, f32) -> f32,
 ) {
     let mut row = [0u8; ROW];
+    // Within the target, so that a stroke that starts left of it still reaches its right edge.
+    let bounds = bounds.intersection(&target.bounding_box());
     let (left, right) = (
         bounds.top_left.x,
         bounds.top_left.x + bounds.size.width as i32,
     );
     for y in bounds.top_left.y..bounds.top_left.y + bounds.size.height as i32 {
         let centre = y as f32 + 0.5;
+        let mut drawn = left;
         for (start, end) in spans(centre).into_iter().flatten() {
-            let start = (libm::floorf(start) as i32).max(left);
+            // Where the two runs meet, a pixel is blended once.
+            let start = (libm::floorf(start) as i32).max(drawn);
             let end = (libm::ceilf(end) as i32 + 1).min(right);
             let width = (end - start).clamp(0, ROW as i32) as usize;
             let run = Rectangle::new(Point::new(start, y), Size::new(width as u32, 1));
+            drawn = drawn.max(end);
             if width == 0 || !target.visible(&run) {
                 continue;
             }
