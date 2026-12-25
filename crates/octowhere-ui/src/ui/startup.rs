@@ -19,7 +19,9 @@ use super::{
     ease::{Ease, SETTLE},
     gesture::Micros,
     icon::{self, Glyph, Tile},
-    identity, screens, text,
+    identity,
+    motion::{self, STEP, notice::Inverted},
+    screens, text,
 };
 use crate::chrome::{
     self, Color, CoverageTarget, DISPLAY, FontdueRenderer, Knockout, MONO, MONO_BOLD, MONO_HEAVY,
@@ -161,12 +163,17 @@ pub enum Report {
     Decided(Part, Outcome),
 }
 
-/// The panel's brightness climbs from dark to its level over this, from the first frame.
-const RAMP: Micros = 200_000;
-/// A passed cell's glyph lands a row per this.
-const ROW: Micros = 30_000;
-/// How long the finished self-test holds before what follows it.
+/// The panel is dark for the first frame, so that nothing left in its memory shows.
+const DARK: Micros = STEP;
+/// The steps the self-test opens in, from the dark, unless a part has been decided.
+const OPENING: u8 = 3;
+/// The steps a passed row is lit in, before it shows as it is.
+const LIT: u8 = 3;
+const ROW_LIT: Micros = LIT as Micros * STEP;
+/// How long the finished self-test holds before what follows it. A good one is lit again for the
+/// last [`FLASH`] of it, on the way to the identity.
 const PASS_HOLD: Micros = 200_000;
+const FLASH: Micros = 2 * STEP;
 const FAIL_HOLD: Micros = 300_000;
 /// Frames are counted at 30 fps, from the end of the self-test's hold.
 const FRAMES_PER_SECOND: Micros = 30;
@@ -221,7 +228,7 @@ pub enum Phase {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Cell {
     Waiting,
-    /// How many rows of the glyph have landed.
+    /// Lit, by its step, and as it is from [`LIT`].
     Answered(u8),
     Failed,
 }
@@ -229,10 +236,12 @@ pub enum Cell {
 /// What a frame of the sequence draws. Two equal views draw the same pixels.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum View {
-    /// The cells, and how far the list has scrolled up, in pixels.
+    /// The cells, how far the list has scrolled up, in pixels, and the step it opens in while
+    /// it does.
     SelfTest {
         cells: [Cell; PARTS],
         scroll: i32,
+        opening: Option<u8>,
     },
     Identity(u32),
     /// The card, by its own frame.
@@ -267,7 +276,7 @@ impl Startup {
     #[must_use]
     pub fn replay(&self, now: Micros) -> Self {
         Self {
-            began: Some(now.saturating_sub(RAMP)),
+            began: Some(now.saturating_sub(DARK)),
             outcomes: self.outcomes,
             radio_started: None,
             skipped: false,
@@ -282,7 +291,7 @@ impl Startup {
     #[must_use]
     pub fn demo(failing: Part, now: Micros) -> Self {
         Self {
-            began: Some(now.saturating_sub(RAMP)),
+            began: Some(now.saturating_sub(DARK)),
             outcomes: core::array::from_fn(|i| {
                 let outcome = if i == failing.index() {
                     Outcome::NoReply
@@ -340,7 +349,7 @@ impl Startup {
     }
 
     /// When the identity or the fault screen starts: once every cell has been decided, the last
-    /// glyph has landed, and the hold is over.
+    /// row has settled, and the hold is over.
     fn frames_from(&self) -> Option<Micros> {
         if self.identity_from.is_some() {
             return self.identity_from;
@@ -435,17 +444,25 @@ impl Startup {
     #[must_use]
     pub fn view(&self, now: Micros) -> Option<View> {
         Some(match self.phase(now) {
-            Phase::SelfTest => View::SelfTest {
-                cells: core::array::from_fn(|i| match self.outcomes[i] {
+            Phase::SelfTest => {
+                let leaves = self.flash_from().is_some_and(|from| now >= from);
+                let cells = core::array::from_fn(|i| match self.outcomes[i] {
                     None => Cell::Waiting,
                     Some((_, at)) if at > now => Cell::Waiting,
+                    Some((Outcome::Answered, _)) if leaves => Cell::Answered(0),
                     Some((Outcome::Answered, at)) => {
-                        Cell::Answered(((now.saturating_sub(at)) / ROW + 1).min(5) as u8)
+                        Cell::Answered(motion::steps(at, now).min(LIT.into()) as u8)
                     }
                     Some(_) => Cell::Failed,
-                }),
-                scroll: libm::roundf(self.scroll(now)) as i32,
-            },
+                });
+                View::SelfTest {
+                    opening: self
+                        .opening(now)
+                        .filter(|_| cells.iter().all(|&cell| cell == Cell::Waiting)),
+                    cells,
+                    scroll: libm::roundf(self.scroll(now)) as i32,
+                }
+            }
             Phase::Identity(frame) if frame < CARD_FROM => View::Identity(frame),
             Phase::Identity(frame) => View::Card(frame - CARD_FROM),
             Phase::Fault(frame) => View::Fault(frame),
@@ -453,21 +470,37 @@ impl Startup {
         })
     }
 
+    /// When a good self-test is lit again, on its way out.
+    fn flash_from(&self) -> Option<Micros> {
+        self.failed()
+            .next()
+            .is_none()
+            .then(|| self.frames_from())?
+            .map(|from| from - FLASH)
+    }
+
+    /// The step the self-test opens in at `now`, while it does.
+    fn opening(&self, now: Micros) -> Option<u8> {
+        let from = self.began? + DARK;
+        let step = motion::steps(from, now);
+        (step < OPENING.into()).then_some(step as u8)
+    }
+
     /// The panel's brightness now, given its stored `level`.
     #[must_use]
     pub fn brightness(&self, now: Micros, level: u8) -> u8 {
-        let since = self.began.map_or(0, |began| now.saturating_sub(began));
-        if since < RAMP {
-            (u64::from(level) * since / RAMP) as u8
-        } else {
-            level
+        match self.began {
+            Some(began) if now >= began + DARK => level,
+            _ => 0,
         }
     }
 
     /// When the sequence next changes on its own, if nothing else arrives first.
     #[must_use]
     pub fn next_change(&self, now: Micros) -> Option<Micros> {
-        let ramping = self.began.is_none_or(|began| now < began + RAMP);
+        let opens = self
+            .began
+            .is_none_or(|began| now < began + DARK + Micros::from(OPENING) * STEP);
         let next = match self.phase(now) {
             Phase::SelfTest if self.scrolling(now) => Some(now),
             Phase::SelfTest => {
@@ -475,14 +508,18 @@ impl Startup {
                     if at > now {
                         return Some(at);
                     }
-                    let row = at + (now.saturating_sub(at) / ROW + 1) * ROW;
-                    (outcome == Outcome::Answered && row <= at + 4 * ROW).then_some(row)
+                    let step = at + (Micros::from(motion::steps(at, now)) + 1) * STEP;
+                    (outcome == Outcome::Answered && step <= landed((outcome, at))).then_some(step)
                 });
                 let scroll = [self.reveal_from(), self.return_from()]
                     .into_iter()
                     .flatten()
                     .filter(|&from| from > now);
-                rows.chain(scroll).chain(self.frames_from()).min()
+                let flash = self.flash_from().filter(|&from| from > now);
+                rows.chain(scroll)
+                    .chain(flash)
+                    .chain(self.frames_from())
+                    .min()
             }
             Phase::Identity(_) | Phase::Fault(_) => {
                 let from = self.frames_from()?;
@@ -491,14 +528,14 @@ impl Startup {
             }
             Phase::Done { .. } => None,
         };
-        if ramping { Some(now) } else { next }
+        if opens { Some(now) } else { next }
     }
 }
 
-/// When a decided cell is finished: a passed one once its glyph has landed.
+/// When a decided cell is finished: a passed one once it is no longer lit.
 fn landed((outcome, at): (Outcome, Micros)) -> Micros {
     if outcome == Outcome::Answered {
-        at + 4 * ROW
+        at + ROW_LIT
     } else {
         at
     }
@@ -524,13 +561,22 @@ where
     D: CoverageTarget<Color = Color>,
 {
     match view {
-        View::SelfTest { cells, scroll } => {
+        View::SelfTest {
+            cells,
+            scroll,
+            opening,
+        } => {
             let mut version = heapless::String::<32>::new();
             let _ = if startup.demo {
                 write!(version, "DEMO, NOT A HARDWARE TEST")
             } else {
                 write!(version, "VERSION {}", context.firmware)
             };
+            if let Some(step) = opening
+                && step + 1 < OPENING
+            {
+                return draw_opening(step, target);
+            }
             draw_self_test(&cells, scroll, &version, font, target)
         }
         View::Identity(frame) => identity::draw_identity(
@@ -560,7 +606,11 @@ where
 
 const TITLE: &str = "SELF TEST";
 const TITLE_TOP: i32 = 30;
+/// Where the title's ink goes.
+const TITLE_BAR: Rectangle = Rectangle::new(Point::new(155, 30), Size::new(156, 20));
 const COUNTER_TOP: i32 = 70;
+/// How much of a row's right end holds its state.
+const STATE_WIDTH: u32 = 56;
 /// The list's top rule, which is also its first row's, and its bottom rule.
 const ROW_TOP: i32 = 89;
 const LAST_RULE: i32 = 359;
@@ -666,6 +716,42 @@ pub fn counter_bounds(font: &FontdueRenderer<'static, Color>, cells: &[Cell; PAR
     style.baseline_bounds(&text, pen)
 }
 
+/// The self-test opening, before its last step: the list's rules from edge to edge, two and then
+/// all of them, with a bar where the title goes.
+fn draw_opening<D: DrawTarget<Color = Color>>(step: u8, target: &mut D) -> Result<(), D::Error> {
+    screens::clear(target)?;
+    let every = if step == 0 {
+        LAST_RULE - ROW_TOP
+    } else {
+        ROW_PITCH
+    };
+    for y in (ROW_TOP..=LAST_RULE).step_by(every as usize) {
+        target.fill_solid(
+            &Rectangle::new(Point::new(0, y), Size::new(LIST.size.width, 1)),
+            chrome::GRAY,
+        )?;
+    }
+    if step > 0 {
+        target.fill_solid(&TITLE_BAR, chrome::WHITE)?;
+    }
+    Ok(())
+}
+
+/// How much of a row is lit at `step`: all of it, its right half, and then its state.
+fn lit(step: u8, row: Rectangle) -> Rectangle {
+    let width = row.size.width;
+    let lit = match step {
+        0 => width,
+        1 => width / 2,
+        2 => STATE_WIDTH,
+        _ => 0,
+    };
+    Rectangle::new(
+        row.top_left + Point::new((width - lit) as i32, 0),
+        Size::new(lit, row.size.height),
+    )
+}
+
 fn draw_self_test<D: CoverageTarget<Color = Color>>(
     cells: &[Cell; PARTS],
     scroll: i32,
@@ -682,62 +768,18 @@ fn draw_self_test<D: CoverageTarget<Color = Color>>(
         field,
     )?;
     centred(&counter_style(font), &counter(cells), COUNTER_TOP, field)?;
-    let index_style = small(font, chrome::GRAY, 13, MONO);
-    let list = &mut Window::new(&mut *field, Point::zero(), LIST);
-    for (i, (part, cell)) in Part::ALL.into_iter().zip(cells).enumerate() {
+    for (i, &cell) in cells.iter().enumerate() {
         let (left, right) = row_columns(i, scroll);
         let top = row_top(i, scroll);
         if top > LAST_RULE || top + ROW_PITCH <= ROW_TOP {
             continue;
         }
+        let list = &mut Window::new(&mut *field, Point::zero(), LIST);
         list.fill_solid(
             &Rectangle::with_corners(Point::new(left, top), Point::new(right - 1, top)),
             chrome::GRAY,
         )?;
-        if !list.visible(&cell_bounds(i, scroll)) {
-            continue;
-        }
-        let mut index = heapless::String::<2>::new();
-        let _ = write!(index, "{:02}", i + 1);
-        let pen = Point::new(
-            text::pen_x_for_ink_left(&index_style, &index, left + 9),
-            text::baseline_for_ink_top(&index_style, &index, top + 14),
-        );
-        index_style.draw_on_baseline(&index, pen, list)?;
-        let tile = row_tile(i, scroll);
-        let (status, color, name_color) = match *cell {
-            Cell::Waiting => {
-                tile.draw(part.glyph(), chrome::GRAY, 0, list)?;
-                ("--", chrome::GRAY, chrome::GRAY)
-            }
-            Cell::Answered(rows) => {
-                tile.draw(part.glyph(), chrome::WHITE, rows, list)?;
-                ("OK", chrome::WHITE, chrome::WHITE)
-            }
-            Cell::Failed => {
-                tile.draw(&icon::NO_DATA, chrome::RED, 5, list)?;
-                list.fill_solid(
-                    &Rectangle::new(Point::new(left, top + 4), Size::new(4, 36)),
-                    chrome::RED,
-                )?;
-                ("FAIL", chrome::RED, chrome::RED)
-            }
-        };
-        let name_style = small(font, name_color, 18, MONO_HEAVY);
-        let name = part.name();
-        // Its visible ink starts at (left + 82, top + 12); the ink box takes in a faint column
-        // and row before it.
-        let pen = Point::new(
-            text::pen_x_for_ink_left(&name_style, name, left + 81),
-            text::baseline_for_ink_top(&name_style, name, top + 11),
-        );
-        name_style.draw_on_baseline(name, pen, list)?;
-        let status_style = small(font, color, 16, MONO_BOLD);
-        let pen = Point::new(
-            text::pen_x_for_ink_right(&status_style, status, right - 13),
-            text::baseline_for_ink_middle(&status_style, status, (top + 23) as f32),
-        );
-        status_style.draw_on_baseline(status, pen, list)?;
+        draw_row(i, cell, scroll, font, list)?;
     }
     let (left, right) = NARROW;
     for rule in [ROW_TOP, LAST_RULE] {
@@ -751,7 +793,80 @@ fn draw_self_test<D: CoverageTarget<Color = Color>>(
         version,
         VERSION_TOP,
         field,
-    )
+    )?;
+    // What is lit of a row is it again, the other way about.
+    for (i, &cell) in cells.iter().enumerate() {
+        let Cell::Answered(step) = cell else {
+            continue;
+        };
+        let area = lit(step, cell_bounds(i, scroll));
+        if area.is_zero_sized() {
+            continue;
+        }
+        let ground = &mut OnBackground::new(&mut *target, chrome::LIME);
+        let row = &mut Window::new(ground, Point::zero(), area);
+        row.fill_solid(&area, chrome::LIME)?;
+        draw_row(i, cell, scroll, font, &mut Inverted::new(row, chrome::LIME))?;
+    }
+    Ok(())
+}
+
+/// Draws what row `index` holds, below its rule.
+fn draw_row<D: CoverageTarget<Color = Color>>(
+    index: usize,
+    cell: Cell,
+    scroll: i32,
+    font: &FontdueRenderer<'static, Color>,
+    target: &mut D,
+) -> Result<(), D::Error> {
+    if !target.visible(&cell_bounds(index, scroll)) {
+        return Ok(());
+    }
+    let part = Part::ALL[index];
+    let (left, right) = row_columns(index, scroll);
+    let top = row_top(index, scroll);
+    let index_style = small(font, chrome::GRAY, 13, MONO);
+    let mut number = heapless::String::<2>::new();
+    let _ = write!(number, "{:02}", index + 1);
+    let pen = Point::new(
+        text::pen_x_for_ink_left(&index_style, &number, left + 9),
+        text::baseline_for_ink_top(&index_style, &number, top + 14),
+    );
+    index_style.draw_on_baseline(&number, pen, target)?;
+    let tile = row_tile(index, scroll);
+    let (status, color) = match cell {
+        Cell::Waiting => {
+            tile.draw(part.glyph(), chrome::GRAY, 0, target)?;
+            ("--", chrome::GRAY)
+        }
+        Cell::Answered(_) => {
+            tile.draw(part.glyph(), chrome::WHITE, 5, target)?;
+            ("OK", chrome::WHITE)
+        }
+        Cell::Failed => {
+            tile.draw(&icon::NO_DATA, chrome::RED, 5, target)?;
+            target.fill_solid(
+                &Rectangle::new(Point::new(left, top + 4), Size::new(4, 36)),
+                chrome::RED,
+            )?;
+            ("FAIL", chrome::RED)
+        }
+    };
+    let name_style = small(font, color, 18, MONO_HEAVY);
+    let name = part.name();
+    // Its visible ink starts at (left + 82, top + 12); the ink box takes in a faint column and
+    // row before it.
+    let pen = Point::new(
+        text::pen_x_for_ink_left(&name_style, name, left + 81),
+        text::baseline_for_ink_top(&name_style, name, top + 11),
+    );
+    name_style.draw_on_baseline(name, pen, target)?;
+    let status_style = small(font, color, 16, MONO_BOLD);
+    let pen = Point::new(
+        text::pen_x_for_ink_right(&status_style, status, right - 13),
+        text::baseline_for_ink_middle(&status_style, status, (top + 23) as f32),
+    );
+    status_style.draw_on_baseline(status, pen, target)
 }
 
 // Shared by the identity and the fault screen.
@@ -1484,9 +1599,9 @@ mod tests {
     }
 
     #[test]
-    fn the_identity_starts_once_the_last_glyph_has_landed_and_the_hold_is_over() {
+    fn the_identity_starts_once_the_last_row_has_settled_and_the_hold_is_over() {
         let startup = passed_at([10_000, 20_000, 30_000, 40_000, 50_000, 1_000_000, 600_000]);
-        let from = 1_000_000 + 4 * ROW + PASS_HOLD;
+        let from = 1_000_000 + ROW_LIT + PASS_HOLD;
         assert_eq!(startup.phase(from - 1), Phase::SelfTest);
         assert_eq!(startup.phase(from), Phase::Identity(0));
         assert_eq!(startup.phase(from + 33_334), Phase::Identity(1));
@@ -1524,7 +1639,7 @@ mod tests {
     fn a_touch_skips_the_identity_but_not_the_self_test() {
         let mut startup = passed_at([0; PARTS]);
         startup.touch(0);
-        assert_eq!(startup.phase(ROW), Phase::SelfTest);
+        assert_eq!(startup.phase(STEP), Phase::SelfTest);
         startup.touch(1_000_000);
         assert_eq!(
             startup.phase(1_000_000),
@@ -1536,14 +1651,45 @@ mod tests {
     }
 
     #[test]
-    fn the_brightness_climbs_then_holds() {
+    fn the_first_frame_is_dark_and_the_rest_at_the_level() {
         let startup = passed_at([0; PARTS]);
         assert_eq!(
-            [0, 100_000, RAMP].map(|now| startup.brightness(now, 200)),
-            [0, 100, 200]
+            [0, DARK - 1, DARK, 1_000_000].map(|now| startup.brightness(now, 200)),
+            [0, 0, 200, 200]
         );
-        let from = 4 * ROW + PASS_HOLD;
-        assert_eq!(startup.brightness(from + 40_000, 200), 200);
+    }
+
+    #[test]
+    fn it_opens_in_cuts_unless_a_part_is_decided() {
+        let mut startup = Startup::new();
+        startup.begin(0);
+        let opening = |startup: &Startup, now| match startup.view(now) {
+            Some(View::SelfTest { opening, .. }) => opening,
+            other => panic!("{other:?}"),
+        };
+        let at = |step| DARK + step * STEP;
+        assert_eq!(
+            [0, 1, 2, 3].map(|step| opening(&startup, at(step))),
+            [Some(0), Some(1), Some(2), None]
+        );
+        startup.report(Report::Decided(Part::Power, Outcome::NoReply), at(1));
+        assert_eq!(opening(&startup, at(1)), None);
+    }
+
+    #[test]
+    fn a_good_self_test_is_lit_again_on_its_way_out_and_a_failed_one_is_not() {
+        let mut startup = passed_at([0; PARTS]);
+        let lit = |startup: &Startup, now| match startup.view(now) {
+            Some(View::SelfTest { cells, .. }) => cells[0] == Cell::Answered(0),
+            other => panic!("{other:?}"),
+        };
+        let until = startup.frames_from().unwrap();
+        assert!(!lit(&startup, until - FLASH - 1));
+        assert!(lit(&startup, until - FLASH) && lit(&startup, until - 1));
+        assert_eq!(startup.next_change(until - FLASH - 1), Some(until - FLASH));
+        startup.outcomes[Part::Magnet.index()] = Some((Outcome::NoReply, 0));
+        let until = startup.frames_from().unwrap();
+        assert!(!lit(&startup, until - 1));
     }
 
     #[test]
@@ -1556,7 +1702,7 @@ mod tests {
     }
 
     #[test]
-    fn a_passed_cell_builds_its_glyph_a_row_at_a_time() {
+    fn a_passed_row_is_lit_and_then_as_it_is() {
         let mut startup = Startup::new();
         startup.begin(0);
         startup.report(Report::Decided(Part::Touch, Outcome::Answered), 300_000);
@@ -1568,10 +1714,10 @@ mod tests {
             matches!(startup.view(300_000), Some(View::SelfTest { cells, .. }) if cells[0] == Cell::Waiting)
         );
         assert_eq!(
-            [300_000, 329_999, 330_000, 500_000].map(cells),
-            [1, 1, 2, 5].map(Cell::Answered)
+            [300_000, 333_332, 333_333, 500_000].map(cells),
+            [0, 0, 1, LIT].map(Cell::Answered)
         );
-        assert_eq!(startup.next_change(310_000), Some(330_000));
+        assert_eq!(startup.next_change(310_000), Some(333_333));
         assert_eq!(startup.next_change(420_000), None);
     }
 
@@ -1604,9 +1750,8 @@ mod tests {
         startup.report(Report::Started(Part::Radio), 700_000);
         assert_eq!(scroll_at(&startup, 699_999), 0);
         assert_eq!(startup.next_change(700_000), Some(700_000));
-        // Halfway through its time, a cubic ease-out has gone seven eighths of the way.
-        assert_eq!(scroll_at(&startup, 780_000), 39);
-        assert_eq!(scroll_at(&startup, 860_000), ROW_PITCH);
+        assert_eq!(scroll_at(&startup, 700_000 + SETTLE / 2), 38);
+        assert_eq!(scroll_at(&startup, 700_000 + SETTLE), ROW_PITCH);
         // The radio's result can arrive while it moves, and every decided part counts.
         startup.report(Report::Decided(Part::Radio, Outcome::Answered), 702_000);
         assert_eq!(scroll_at(&startup, 1_000_000), ROW_PITCH);
@@ -1614,8 +1759,8 @@ mod tests {
             matches!(startup.view(710_000), Some(View::SelfTest { cells, .. })
                 if counter(&cells).as_str() == "DECIDED  7/7")
         );
-        // GNSS's glyph lands at 820 ms, and the list rests at 860.
-        assert_eq!(startup.frames_from(), Some(860_000 + PASS_HOLD));
+        // GNSS's row settles before the list does.
+        assert_eq!(startup.frames_from(), Some(700_000 + SETTLE + PASS_HOLD));
     }
 
     #[test]
@@ -1625,11 +1770,12 @@ mod tests {
         startup.outcomes[Part::Radio.index()] = None;
         startup.report(Report::Started(Part::Radio), 700_000);
         startup.report(Report::Decided(Part::Radio, Outcome::Answered), 702_000);
-        // The design's study: down by 860 ms, back from 1060 to 1220.
-        assert_eq!(scroll_at(&startup, 1_059_999), ROW_PITCH);
-        assert_eq!(scroll_at(&startup, 1_220_000), 0);
-        assert_eq!(startup.phase(1_220_000 + FAIL_HOLD - 1), Phase::SelfTest);
-        assert_eq!(startup.phase(1_220_000 + FAIL_HOLD), Phase::Fault(0));
+        let back = 700_000 + SETTLE + RADIO_SHOWN;
+        assert_eq!(scroll_at(&startup, back - 1), ROW_PITCH);
+        let rests = back + SETTLE;
+        assert_eq!(scroll_at(&startup, rests), 0);
+        assert_eq!(startup.phase(rests + FAIL_HOLD - 1), Phase::SelfTest);
+        assert_eq!(startup.phase(rests + FAIL_HOLD), Phase::Fault(0));
     }
 
     #[test]
@@ -1642,8 +1788,9 @@ mod tests {
         assert_eq!(startup.phase(3_000_000), Phase::SelfTest);
         startup.report(Report::Decided(Part::Radio, Outcome::NoReply), 3_000_000);
         assert_eq!(scroll_at(&startup, 3_199_999), ROW_PITCH);
-        assert_eq!(scroll_at(&startup, 3_360_000), 0);
-        assert_eq!(startup.phase(3_360_000 + FAIL_HOLD), Phase::Fault(0));
+        let rests = 3_200_000 + SETTLE;
+        assert_eq!(scroll_at(&startup, rests), 0);
+        assert_eq!(startup.phase(rests + FAIL_HOLD), Phase::Fault(0));
     }
 
     #[test]

@@ -1,14 +1,16 @@
-//! The settle every sliding surface shares: a cubic ease-out over a fixed time, so a page,
-//! the panel and the grid all land on a known frame. Also the flight: the curve the Marathon
+//! The settle a list and a slide's handle share: a few cuts, each shorter than the last, so that
+//! what was let go lands on a known frame. Also the flight: the curve the Marathon
 //! logo animation's end bars travel on, measured a frame at a time at 30 fps, which the charging
 //! gauge's ends and its solid wipe follow.
 
-use super::gesture::Micros;
+use super::{gesture::Micros, motion};
 
 /// How long a settle takes, whatever the distance.
-pub const SETTLE: Micros = 160_000;
+pub const SETTLE: Micros = CUTS.len() as Micros * motion::STEP;
+/// How much of the way is behind it at each cut before it arrives.
+const CUTS: [f32; 4] = [0.0, 0.6, 0.85, 0.95];
 
-/// Easing from one position to another, since a time.
+/// Settling from one position to another, since a time.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Ease {
     from: f32,
@@ -30,9 +32,10 @@ impl Ease {
     /// The position at `now`, and whether it has arrived.
     #[must_use]
     pub fn at(&self, now: Micros) -> (f32, bool) {
-        let t = (now.saturating_sub(self.start) as f32 / SETTLE as f32).min(1.0);
-        let eased = 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t);
-        (self.from + (self.to as f32 - self.from) * eased, t >= 1.0)
+        match CUTS.get(motion::steps(self.start, now) as usize) {
+            Some(along) => (self.from + (self.to as f32 - self.from) * along, false),
+            None => (self.to as f32, true),
+        }
     }
 }
 
@@ -77,6 +80,13 @@ mod tests {
     #[test]
     fn it_covers_most_of_the_way_early() {
         let (halfway, _) = Ease::new(0.0, 100, 0).at(SETTLE / 2);
-        assert!((halfway - 87.5).abs() < 0.01);
+        assert!((halfway - 85.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn it_holds_still_between_its_cuts() {
+        let ease = Ease::new(0.0, 100, 0);
+        assert_eq!(ease.at(motion::STEP), ease.at(2 * motion::STEP - 1));
+        assert_ne!(ease.at(motion::STEP), ease.at(2 * motion::STEP));
     }
 }

@@ -437,6 +437,15 @@ fn inbox_row(list: &mut List, conversation: &Conversation, top: i32, mail: &Mail
     );
 }
 
+/// A conversation's row in the inbox: its top below the viewport's, unscrolled, and its height.
+#[must_use]
+pub fn inbox_row_of(thread: Thread, mail: &Mail) -> Option<(i32, i32)> {
+    let row = conversations(mail)
+        .iter()
+        .position(|held| held.thread == thread)?;
+    Some((FIRST + INBOX_ROW * row as i32, INBOX_ROW))
+}
+
 /// The conversation whose inbox row `point` falls on.
 #[must_use]
 pub fn inbox_row_at(point: Point, scroll: i32, mail: &Mail) -> Option<Thread> {

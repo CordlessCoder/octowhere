@@ -11,7 +11,10 @@ mod rows;
 pub use messages::{Coverage, Mail};
 pub use rows::{TOAST, TOAST_COMPACT, age, age_due, toast, toast_color};
 
-use embedded_graphics::{prelude::Point, primitives::Rectangle};
+use embedded_graphics::{
+    prelude::{Point, Size},
+    primitives::Rectangle,
+};
 use heapless::Vec;
 
 use self::{
@@ -86,6 +89,20 @@ pub enum Child {
     Decline(Declining),
     /// Two removals that compete, by their events, the winner first, and the one selected.
     Rivals { ids: [Id; 2], selected: usize },
+}
+
+impl Child {
+    /// How far in it is: a tap that leads from one child to another of a higher level goes on, and
+    /// any other goes back. A root's is 0.
+    #[must_use]
+    pub fn level(self) -> u8 {
+        match self {
+            Self::Manage | Self::Thread(_) | Self::Recipients | Self::Rivals { .. } => 1,
+            Self::Event(_) | Self::Phrases(_) => 2,
+            Self::Details(_) | Self::Decline(_) | Self::Draft => 3,
+            Self::Review => 4,
+        }
+    }
 }
 
 /// Declining a removal, by its event: the slide, and whether the removal had switched when the
@@ -522,6 +539,28 @@ impl Drawer {
             .iter()
             .find(|&&(_, top, height)| (top..top + height).contains(&y))
             .map(|&(id, ..)| id)
+    }
+
+    /// Where the row that `child` opened from shows whole in its root's list, if it does.
+    #[must_use]
+    pub fn row_of(&self, child: Child, events: &Events, mail: &Mail) -> Option<Rectangle> {
+        let (top, height) =
+            match (child, self.root()) {
+                (Child::Event(id), Root::Events) => rows(events)
+                    .iter()
+                    .find(|&&(row, ..)| row == id)
+                    .map(|&(_, top, height)| (top - self.scroll[0].offset, height))?,
+                (Child::Thread(thread), Root::Messages) => {
+                    let (top, height) = messages::inbox_row_of(thread, mail)?;
+                    (top - self.scroll[1].offset, height)
+                }
+                _ => return None,
+            };
+        let row = Rectangle::new(
+            VIEWPORT.top_left + Point::new(0, top),
+            Size::new(VIEWPORT.size.width, height as u32),
+        );
+        (row.intersection(&VIEWPORT) == row).then_some(row)
     }
 
     fn handle_child(

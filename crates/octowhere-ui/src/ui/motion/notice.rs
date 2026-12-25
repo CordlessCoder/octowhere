@@ -25,17 +25,10 @@ const ECHOES: [i32; 4] = [0, 7, 14, 21];
 
 /// Turns `list`, which draws a notice in `area`, into `step` of its arrival in `color`.
 pub fn arrive(list: &mut List, area: Rectangle, color: Color, step: u32) {
-    let (left, top) = (area.top_left.x, area.top_left.y);
-    let (right, bottom) = (
-        left + area.size.width as i32 - 1,
-        top + area.size.height as i32 - 1,
-    );
-    let across = |y| Rectangle::new(Point::new(0, y), Size::new(WIDTH as u32, 1));
-    let down = |x| Rectangle::new(Point::new(x, 0), Size::new(1, HEIGHT as u32));
     let echoes = match step {
         0 => {
             list.truncate(0);
-            for line in [across(top), across(bottom), down(left), down(right)] {
+            for line in guides(area) {
                 list.fill(line, color);
             }
             return;
@@ -51,17 +44,63 @@ pub fn arrive(list: &mut List, area: Rectangle, color: Color, step: u32) {
     list.truncate(0);
     list.fill(area, chrome::BLACK);
     for &echo in echoes {
-        let ring = area.offset(echo);
-        let (x, y) = (ring.top_left.x, ring.top_left.y);
-        let Size { width, height } = ring.size;
-        for side in [
-            Rectangle::new(Point::new(x, y), Size::new(width, 1)),
-            Rectangle::new(Point::new(x, y + height as i32 - 1), Size::new(width, 1)),
-            Rectangle::new(Point::new(x, y), Size::new(1, height)),
-            Rectangle::new(Point::new(x + width as i32 - 1, y), Size::new(1, height)),
-        ] {
+        for side in sides(area.offset(echo)) {
             list.fill(side, color);
         }
+    }
+}
+
+/// Lines across the whole panel along the edges of `area`.
+fn guides(area: Rectangle) -> [Rectangle; 4] {
+    let (left, top) = (area.top_left.x, area.top_left.y);
+    let (right, bottom) = (
+        left + area.size.width as i32 - 1,
+        top + area.size.height as i32 - 1,
+    );
+    let across = |y| Rectangle::new(Point::new(0, y), Size::new(WIDTH as u32, 1));
+    let down = |x| Rectangle::new(Point::new(x, 0), Size::new(1, HEIGHT as u32));
+    [across(top), across(bottom), down(left), down(right)]
+}
+
+/// The four sides of `area`.
+fn sides(area: Rectangle) -> [Rectangle; 4] {
+    let (x, y) = (area.top_left.x, area.top_left.y);
+    let Size { width, height } = area.size;
+    [
+        Rectangle::new(Point::new(x, y), Size::new(width, 1)),
+        Rectangle::new(Point::new(x, y + height as i32 - 1), Size::new(width, 1)),
+        Rectangle::new(Point::new(x, y), Size::new(1, height)),
+        Rectangle::new(Point::new(x + width as i32 - 1, y), Size::new(1, height)),
+    ]
+}
+
+/// The step a slab that lands is in its screen from.
+pub const LANDED: u32 = 4;
+
+/// Draws `step` of a slab landing in `area`, before [`LANDED`]: guide lines, a bar from edge to
+/// edge, its outlines, and it alone.
+pub fn land<D: DrawTarget<Color = Color>>(
+    step: u32,
+    area: Rectangle,
+    color: Color,
+    target: &mut D,
+) -> Result<(), D::Error> {
+    let bar = Rectangle::new(
+        Point::new(0, area.top_left.y),
+        Size::new(WIDTH as u32, area.size.height),
+    );
+    let fill = |target: &mut D, areas: &[Rectangle]| {
+        areas
+            .iter()
+            .try_for_each(|area| target.fill_solid(area, color))
+    };
+    match step {
+        0 => fill(target, &guides(area)),
+        1 => fill(target, &[bar]),
+        2 => ECHOES
+            .iter()
+            .try_for_each(|&echo| fill(target, &sides(area.offset(echo)))),
+        _ => fill(target, &[area]),
     }
 }
 

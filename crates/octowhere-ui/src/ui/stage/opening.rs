@@ -80,10 +80,12 @@ impl Stage {
                 Some(startup::View::SelfTest {
                     cells: before,
                     scroll: was,
+                    opening: None,
                 }),
                 Some(startup::View::SelfTest {
                     cells: after,
                     scroll: is,
+                    opening: None,
                 }),
             ) => {
                 if was != is {

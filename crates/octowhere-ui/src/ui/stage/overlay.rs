@@ -10,7 +10,7 @@ use super::{
 };
 use crate::chrome::{self, Color};
 use crate::ui::{
-    drawer::{self, Drawer},
+    drawer::{self, Child, Drawer},
     events,
     gesture::{GestureEvent, Micros},
     group::{
@@ -260,7 +260,31 @@ impl Stage {
             radio: self.mesh.radio,
             font: &self.renderer,
         };
-        match drawer.handle(event, &mut self.events, &mail, now) {
+        let before = drawer.child();
+        let exit = drawer.handle(event, &mut self.events, &mail, now);
+        if let GestureEvent::Tap(point) = *event {
+            let after = drawer.child();
+            let row = before
+                .filter(|_| after.is_none())
+                .and_then(|child| drawer.row_of(child, &self.events, &mail));
+            if after.map_or(0, Child::level) > before.map_or(0, Child::level) {
+                let color = match after {
+                    Some(Child::Event(id)) => self
+                        .events
+                        .get(id)
+                        .map(|event| drawer::toast_color(&event, &self.drawer_context(now))),
+                    _ => None,
+                };
+                let color = color.unwrap_or(chrome::VIOLET);
+                // A fault shows at once.
+                if color != chrome::RED {
+                    self.flood_tap(point, color, now);
+                }
+            } else if let Some(row) = row {
+                self.back_to_row(row, now);
+            }
+        }
+        match exit {
             drawer::Exit::Stay => {}
             drawer::Exit::Close => self.drawer_sheet.go(false, now),
             drawer::Exit::Pull => {

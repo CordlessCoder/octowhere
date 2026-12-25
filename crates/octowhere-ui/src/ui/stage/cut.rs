@@ -2,7 +2,10 @@
 //! is in place under it from its first step, so ending one early, as any new contact does, shows
 //! that screen at once.
 
-use embedded_graphics::primitives::Rectangle;
+use embedded_graphics::{
+    prelude::{Point, Size},
+    primitives::Rectangle,
+};
 
 use super::{
     Drawn, Stage,
@@ -33,6 +36,8 @@ use crate::{
 /// The rows a pairing's result has its heading in, and how bright its outline is.
 const RESULT_HEADING: core::ops::Range<i32> = 170..230;
 const OUTLINE_LEVEL: u8 = 101;
+/// How many rows about a finger light first where a tap goes on to another screen.
+const TAPPED: i32 = 48;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Kind {
@@ -46,8 +51,12 @@ pub(super) enum Kind {
     Scan,
     /// A screen opening from what was tapped, in its colour.
     Open { from: From, color: Color },
-    /// The panel's row in `row` flickering as the screen it opened gives way to the panel.
-    Back { row: Rectangle },
+    /// The row in `row` of `list` flickering as the screen it opened gives way to the list.
+    Back { row: Rectangle, list: Surface },
+    /// Whatever showed giving way to the always-on face, by way of the clock face's band.
+    Rest,
+    /// A pairing's code, before it shows.
+    Code,
     /// A pairing's tick, and then its result.
     Paired,
 }
@@ -77,6 +86,10 @@ impl From {
 /// How long an opening takes to cover the panel and give way to the screen.
 pub(super) const OPENING: Micros = notice::OPENED as Micros * motion::STEP;
 
+/// How long whatever showed takes to give way to the always-on face.
+const REST_STEPS: u32 = rouse::BAND + 1;
+pub(super) const RESTING: Micros = REST_STEPS as Micros * motion::STEP;
+
 /// A sequence running, and when it began or begins.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Cut {
@@ -103,6 +116,8 @@ impl Cut {
             Kind::Scan => scan::DONE,
             Kind::Open { .. } => notice::OPENED,
             Kind::Back { .. } => notice::BACK,
+            Kind::Rest => REST_STEPS,
+            Kind::Code => notice::LANDED,
             Kind::Paired => paired::DONE,
         }
     }
@@ -196,19 +211,77 @@ impl Stage {
             (_, Some(Store::Clear)) => (second::CLEAR_ROWS, chrome::ORANGE),
             _ => return,
         };
+        self.flood_over(area, color, now);
+    }
+
+    /// Floods the panel from `area`, whose screen has given way already to the one that shows
+    /// after.
+    fn flood_over(&mut self, area: Rectangle, color: Color, now: Micros) {
         let from = From::Done(area);
-        // What was slid is gone, so its colour is about it from the first.
+        // What was touched is gone, so its colour is about it from the first.
         let since = now.saturating_sub(motion::STEP);
         self.cut = Some(Cut::new(Kind::Open { from, color }, since));
+    }
+
+    /// Floods the panel from the rows about `point`, whose tap went on to the screen under it.
+    pub(super) fn flood_tap(&mut self, point: Point, color: Color, now: Micros) {
+        let area = Rectangle::new(
+            Point::new(0, point.y - TAPPED / 2),
+            Size::new(WHOLE.size.width, TAPPED as u32),
+        );
+        self.flood_over(area, color, now);
     }
 
     /// Goes back from a page to the panel, whose row flickers if one opened the page.
     pub(super) fn back_to_panel(&mut self, now: Micros) {
         self.page = None;
+        let list = Surface::Panel(self.grid.page());
         self.cut = self
             .opened_row
             .take()
-            .map(|row| Cut::new(Kind::Back { row }, now));
+            .map(|row| Cut::new(Kind::Back { row, list }, now));
+    }
+
+    /// Goes back to the drawer's list, whose `row` flickers.
+    pub(super) fn back_to_row(&mut self, row: Rectangle, now: Micros) {
+        let list = Surface::Drawer;
+        self.cut = Some(Cut::new(Kind::Back { row, list }, now));
+    }
+
+    /// Leads to the always-on face, which shows already. Returns false, and leaves it to show at
+    /// once, for a clock that is stopped or cannot be read.
+    pub(super) fn settle_to_rest(&mut self, now: Micros) -> bool {
+        let clock = &self.peripherals.clock;
+        if matches!(
+            Mode::of(&clock.clock(), &clock.zone()),
+            Mode::NoData | Mode::Stopped
+        ) {
+            return false;
+        }
+        self.cut = Some(Cut::new(Kind::Rest, now));
+        true
+    }
+
+    /// Lands a pairing's code as it comes to be compared, where it shows.
+    pub(super) fn land_code(&mut self, now: Micros) {
+        let comparing = self
+            .mesh
+            .pairing
+            .as_ref()
+            .filter(|pairing| matches!(pairing.phase, group::view::Phase::Compare { .. }))
+            .map(|pairing| pairing.session);
+        if core::mem::replace(&mut self.code_landed, comparing) != comparing
+            && self.shows_code()
+            && self.rest == Rest::Awake
+            && self.power_off.is_none()
+            && self.help.is_none()
+        {
+            self.cut = Some(Cut::new(Kind::Code, now));
+        }
+    }
+
+    fn shows_code(&self) -> bool {
+        matches!(&self.page, Some((Page::Group(flow), _)) if flow.shows_code(&self.mesh))
     }
 
     /// Shows the tick for a pairing that has just ended well, where its result shows.
@@ -303,9 +376,9 @@ impl Stage {
                 };
                 self.screen == screen && self.faces_show() && self.sheet.is_closed()
             }
-            Kind::Back { .. } => {
-                self.page.is_none() && self.sheet.is_open() && self.drawer.is_none()
-            }
+            Kind::Back { list, .. } => self.surface() == list && self.crossing().is_none(),
+            Kind::Rest => self.rest == Rest::AlwaysOn && self.drawn_always_on.is_some(),
+            Kind::Code => self.shows_code() && self.drawer.is_none(),
             Kind::Paired => self.shows_paired() && self.drawer.is_none(),
         }
     }
@@ -452,12 +525,35 @@ impl Stage {
                 }
                 scan::draw(step, target).expect("drawing the ring failed");
             }
-            Kind::Back { row } => {
-                self.draw_surface(self.surface(), WHOLE, target);
+            Kind::Back { row, list } => {
+                self.draw_surface(list, WHOLE, target);
                 if notice::flickers(step) {
                     let inverted = &mut Inverted::new(target, wipe::SETTINGS);
-                    self.draw_surface(self.surface(), row, inverted);
+                    self.draw_surface(list, row, inverted);
                 }
+            }
+            Kind::Rest => {
+                let Some(after) = &self.drawn_always_on else {
+                    return false;
+                };
+                // The wake's first steps, last first.
+                clock_screen::draw_rousing(
+                    after,
+                    (
+                        &self.peripherals.clock,
+                        self.peripherals.battery,
+                        clock_screen::Accents::FULL,
+                    ),
+                    rouse::BAND - step,
+                    &self.renderer,
+                    target,
+                )
+                .expect("drawing the way to the always-on face failed");
+            }
+            Kind::Code => {
+                screens::clear(target)
+                    .and_then(|()| notice::land(step, group::CODE_SLAB, chrome::WHITE, target))
+                    .expect("drawing the code landing failed");
             }
         }
         true

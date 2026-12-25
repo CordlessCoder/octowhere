@@ -446,7 +446,7 @@ fn settings_frames() -> Vec<(String, Stage)> {
 /// The start-up sequence: the self-test as parts answer, the identity and the card by frame, and
 /// the fault screen and its exit. The parts before the radio report a tenth of a second apart;
 /// the radio's check starts as GNSS's ends, at 600 ms, and takes 2 ms, as on the board, and the
-/// list scrolls to it until 760 ms.
+/// list scrolls to it until 733 ms.
 fn startup_frames() -> Vec<(String, Stage)> {
     let boot = |failing: &[Part], parts: usize, now: u64| {
         let mut stage = Stage::starting(PeripheralState {
@@ -488,12 +488,12 @@ fn startup_frames() -> Vec<(String, Stage)> {
         });
         stage
     };
-    // The list rests at 760 ms, after the last glyph lands, and the hold ends 200 ms later.
-    let frame = |n: u64| 960_000 + (n * 1_000_000).div_ceil(30);
+    // The list rests at 733 ms, after the last row has settled, and the hold ends 200 ms later.
+    let frame = |n: u64| 933_332 + (n * 1_000_000).div_ceil(30);
     let mut frames = vec![
-        ("startup-selftest".to_string(), boot(&[], 0, 50_000)),
+        ("startup-selftest".to_string(), boot(&[], 0, 150_000)),
         ("startup-selftest-building".into(), boot(&[], 3, 345_000)),
-        ("startup-selftest-passed".into(), boot(&[], 7, 900_000)),
+        ("startup-selftest-passed".into(), boot(&[], 7, 800_000)),
         (
             "startup-selftest-failing".into(),
             boot(&[Part::Magnet], 5, 850_000),
@@ -502,7 +502,7 @@ fn startup_frames() -> Vec<(String, Stage)> {
             "startup-selftest-failed".into(),
             boot(&[Part::Magnet], 7, 900_000),
         ),
-        // A twentieth of a second into the scroll, eased most of the way.
+        // On the scroll's second cut.
         ("startup-selftest-scrolling".into(), boot(&[], 7, 640_000)),
         (
             "startup-selftest-radio-pending".into(),
@@ -513,7 +513,7 @@ fn startup_frames() -> Vec<(String, Stage)> {
             boot(&[Part::Radio], 7, 900_000),
         ),
         // A failed POWER scrolls out of view under the radio, which shows its result for
-        // 200 ms from 760 ms before the list comes back by 1120 ms.
+        // 200 ms from 733 ms before the list comes back by 1067 ms.
         (
             "startup-selftest-power-hidden".into(),
             boot(&[Part::Power], 7, 900_000),
@@ -530,7 +530,7 @@ fn startup_frames() -> Vec<(String, Stage)> {
     ] {
         frames.push((format!("startup-frame-{n:02}"), boot(&[], 7, frame(n))));
     }
-    // With a failure the hold is 300 ms, from 760 ms. The ticker turns every 36 frames, and the
+    // With a failure the hold is 300 ms, from 733 ms. The ticker turns every 36 frames, and the
     // exit runs over frames 120–137.
     for n in [0, 3, 40, 30, 119, 120, 121, 122, 125, 128, 131, 134, 137] {
         frames.push((
@@ -554,11 +554,11 @@ fn startup_frames() -> Vec<(String, Stage)> {
         "startup-fault-radio".into(),
         boot(&[Part::Radio], 7, frame(3) + 100_000),
     ));
-    // A failed POWER waits for the list to come back, which ends 360 ms after the list first
-    // rests: 1120 ms, and the hold ends at 1420.
+    // A failed POWER waits for the list to come back, which ends 333 ms after the list first
+    // rests: 1067 ms, and the hold ends at 1367.
     frames.push((
         "startup-fault-power-radio".into(),
-        boot(&[Part::Power, Part::Radio], 7, frame(3) + 460_000),
+        boot(&[Part::Power, Part::Radio], 7, frame(3) + 433_334),
     ));
     frames
 }
@@ -617,7 +617,7 @@ fn always_on_frames() -> Vec<(String, Stage)> {
             }),
             ..Input::default()
         });
-        for now in [16_000_000, 21_000_000] {
+        for now in [16_000_000, 21_000_000, 21_500_000] {
             stage.step(Input {
                 now,
                 ..Input::default()

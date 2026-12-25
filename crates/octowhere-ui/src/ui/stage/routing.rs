@@ -11,6 +11,7 @@ use crate::{
         drawer::Drawer,
         gesture::{Drag, GestureEvent, Micros},
         group::{self, Flow},
+        motion::wipe,
         panel::{self, Cell},
         picker::Picker,
         rest::{AlwaysOn, Timeout},
@@ -116,6 +117,7 @@ impl Stage {
         update: &mut Update,
     ) {
         if let Some((Page::Group(flow), _)) = &mut self.page {
+            let level = flow.level();
             let exit = flow.handle(
                 event,
                 &self.mesh,
@@ -124,6 +126,9 @@ impl Stage {
                 &self.renderer,
                 &mut effects.mesh,
             );
+            if let (GestureEvent::Tap(point), true) = (*event, flow.level() > level) {
+                self.flood_tap(point, wipe::SETTINGS, now);
+            }
             self.group_exit(exit, now);
             return;
         }
@@ -132,7 +137,12 @@ impl Stage {
             match next {
                 Next::Stay => {}
                 Next::Panel => self.back_to_panel(now),
-                Next::Open(page) => self.page = Some((*page, now)),
+                Next::Open(page) => {
+                    self.page = Some((*page, now));
+                    if let GestureEvent::Tap(point) = *event {
+                        self.flood_tap(point, wipe::SETTINGS, now);
+                    }
+                }
                 Next::ReplayStartUp(replay) => self.replay_startup(replay, now),
             }
             return;

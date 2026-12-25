@@ -1,6 +1,6 @@
 //! The deliberate slide that confirms what cannot be taken back: a handle a drag carries to the
 //! right. Only a drag that starts on the handle moves it, a release short of 90 % of the way
-//! eases back over the settle, and nothing else confirms. Each screen places and draws its own.
+//! goes back in the settle's cuts, and nothing else confirms. Each screen places and draws its own.
 
 use embedded_graphics::primitives::Rectangle;
 
@@ -82,7 +82,7 @@ impl Slide {
         }
     }
 
-    /// Eases a released handle back, and says whether it still moves.
+    /// Settles a released handle back, and says whether it still moves.
     pub fn step(&mut self, now: Micros) -> bool {
         if self
             .back

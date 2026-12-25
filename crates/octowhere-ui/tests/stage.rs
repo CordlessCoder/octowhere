@@ -2054,6 +2054,7 @@ fn the_always_on_face_shows_after_the_dim_and_redraws_once_a_minute() {
     );
     assert!(driver.stage.changed().is_full());
     assert_eq!(tiled_differs(&driver.stage), 0);
+    driver.settle();
     // The clock started at 12:07:42 and is now about 21 seconds on, so the next two minutes
     // change twice.
     let redraws = (0..frames_in(120_000_000))
@@ -2081,6 +2082,7 @@ fn until_redrawn(driver: &mut Driver, within: Micros) -> Micros {
 fn the_always_on_face_takes_a_new_battery_reading_with_its_minute() {
     let mut driver = resting_on(Screen::Clock, Timeout::Seconds15, true);
     wait_until(&mut driver, 22_000_000, |rest| rest == Rest::AlwaysOn);
+    driver.settle();
     let dublin = zone("Europe/Dublin", ZoneMode::Automatic);
     let battery = |percent| {
         Some(Battery {
@@ -2547,10 +2549,11 @@ fn a_short_press_rests_the_screen_at_once_and_another_wakes_it() {
     assert_eq!(update.display_on, Some(true));
 
     let mut driver = resting_on(Screen::Clock, Timeout::Seconds15, true);
-    let update = driver.key(Key::Short);
+    driver.key(Key::Short);
     assert_eq!(driver.stage.rest(), Rest::AlwaysOn);
-    assert_eq!(update.brightness, Some(rest::dim_level(120)));
     assert!(driver.stage.changed().is_full());
+    driver.settle();
+    assert_eq!(driver.stage.shown_level(), rest::dim_level(120));
 }
 
 #[test]
@@ -3045,6 +3048,7 @@ fn the_always_on_face_moves_with_each_redraw_and_a_wake_leaves_it() {
     wait_until(&mut driver, 22_000_000, |rest| rest == Rest::AlwaysOn);
     let entered = driver.stage.shift();
     assert_ne!(entered, Point::zero(), "the face's first redraw moves it");
+    driver.settle();
     until_redrawn(&mut driver, 61_000_000);
     let minute = driver.stage.shift();
     assert_ne!(minute, entered);

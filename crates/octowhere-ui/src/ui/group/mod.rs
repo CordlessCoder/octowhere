@@ -29,7 +29,7 @@ use super::{
     ease::Ease,
     gesture::{GestureEvent, Micros},
     icon::Glyph,
-    members as face,
+    members as face, motion,
     screens::Gnss,
     slide::{Slide, Track},
 };
@@ -65,7 +65,7 @@ const ROW: i32 = 106;
 const CONTACT: [Rectangle; 2] = [rect(88, 300, 224, 356), rect(242, 300, 378, 356)];
 const REMOVE: Rectangle = rect(147, 366, 319, 406);
 const PENDING_ACTION: Rectangle = rect(94, 348, 372, 406);
-const CODE_SLAB: Rectangle = rect(62, 214, 404, 292);
+pub const CODE_SLAB: Rectangle = rect(62, 214, 404, 292);
 const COUNT_SLAB: Rectangle = rect(94, 259, 372, 335);
 const PROGRESS_SLAB: Rectangle = rect(94, 282, 372, 360);
 const BAR: Rectangle = rect(106, 345, 360, 353);
@@ -476,6 +476,38 @@ impl Flow {
                 )
             )
         })
+    }
+
+    /// Whether it shows a pairing's code to compare.
+    #[must_use]
+    pub fn shows_code(&self, mesh: &MeshView) -> bool {
+        let Screen::Pairing(session) = &self.screen else {
+            return false;
+        };
+        !session.stop
+            && session
+                .view(mesh)
+                .is_some_and(|pairing| matches!(pairing.phase, Phase::Compare { .. }))
+    }
+
+    /// How far in the screen is: a tap that leads to one of a higher level goes on, and any other
+    /// goes back.
+    #[must_use]
+    pub fn level(&self) -> u8 {
+        match self.screen {
+            Screen::Hub | Screen::EndWait | Screen::LeaveDone | Screen::LeaveFailed => 0,
+            Screen::Members(_) | Screen::PairOptions => 1,
+            Screen::Member { .. } | Screen::Entry(_) | Screen::JoinWarning => 2,
+            Screen::RemoveConfirm { .. }
+            | Screen::RemoveUnavailable { .. }
+            | Screen::Leave { .. }
+            | Screen::Name { .. }
+            | Screen::NameFailed { .. }
+            | Screen::JoinSlide { .. }
+            | Screen::Full
+            | Screen::NoRadio(_) => 3,
+            Screen::Removing { .. } | Screen::LeaveSlide { .. } | Screen::Pairing(_) => 4,
+        }
     }
 
     /// Whether a pairing under way should hold the screen awake.
@@ -2278,6 +2310,13 @@ fn discovery(
         None => format(format_args!("--:--")),
     };
     head(list, "PAIRING", caption, cancel, WAIT, chrome::GRAY);
+    if deadline.is_some() {
+        let top = match session.role {
+            Role::Add => 342,
+            Role::Join => 293,
+        };
+        sweep(list, top, now);
+    }
     match session.role {
         Role::Add => {
             list.centred("SEARCHING", CENTRE, 177, Face::Heavy, 30, chrome::WHITE);
@@ -2350,6 +2389,33 @@ fn discovery(
         }
     }
     footer(list, COVER);
+}
+
+/// How many blocks the search's row has, how far apart, and how long its light stands on one.
+const SWEEP_BLOCKS: i32 = 14;
+const SWEEP_PITCH: i32 = 20;
+const SWEEP_BLOCK: i32 = 16;
+const SWEEP_STEP: Micros = 3 * motion::STEP;
+/// How many blocks are lit behind the first.
+const SWEEP_TAIL: i32 = 2;
+/// How bright the blocks the light is not on are.
+const SWEEP_UNLIT: u8 = 90;
+
+/// The row of blocks a light runs along, over and over, while the radio listens for a device.
+fn sweep(list: &mut List, top: i32, now: Micros) {
+    let step = now / SWEEP_STEP;
+    list.changes_at((step + 1) * SWEEP_STEP);
+    let first = (step % (SWEEP_BLOCKS + SWEEP_TAIL) as Micros) as i32;
+    let left = CENTRE - (SWEEP_BLOCKS * SWEEP_PITCH - (SWEEP_PITCH - SWEEP_BLOCK)) / 2;
+    for block in 0..SWEEP_BLOCKS {
+        let color = if (first - SWEEP_TAIL..=first).contains(&block) {
+            chrome::WHITE
+        } else {
+            chrome::shade(chrome::GRAY, SWEEP_UNLIT)
+        };
+        let x = left + block * SWEEP_PITCH;
+        list.fill(rect(x, top, x + SWEEP_BLOCK, top + 6), color);
+    }
 }
 
 enum Progress {

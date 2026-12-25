@@ -217,6 +217,8 @@ pub struct Stage {
     page: Option<(Page, Micros)>,
     /// The panel's row that opened it.
     opened_row: Option<embedded_graphics::primitives::Rectangle>,
+    /// The pairing whose code has landed.
+    code_landed: Option<u32>,
     /// What the firmware last published of the mesh, which the group screens show.
     mesh: alloc::boxed::Box<MeshView>,
     /// When the group screen showing next changes on its own.
@@ -386,6 +388,7 @@ impl Stage {
             grid: Pager::row(0, 2, panel::PAGE_WIDTH),
             page: None,
             opened_row: None,
+            code_landed: None,
             mesh: alloc::boxed::Box::default(),
             group_due: None,
             page_accents: second::Accents::FULL,
@@ -1045,6 +1048,7 @@ impl Stage {
             self.fading |= moving;
             self.group_exit(exit, now);
         }
+        self.land_code(now);
 
         if let Some(touch) = touch
             && self.new_cover(touch, now)

@@ -843,6 +843,8 @@ const STRIPE_PITCH: i32 = 5;
 const STRIPE_PHASE: i32 = CENTER.x % STRIPE_PITCH;
 /// The pin grows to this for the card's last frames.
 const CARD_SCALE: f32 = 1.9;
+/// What is left of the page on the card's last frame.
+const CARD_SHUT: Rectangle = Rectangle::new(Point::new(0, 211), Size::new(466, 44));
 
 /// A view of `parent` that draws only on the card's stripe columns.
 struct Stripes<'a, T>(&'a mut T);
@@ -918,7 +920,8 @@ pub fn draw_card<D: CoverageTarget<Color = Color>>(
         9..13 => pin.draw(chrome::LIME, target)?,
         13..17 => scaled.draw(chrome::LIME, target)?,
         17 => scaled.draw(chrome::BLACK, target)?,
-        _ => {}
+        // The page shuts to the middle, where the clock's bars grow from.
+        _ => target.fill_solid(&CARD_SHUT, chrome::LIME)?,
     }
     Ok(())
 }

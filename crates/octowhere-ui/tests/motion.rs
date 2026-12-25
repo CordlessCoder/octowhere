@@ -7,6 +7,7 @@ mod common;
 use common::{Buffers, differing};
 use embedded_graphics::prelude::Point;
 use octowhere_ui::{
+    board::{LCD_HEIGHT, LCD_WIDTH},
     chrome::{self, Color, FB},
     tz::DATABASE,
     ui::{
@@ -115,6 +116,16 @@ fn check_damage(driver: &mut Driver) {
     });
 }
 
+/// How many pixels show in `color`.
+fn coloured(driver: &Driver, color: Color) -> usize {
+    let mut fb = FB::boxed();
+    driver.stage.draw(&mut *fb);
+    let rows = 0..i32::from(LCD_HEIGHT);
+    rows.flat_map(|y| (0..i32::from(LCD_WIDTH)).map(move |x| Point::new(x, y)))
+        .filter(|&point| fb.pixel(point) == Some(color))
+        .count()
+}
+
 fn pixel(driver: &Driver, x: i32, y: i32) -> Color {
     let mut fb = FB::boxed();
     driver.stage.draw(&mut *fb);
@@ -221,6 +232,50 @@ fn the_always_on_digits_stay_where_they_are_as_the_clock_wakes() {
     }
     assert!(changes_for(&mut driver) <= 2 * FRAME);
     assert_eq!(driver.stage.shift(), shift);
+}
+
+/// Whatever showed gives way to the clock's band, which breaks up into the always-on face's
+/// blocks about digits that hold still.
+#[test]
+fn every_face_breaks_up_into_the_always_on_face() {
+    let digit = Point::new(110, 130);
+    for screen in Screen::ALL {
+        let mut driver = settled_on(screen);
+        check_damage(&mut driver);
+        let level = driver.stage.shown_level();
+        driver.key(Key::Short);
+        assert_eq!(driver.stage.rest(), Rest::AlwaysOn);
+        assert_eq!(pixel(&driver, 300, 250), chrome::LIME, "{screen:?}");
+        let mut lit = Vec::new();
+        for _ in 0..=rouse::BAND {
+            assert_eq!(pixel(&driver, digit.x, digit.y), chrome::WHITE);
+            assert_eq!(driver.stage.shown_level(), level);
+            lit.push(coloured(&driver, chrome::LIME));
+            driver.wait(STEP);
+        }
+        assert!(lit.windows(2).all(|pair| pair[1] < pair[0]), "{lit:?}");
+        assert_eq!(coloured(&driver, chrome::LIME), 0);
+        assert_eq!(driver.stage.shown_level(), rest::dim_level(level));
+        assert!(changes_for(&mut driver) <= 2 * FRAME);
+    }
+}
+
+/// A wake on the way to the always-on face goes ahead, and a clock that cannot be trusted goes
+/// there at once.
+#[test]
+fn nothing_waits_for_the_way_to_the_always_on_face() {
+    let mut driver = settled_on(Screen::Clock);
+    check_damage(&mut driver);
+    driver.key(Key::Short);
+    driver.wait(STEP);
+    driver.key(Key::Short);
+    assert_eq!(driver.stage.rest(), Rest::Awake);
+    driver.wait(SECOND);
+
+    driver.sensors(sensors(true, 0));
+    driver.wait(SECOND);
+    driver.key(Key::Short);
+    assert!(changes_for(&mut driver) <= 2 * FRAME);
 }
 
 #[test]
@@ -442,6 +497,76 @@ fn a_row_opens_its_screen_and_flickers_on_the_way_back() {
     let back = Micros::from(notice::BACK) * STEP;
     assert!(took <= back + 2 * FRAME, "{took}");
     assert_eq!(seen(&driver), chrome::BLACK);
+}
+
+/// In the drawer too, a tap that goes on floods the panel, and the row it was on flickers on the
+/// way back.
+#[test]
+fn a_conversation_opens_from_its_row_and_flickers_on_the_way_back() {
+    let mut driver = settled_on(Screen::Clock);
+    let now = driver.now();
+    driver.mesh.as_mut().unwrap().conversations(now);
+    check_damage(&mut driver);
+    open_events(&mut driver);
+    driver.swipe(Point::new(380, 250), Point::new(80, 250), 250_000);
+    driver.settle();
+    let child = |driver: &Driver| driver.stage.drawer().and_then(|drawer| drawer.child());
+    let row = Point::new(233, 165);
+    driver.tap(row);
+    assert!(matches!(child(&driver), Some(Child::Thread(_))));
+    assert_eq!(
+        pixel(&driver, 20, row.y),
+        chrome::VIOLET,
+        "about the finger"
+    );
+    driver.wait(2 * STEP);
+    assert_eq!(pixel(&driver, 233, 460), chrome::VIOLET, "all of it");
+    assert!(changes_for(&mut driver) <= 3 * STEP);
+
+    driver.tap(Point::new(233, 25));
+    assert_eq!(child(&driver), None);
+    assert_eq!(pixel(&driver, 30, row.y), chrome::VIOLET, "the row");
+    assert_eq!(pixel(&driver, 30, row.y + 90), chrome::BLACK, "the next");
+    let back = Micros::from(notice::BACK) * STEP;
+    assert!(changes_for(&mut driver) <= back + 2 * FRAME);
+}
+
+/// The group screens open like the settings do, and the code to compare lands before it shows.
+#[test]
+fn a_pairing_opens_its_screens_and_lands_its_code() {
+    let mut driver = settled_on(Screen::Clock);
+    check_damage(&mut driver);
+    open_settings(&mut driver);
+    driver.swipe(Point::new(380, 250), Point::new(80, 250), 250_000);
+    driver.settle();
+    let open = |driver: &mut Driver, x, y| {
+        driver.tap(Point::new(x, y));
+        assert_eq!(pixel(driver, 20, y), wipe::SETTINGS, "({x}, {y})");
+        driver.settle();
+    };
+    driver.tap(Cell::Group.bounds(466).center());
+    driver.settle();
+    open(&mut driver, 307, 353);
+    // BACK shows what it leads to at once.
+    driver.tap(Point::new(120, 115));
+    assert!(changes_for(&mut driver) <= 2 * FRAME);
+    open(&mut driver, 307, 353);
+    open(&mut driver, 156, 353);
+    open(&mut driver, 233, 353);
+    driver.wait(3 * SECOND);
+    driver.tap(Point::new(233, 230));
+    let code = |driver: &Driver| driver.stage.group_text().any(|text| text == "482 731");
+    while !code(&driver) {
+        driver.step(Input::default());
+    }
+    assert_eq!(pixel(&driver, 20, 214), chrome::WHITE, "guides");
+    assert_eq!(pixel(&driver, 100, 250), chrome::BLACK);
+    driver.wait(STEP);
+    assert_eq!(pixel(&driver, 20, 250), chrome::WHITE, "a bar");
+    driver.wait(3 * STEP);
+    assert_eq!(pixel(&driver, 233, 110), chrome::BLACK);
+    assert!(!driver.stage.is_changing(), "the code shows");
+    driver.wait(2 * SECOND);
 }
 
 /// A touch as a screen opens goes to that screen.

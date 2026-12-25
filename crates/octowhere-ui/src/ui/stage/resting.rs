@@ -1,6 +1,6 @@
 //! The screen timeout and the levels it steps through, the power key, waking, and powering off.
 
-use super::{Key, MINUTE, Stage, Touch, TouchGesture, Update, overlay::new_list};
+use super::{Key, MINUTE, Stage, Touch, TouchGesture, Update, cut::RESTING, overlay::new_list};
 use octowhere_sound::Cue;
 
 use crate::ui::{
@@ -156,7 +156,13 @@ impl Stage {
                     self.drawn_always_on = None;
                     // The notice went, but the face still has the arc.
                     self.overlay = None;
-                    update.brightness = Some(self.peripherals.always_on.level(self.level));
+                    let level = self.peripherals.always_on.level(self.level);
+                    if self.settle_to_rest(now) && self.shown_level > level {
+                        // What breaks up does so at the level it showed at.
+                        self.fade_to(level, 0, now + RESTING);
+                    } else {
+                        update.brightness = Some(level);
+                    }
                 } else {
                     update.brightness = Some(0);
                     update.display_on = Some(false);
@@ -426,6 +432,7 @@ impl Stage {
             Rest::AlwaysOn | Rest::Off => {}
         }
         self.step_always_on(now);
+        self.step_fade(now, update);
         true
     }
 
@@ -473,6 +480,7 @@ impl Stage {
                 self.shift.advance(now);
             }
         }
+        self.step_cut(now);
     }
 
     /// Wakes the screen for the user, by a contact, a double tap or the key. From the always-on
