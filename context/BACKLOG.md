@@ -97,9 +97,15 @@ until the feature set is complete, because profiling an incomplete firmware pric
     - Turning the face redraws it whole each degree, 82 to 99 ms a draw on a board after
       `80ac3cd` and `0cc1cd0` (it was 315 ms without a fix of its own): the grid 35 to 40 ms,
       the ring's arcs 16 to 30 ms, the text 12 to 17 ms
-      (`docs/logs/display/runtime-screens-2026-10-04/`). The grid's lines still find a distance
-      at every pixel near them, and could be drawn by a line rasteriser instead; judge it with
-      a calibrated compass turning.
+      (`docs/logs/display/runtime-screens-2026-10-04/`). The strokes have since come to measure
+      only the pixels they can cover (`669e525`, 2026-12-25), for the grid 9,600 a draw against
+      26,800. On the host the grid took 0.07 ms against 0.28 and the whole draw a little over
+      half; no board has timed it. To: run `bench/member-face-draw` (`member-face-bench`), which
+      logs the old strokes and the new beside each other, then judge the turn with a calibrated
+      compass. If the text is then the most of it, most of its lines stay the same from one
+      degree to the next, and a `chrome::Recording` of them could be drawn instead, for a few
+      kilobytes of the internal heap. The step that lays the face out took 24 ms with 31 members,
+      and finds many sines in emulated `f64` (`members::gap`, `bearing_distance`).
     - WMM2025 holds until 2030.0; after that the face stays north up until the model's
       successor is built in.
   - Messages, done (2026-10-04): what the node can read of its store in the view, each with how
