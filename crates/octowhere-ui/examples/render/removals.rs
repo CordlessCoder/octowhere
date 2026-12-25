@@ -114,7 +114,7 @@ fn incoming(switch_in: u64) -> Driver<'static> {
     let mut driver = start();
     let now = driver.now();
     sim(&mut driver).request_removal(2, 1, switch_in, now);
-    driver.wait(200_000);
+    driver.wait(500_000);
     tap(&mut driver, TOAST);
     driver
 }
@@ -197,7 +197,7 @@ pub fn frames() -> Vec<(String, Box<FB>)> {
     rivals.wait(6 * SECOND);
     let now = rivals.now();
     sim(&mut rivals).losing_rival(3, 2, now);
-    rivals.wait(200_000);
+    rivals.wait(500_000);
     tap(&mut rivals, TOAST);
     tap(&mut rivals, Point::new(233, 170));
     snap(&mut frames, "removal-06-rival-requests", &rivals);
@@ -248,7 +248,7 @@ pub fn frames() -> Vec<(String, Box<FB>)> {
     let mut request = long();
     let now = request.now();
     sim(&mut request).request_removal(2, 1, LEFT_OF_EIGHT, now);
-    request.wait(200_000);
+    request.wait(500_000);
     snap(&mut frames, "removal-long-toast", &request);
     tap(&mut request, TOAST);
     snap(&mut frames, "removal-long-request", &request);
@@ -260,7 +260,7 @@ pub fn frames() -> Vec<(String, Box<FB>)> {
     rivals.wait(6 * SECOND);
     let now = rivals.now();
     sim(&mut rivals).losing_rival(3, 2, now);
-    rivals.wait(200_000);
+    rivals.wait(500_000);
     tap(&mut rivals, TOAST);
     snap(&mut frames, "removal-long-rivals", &rivals);
     tap(&mut rivals, Point::new(233, 25));
@@ -269,7 +269,7 @@ pub fn frames() -> Vec<(String, Box<FB>)> {
     let mut removed = long();
     let now = removed.now();
     sim(&mut removed).removed_by(2, now);
-    removed.wait(200_000);
+    removed.wait(500_000);
     tap(&mut removed, TOAST);
     snap(&mut frames, "removal-long-removed", &removed);
     let mut own = long();
