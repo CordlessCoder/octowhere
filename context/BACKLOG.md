@@ -27,6 +27,11 @@ until the feature set is complete, because profiling an incomplete firmware pric
   caller, and how long both take; a call from a dark screen with cold or gloved hands; whether a
   pocket can hold the key and slide; and a call made with a member off, once it is on again.
 
+- Toasts and the member face since the second walk of the user stories (2026-12-25,
+  `design/DECISIONS.md` 50) have run on the host only. To see on a board: whether 333 ms before a
+  toast takes a touch is enough for a finger on its way, and does not feel dead to one that is not;
+  and whether the line that says who calls for help is large enough to hit with a cold hand.
+
 - Restarting after a crash (2026-12-25, `AGENTS.md`, "Crashes") has run on the host only. To see on
   a board, with a `crash-test` build: that each of its eight tests restarts the board, at once for a
   panic and within 25 s for a hang, and that the next start logs the right cause, core, time and
