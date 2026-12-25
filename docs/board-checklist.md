@@ -73,9 +73,14 @@ not start.
 
 To hear all twelve sounds, flash one board with `--features sound-demo` and press BOOT for each.
 
+To time the member face's cheaper drawing, check out `bench/member-face-draw` and run `cargo run
+--release --features member-face-bench`. Its `[FACE-BENCH]` lines give the old drawing and the new
+beside each other. Go back to `improvements` and flash again after it.
+
 ## 5. Outdoors, with a fix
 
 - [ ] Walk about 50 m from A with B and back. B's mark on A's member face follows, about every 25 s.
+- [ ] Turn on the spot with a calibrated compass. The member face turns with you smoothly.
 - [ ] Each member face puts the other in the right direction. `ALL MEMBERS` answers a finger at its
       edge.
 - [ ] Calibrate the compass and restart. The calibration is kept, and the heading is right. Try it
