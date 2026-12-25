@@ -132,7 +132,7 @@ the panel. Touch targets are no smaller than about 10 mm.
   face as built" below has where the build interpreted it. A time that a fix or zone change
   replaces types in again by cell reveal: the hours, minutes and seconds over 180 ms, and the
   first token line over 160 ms from 120 ms. A tick never animates the digits.
-- **Compass:** C1 adds a fixed dim blue field after a five-step build within the 440 ms entry.
+- **Compass:** C1 adds a fixed dim blue field.
   The settled fields are the design's own (the 2026-09-30 update): heading on its blocks, seed
   4, calibration on its triangles, seed 8, interference on blocks, seed 5, in its blue noise
   palette at 0.62, 0.47 and 0.26, and at a further 0.27 over the centre. HOLD LEVEL keeps its
@@ -270,10 +270,10 @@ how dense the halftone is where it lies, spread a little by its own number: quie
 darker two, lobe marks the brighter two. The prototype picks its purples at random and draws
 solid marks 6 px square; the firmware's solid mark stays 4 px, inset, as on the clock and the
 identity. The halftone breathes while the panel rests, as decision 4a has it. A changing value
-damages only its row; a page drag redraws the panel, which took about 40 ms a frame on the
-board once the text blended, against the 33 ms frame
-(`docs/logs/display/settings-halftone-2026-10-04/`). The existing 420 ms entry cadence now
-reveals the rows on page 1.
+damages only its row. The panel stands whole and still behind the slab that brings it, and so do
+its two pages ("Motion in cuts, as built"); before 2026-12-25 they slid, a redraw of the whole
+panel that took about 40 ms a frame on the board
+(`docs/logs/display/settings-halftone-2026-10-04/`), and the rows built in over 420 ms.
 
 D3 puts the offset, zone, brightness, timeout and replay selection on a violet field with black
 text. Since the 2026-09-30 update the selected values are Martian Mono ExtraBold at their Mono
@@ -758,8 +758,8 @@ measured on the device.
 
 ## Motion in cuts, as built
 
-Built 2026-12-24, after the motion of Bungie's Marathon (`design/DECISIONS.md` 43), and run on the
-host only. The style is taken and nothing of Marathon's is copied. Every sequence here is a row of
+Built 2026-12-24 and 25, after the motion of Bungie's Marathon (`design/DECISIONS.md` 43 and 44),
+and run on the host only. The style is taken and nothing of Marathon's is copied. Every sequence here is a row of
 hard cuts on one grid: each picture stays for 33.3 ms (`motion::STEP`), two of the device's frames
 at best, with no fade and no easing between them. A picture depends on the step alone, so a late
 frame skips a picture rather than stretching the sequence.
@@ -769,16 +769,33 @@ frame skips a picture rather than stretching the sequence.
   the glass with its edge under the finger, and the next page stands behind it. Let go, it finishes
   in five cuts, or draws back in three. A touch while it finishes takes hold of it again. Both
   faces keep their accents whole while it crosses, and the scatter holds its breath.
+- **Settings, the drawer, and the pages of each** cross behind the same slab, in the same five cuts
+  or three, and nothing slides any more. Settings come down from the top in `VIOLET`, and their
+  two pages change sideways in it. The drawer comes up from the bottom in `WHITE`, and Events and
+  Messages change in it. Closing either, the slab has the colour of the face it goes back to. The
+  two pages of each are a row that stops at its ends, not a ring (`ui/pager.rs`), and
+  `ui/stage/surface.rs` works out what stands on each side of a slab.
+- **Opening a setting** (`ui/motion/notice.rs`). The tapped row turns `VIOLET` with its text
+  knocked out, floods the panel from where it is, and the screen shows inverted for a cut and as
+  itself after 167 ms. Going back to the panel shows it at once, with the row flickering in
+  `VIOLET` for 133 ms, so that the eye finds where it was. A box on the member face opens its
+  screen the same way. The steps from one screen to the next below a row stay a single frame.
 - **The clock's build** (`ui/motion/build.rs`). On waking to the clock and as the start-up hands
   over to it, tall bars stand where the big digits will be (0 to 133 ms), hold until 167, and snap
   down into them, the middle last, by 300. The parts show as outlines at 300 and as themselves at
   333, and the small text fills in cell by cell until 500. The gauge then builds as before. It
   does not run on a change of page (owner), nor with the clock stopped, which is a fault. The
   wake's 250 ms fade up (owner, 25 Sep 2026) still runs over it, so the bars come up from dark. A
-  minute that turns meanwhile shows in one frame. The other faces keep their entries.
+  minute that turns meanwhile shows in one frame.
+- **The other faces on waking.** The members open from the middle (`ui/motion/scan.rs`): a ring of
+  `PURPLE` blocks grows to the glass's edge in 200 ms, with the face inside it from 100. The
+  compass's ring stands whole and closes into the dial, as after a calibration; one still
+  calibrating lands its blocks as far as it has come. NO DATA and interference show at once.
 - **A notice arriving** (`ui/motion/notice.rs`). Guide lines at the toast's edges, a solid in its
   colour at 33 ms, outlines at 67, solid with its text knocked out from 100 to 300, outlines again,
   and the toast itself from 333. It can be tapped throughout. A `RED` toast shows whole at once.
+  One that has had its time goes the way it came, in three cuts: a solid outline, outlines, guide
+  lines. A `RED` one, and one that woke the screen, just go, and a touch or another toast ends it.
 - **A notice opening.** A tap on the toast floods the panel from it with its colour, `VIOLET` for a
   message, then turns the drawer's picture over for a cut, and leaves the drawer showing after
   167 ms. A `RED` one opens straight away.
@@ -792,9 +809,16 @@ frame skips a picture rather than stretching the sequence.
   white blocks and long ticks that shorten into the dial, in five cuts, in place of the dial's
   sweep. Calibrated without a heading, the blocks flash and go. NO DATA and interference show at
   once.
+- **What was given up for good** floods the panel from its slide in `ORANGE`: leaving the group,
+  removing a member, declining a removal and clearing the settings. The rows of the slide are lit
+  as it lets go, then the panel, and what came of it shows inverted for a cut and then as itself,
+  after 133 ms. SEND does the same in `VIOLET` from its button.
+- **Power off** (`ui/motion/shut.rs`). The slide's rows, then the whole panel in `ORANGE` with
+  POWERING OFF in black until 300 ms, then it shuts like a tube: 120 rows, 24, a line, a dot,
+  and dark. The board powers down after 467 ms, once the dark picture has shown.
 
-The clock's build, a notice's opening and the finished pairing take the whole panel, over a screen
-that is already in place (`ui/stage/cut.rs`). A new contact ends them on that screen, and the
+Everything here but the slabs, a notice coming and going and the calibration's ring takes the whole
+panel, over a screen that is already in place (`ui/stage/cut.rs`). A new contact ends them on that screen, and the
 contact goes to it, except on the pairing's tick, where the first tap only shows the result. They
 redraw the panel in full at each cut; the board's frame time for that has not been measured.
 
@@ -955,9 +979,9 @@ The confirmation follows the power-off hand-off of 2026-09-29. Captures: `power-
 - **The slide** follows the finger and confirms only when let go with the handle's middle
   over the target. Let go short, it springs back. A tap does nothing. A drag redraws only the
   slider's rows.
-- **Once confirmed**, the handle stays at the target, `CANCEL` and the hints go, and
-  `POWERING OFF` shows. The level fades to dark over 300 ms before the panel goes off and the
-  board powers down. Nothing takes it back.
+- **Once confirmed**, the slide's orange takes the panel with `POWERING OFF` in it and shuts to
+  dark in 467 ms ("Motion in cuts, as built"), before the panel goes off and the board powers
+  down. Until 2026-12-25 it faded over 300 ms. Nothing takes it back.
 - **Cancelling.** The top cap, a cover, or 10 s untouched cancels. Every touch restarts the
   10 s, and after a wake from rest they count from when the screen is fully up. A cancel puts
   the screen back as it rested before the key woke it: dimmed, darkening, on the always-on
@@ -982,7 +1006,7 @@ show it with a 15 s timeout. Where the build differs from the spec or interprets
 - **A double tap wakes** the always-on face or the dark screen (owner, 30 Sep 2026), rather
   than any contact: its second tap must come within 400 ms of the first. The touch controller
   recognises the taps itself, in its gesture mode, while the screen rests.
-- **A wake from off** runs the page's entry, or the clock's build, and the fade up after 140 ms,
+- **A wake from off** builds the face in ("Motion in cuts, as built") and fades up after 140 ms,
   once the panel is out of sleep, so neither plays on a dark panel.
 - **The timer restarts** on a wake, any contact, a cover, the pager, the panel or the grid moving, a
   second-level screen opening or closing, and on the compass a heading more than 10° from the
@@ -1007,7 +1031,7 @@ show it with a 15 s timeout. Where the build differs from the spec or interprets
   (STOPPED or NO DATA), so a reading never wakes the panel on its own (owner). Its dim colours
   are `BLUE` and `LIME` dimmed toward black.
 - **The settings pages** use S1's four rows each, with separate hit regions and two resting
-  positions. A horizontal drag snaps over 160 ms; a flick moves to the other page. The D3
+  positions. A horizontal drag moves a slab between them; a flick moves to the other page. The D3
   picker, brightness, timeout and replay choices use violet slabs with black values. The
   selected demo failure is orange and says DEMO. The clear warning reads `ERASES ZONE, LAST
   FIX ZONE,` `BRIGHTNESS, TIMEOUT` `AND ALWAYS ON` on three lines. These screens have host
@@ -1043,7 +1067,7 @@ velocity. It sees a second contact but no gesture uses one.
 | Member face | A tap within 160 px of the centre, or on the coordinates' box | Selects the next member with a position |
 | Member face | A tap on VIEW MEMBERS or VIEW GROUP | Opens the member list or the group screen over the panel |
 | Toast | A tap | Opens its event's detail in the drawer |
-| Drawer root | A drag more sideways than vertical | Moves between Events and Messages, as the panel's sheet does |
+| Drawer root | A drag more sideways than vertical | Moves a slab from Events to Messages, or back |
 | Drawer root | A vertical drag in the list | Scrolls it, a pixel at a time; a downward pull with the list at its top closes the drawer |
 | Drawer root | A tap on the chevron, a row, OPTIONS | Closes the drawer, opens the event, opens the management page |
 | Drawer child | A tap on the back arrow or a button | Goes back, or acts |
@@ -1053,7 +1077,7 @@ velocity. It sees a second contact but no gesture uses one.
 | Conversation, SEND TO, review | A vertical drag | Scrolls it, a pixel at a time |
 | Draft | A tap on a key, or in the field | Types, or moves the caret to the nearest place in the two lines showing |
 | Panel | A tap on a row of the visible page | Opens it |
-| Panel | A drag at least as sideways as vertical | Moves between the two pages, then snaps |
+| Panel | A drag at least as sideways as vertical | Moves a slab from one page to the other |
 | Panel | An upward drag | Closes the panel |
 | Panel | A downward drag | Nothing |
 | Picker, device page | A vertical drag | Steps the list (picker) or scrolls it (device page) |
@@ -1062,17 +1086,16 @@ velocity. It sees a second contact but no gesture uses one.
 | Dimmed | A contact | Fades back to the level and does nothing else. The finger is ignored until it lifts |
 | Always-on face, off | A double tap | Wakes the screen (see "Timeout and rest as built"), and does nothing else. A contact, a single tap or a swipe does nothing |
 | Dimmed, always-on face, off | Cover | Nothing |
-| Any screen | Cover | Goes to the clock face, discarding any edit in progress. From the panel it closes with the released-drag motion, and the face under it becomes the clock. It is the only cover gesture |
+| Any screen | Cover | Goes to the clock face, discarding any edit in progress. From the panel a slab crosses to it, and the face under it becomes the clock. It is the only cover gesture |
 
 Physics:
 
-- **Sheet:** follows 1:1. A release commits past a quarter of the height, or faster than 600 px/s.
-  The remainder, or the way back, eases out cubically over 160 ms whatever the distance.
+- **Sheet:** a slab's edge follows 1:1. A release commits past a quarter of the height, or faster
+  than 600 px/s. The remainder takes five cuts, the way back three (see "Motion in cuts, as
+  built").
 - **Page:** a slab's edge follows 1:1 and commits by the same rule, over the width. The remainder
-  takes five cuts, the way back three (see "Motion in cuts, as built"), and the page's entry
-  starts on the frame it lands.
-- **Settings page snap:** a cubic ease-out over 160 ms to one of the two whole pages. A flick
-  past 600 px/s moves in its direction.
+  takes five cuts, the way back three. The two pages of the settings, and Events and Messages,
+  go the same way, and stop at their ends.
 - **Picker list:** one row per 40 px of travel. A release faster than 500 px/s keeps stepping,
   its speed decaying with a 200 ms time constant until it is under 60 px/s or at the list's end.
 
@@ -1229,10 +1252,9 @@ target that takes antialiased coverage a row at a time and blends it with what i
   scratch per pixel of its bounding box, from the 240 KiB internal heap, so very large shapes
   do not fit.
 - **Motion, all in use:** a colour fade toward black in steps; the icon row build; the cell
-  reveal of text; the rule draw-out; the dial sweep. There are also two kinds of sliding
-  content: the sheet (vertical, a face and the panel), and the settings page's travel with its
-  snap. A change of page is a slab that crosses two still faces, and the build, a notice's
-  opening and a finished pairing are sequences of cuts ("Motion in cuts, as built"). The device page's list scrolls under a fixed edge. There is
+  reveal of text; the rule draw-out; the dial sweep. Going from one screen to another is a slab
+  that crosses two still pictures, or a flood from what was tapped, and nothing slides; that, the
+  faces' builds on waking and power off are sequences of cuts ("Motion in cuts, as built"). The device page's list scrolls under a fixed edge. There is
   no group alpha and no transparency.
 
 Constraints:
@@ -1282,12 +1304,12 @@ about 9 ms and the scatter 4 ms. Of a full clock draw, the clear is about 7 ms, 
 C1's settled states, entry points and a swipe frame were measured in
 [`docs/logs/display/compass-c1-draw-2026-09-26.md`](../docs/logs/display/compass-c1-draw-2026-09-26.md).
 
-- A full redraw happens during a page swipe or sheet travel. Recolouring the clock's band redraws the band's rows.
+- A slab redraws what it crosses at each step, and a sequence of cuts the whole panel. Recolouring the clock's band redraws the band's rows.
 - A sparse change costs more per pixel than a compact one. The framebuffers are in external
   memory, reached through a cache in 64-byte lines, so each row a change touches costs at least
   a line.
-- The settled panel redraws only a visible row whose reading changed. While switching pages
-  it redraws in full. Opening, closing and entry steps redraw in full. Every second-level
+- The settled panel redraws only a visible row whose reading changed. While a slab
+  crosses it, only what the slab crosses redraws. Opening a row redraws in full at each cut. Every second-level
   screen redraws in full on any change.
 - Cost grows with the area a change touches and with how many separate places it touches. Each
   separate region sent to the panel costs about as much as 1,000 more pixels.

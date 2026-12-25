@@ -70,7 +70,7 @@ initialization or peripheral mappings.
   so it also builds for the host. `src/ui/` there owns dirty tracking, geometry,
   gestures and paging, the clock and compass screens with
   the icon and cell reveal they share, the settings panel (`panel`, the grid; `sheet`, its
-  travel over the faces; `second`, the screens it opens; `picker`, the zone picker; `text`,
+  way over the faces and back; `second`, the screens it opens; `picker`, the zone picker; `text`,
   placing text by its ink), `startup`, the self-test, identity, logo card and fault screen that
   open the firmware, `scatter`, the identity's halftone scatter, kept apart for other screens
   to use, `rest`, the screen timeout, the dim and the fades between levels, `shift`, the pixel
@@ -87,12 +87,13 @@ initialization or peripheral mappings.
   from lists as the group screens are and from the shared parts of the 2026-10-04 hand-off's
   consistency rules (`parts`), `members`, the member face: the members' bearings round a ring
   turned to the true heading over a grid that keeps to true north, `stroke`, antialiased paths,
-  arcs and polygons, `motion`, the sequences of 33 ms cuts (a change of page, the clock's build,
-  a notice, a finished pairing and the calibration's ring), each picture worked out from its step
+  arcs and polygons, `motion`, the sequences of 33 ms cuts (the slab from one
+  screen to the next, the faces building in, a notice, a flood, a finished pairing, the
+  calibration's ring and power off), each picture worked out from its step
   alone, and `stage`, which holds the screen state and turns touch and readings
   into redraws and settings to store, with a module
   each for touch routing, resting and the power key, the drawer and toasts, the faces' entries,
-  the cuts that take the whole panel (`cut`), the start-up and the damage. `src/chrome.rs` is the font and draw-target layer, and
+  what fills the panel and the slab from one to the next (`surface`), the cuts that take the whole panel (`cut`), the start-up and the damage. `src/chrome.rs` is the font and draw-target layer, and
   `src/framebuffer.rs` holds the pixels. The firmware re-exports its `chrome`, `framebuffer`,
   `motion` and `ui` modules. The UI keeps re-exporting the motion modules under `ui::` for
   existing screen and test paths.

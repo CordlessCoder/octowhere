@@ -246,6 +246,20 @@ Recorded 2026-09-26. These override the hand-off where they differ.
     "Motion in cuts, as built", has the timings. The clock's build runs only on waking and after
     the start-up, so it never slows a change of page (owner). The ring departs from 4b, for that
     state alone. These are the agent's own choices, which the owner has not reviewed: every notice
-    but a `RED` one flickers in; the compass and the member face keep their old entries on waking;
+    but a `RED` one flickers in; the compass and the member face keep their old entries on waking
+    (until entry 44);
     the first tap on the pairing's tick only ends it. Faults and a stopped clock show at once, as
     before. The design has not seen it, and it has not run on a board.
+44. **The same motion everywhere else** (asked for by the owner, 2026-12-24, on seeing
+    entry 43's; built 2026-12-25). Settings, the drawer and the pages of
+    each come behind the slab of a change of page instead of sliding; a tapped row floods the panel
+    to open its screen; the member face and the compass build in on waking, as the clock does; what
+    is given up by a slide, SEND, and power off take the panel in their colour; and a notice leaves
+    as it came. `SCREEN-DESIGN-BRIEF.md`, "Motion in cuts, as built", has each. These are the
+    agent's own choices, which the owner has not reviewed: which places it went to; `VIOLET` for
+    the settings' slab and `WHITE` for the drawer's; the settings panel's rows no longer build in
+    one by one; the row that opened a screen flickers on the way back, and the steps below it do
+    not move; and power off's 300 ms fade to dark, now a flood that shuts in 467 ms. Left as they
+    were: the wake's fade up, the dim and the fade to off (owner, 25 Sep 2026), the picker's and
+    the lists' scrolling, the slide's way back, the always-on face, and the start-up. The design
+    has not seen it, and it has not run on a board.
