@@ -181,7 +181,8 @@ and `AGENTS.md` keeps the list of the largest frames and the command that prints
 
 Settings, this device's identity, its group and its members live in an
 [ekv](https://github.com/embassy-rs/ekv) key-value database in flash. It writes in transactions, so
-power lost during a write leaves the old state whole.
+power lost during a write leaves the old state whole, which takes a [patched
+ekv](https://github.com/CordlessCoder/ekv).
 
 A flash write stops the cache that both cores run from. So before one, core 1 is asked to wait in
 code that sits in RAM, and it agrees only between frames. The frame loop must never ask, since it

@@ -547,7 +547,7 @@ dependencies = [
 [[package]]
 name = "ekv"
 version = "1.0.0"
-source = "git+https://github.com/embassy-rs/ekv?rev=a0e2c7e#a0e2c7e16cf790e2fa7e34fac9f9dac1557824aa"
+source = "git+https://github.com/CordlessCoder/ekv?rev=db9cccb#db9cccb343219e688074912a28085e5d097d1dd5"
 dependencies = [
  "embassy-sync 0.8.0",
  "heapless 0.9.4",

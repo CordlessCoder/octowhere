@@ -1025,12 +1025,14 @@ and `members.rs`; the member face draws from a list, as the group screens do.
 `firmware/Cargo.toml` owns the firmware's dependency versions, features, and git patches. Each
 local crate owns its own, and the host side shares the root's lockfile.
 
-Two forks are load-bearing. `fontdue` and `fontdue-macros` are forked for the
+Three forks are load-bearing. `fontdue` and `fontdue-macros` are forked for the
 `fontdue_font_from_file!` compile-time font macro, `FontRepr`, and the `raster` module, none of
 which exist upstream. They are git dependencies of `crates/octowhere-ui`, whose manifest holds the
 pin, and the firmware reaches them as `octowhere::fontdue`. `tca9554` is forked to replace the
 atomic register masks with a mutex-guarded cache and a `RawMutex` type parameter, and is a patch
-in the firmware's manifest. Dropping either will not compile.
+in the firmware's manifest. Dropping either will not compile. `ekv` is forked so that losing power
+during a save cannot leave a database that does not mount, which the firmware would format. Upstream
+compiles in its place, and brings that back.
 
 `octowhere-ui`, `octowhere-tz`, `octowhere-motion`, `octowhere-mesh`, `octowhere-node`,
 `octowhere-peripherals`, `co5300`,
