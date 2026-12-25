@@ -11,6 +11,7 @@ pub mod events;
 pub(crate) mod geometry;
 pub mod gesture;
 pub mod group;
+pub mod help;
 pub mod icon;
 pub mod identity;
 pub mod members;

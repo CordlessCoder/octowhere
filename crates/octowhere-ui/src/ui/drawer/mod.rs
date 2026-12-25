@@ -618,6 +618,15 @@ impl Drawer {
                             None => {}
                         }
                     }
+                    Kind::Help(call) if event.calls() => {
+                        let to = Thread::Member(call.id, call.device);
+                        if !rows::answerable(&call, mail) {
+                        } else if parts::pressed(PAIR[0], point) {
+                            return Exit::Find(call.device);
+                        } else if parts::pressed(PAIR[1], point) && mail.writable(to) {
+                            self.write(to);
+                        }
+                    }
                     Kind::Removed { .. } => {
                         if parts::pressed(PAIR[0], point) {
                             self.child = None;

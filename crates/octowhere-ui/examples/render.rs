@@ -15,6 +15,8 @@ mod atlas;
 mod events;
 #[path = "render/group.rs"]
 mod group;
+#[path = "render/help.rs"]
+mod help;
 #[path = "render/members.rs"]
 mod members;
 #[path = "render/messages.rs"]
@@ -36,7 +38,7 @@ use octowhere_ui::{
         compass::CompassView,
         rest::{AlwaysOn, Rest, Timeout},
         screens::{Battery, Gnss, PeripheralState, Screen},
-        stage::{Input, Key, Motion, Sensors, Stage, Touch},
+        stage::{Input, Motion, Sensors, Stage, Touch},
         startup::{Outcome, Part, Report},
     },
 };
@@ -261,6 +263,7 @@ fn main() {
     }
     for (name, fb) in events::frames()
         .into_iter()
+        .chain(help::frames())
         .chain(members::frames())
         .chain(messages::frames())
         .chain(removals::frames())
@@ -378,17 +381,17 @@ fn settings_frames() -> Vec<(String, Stage)> {
     tap(&mut clear, 233, 342);
     frames.push(("settings-clear".into(), clear.stage));
     let mut power_off = start();
-    power_off.key(Key::Long);
+    power_off.ask_power_off();
     power_off.wait(300_000);
     frames.push(("power-off".into(), power_off.stage));
     let mut sliding = start();
-    sliding.key(Key::Long);
+    sliding.ask_power_off();
     for x in (90..=250).step_by(20) {
         sliding.touch(Some(Point::new(x, 258)));
     }
     frames.push(("power-off-sliding".into(), sliding.stage));
     let mut confirmed = start();
-    confirmed.key(Key::Long);
+    confirmed.ask_power_off();
     confirmed.swipe(Point::new(90, 258), Point::new(420, 258), 300_000);
     confirmed.wait(100_000);
     frames.push(("power-off-confirmed".into(), confirmed.stage));

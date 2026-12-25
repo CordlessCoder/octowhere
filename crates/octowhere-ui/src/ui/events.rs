@@ -14,8 +14,8 @@ use heapless::Vec;
 use super::{
     gesture::Micros,
     group::view::{
-        At, Carriage, Decline, IDS, MeshView, MessagesView, Name, RemovalStage, RemovalView,
-        RemovalsView, Role, Thread,
+        At, Carriage, Decline, IDS, MeshView, MessageKind, MessageView, MessagesView, Name,
+        RemovalStage, RemovalView, RemovalsView, Role, Thread,
     },
     screens::{Battery, GnssHealth},
     second::BATTERY_LOW,
@@ -24,9 +24,11 @@ use super::{
 /// The most settled events kept as history. A new one takes the place of the oldest, a read one
 /// first; live events never count against it.
 pub const HISTORY: usize = 16;
-/// The live events besides conversations: a GNSS incident, the two removals the mesh shows, and
-/// this device's own removal.
-const LIVE: usize = 4;
+/// The most calls for help that have an event at once.
+const CALLS: usize = 4;
+/// The live events besides conversations: a GNSS incident, the two removals the mesh shows, this
+/// device's own removal, and the calls for help.
+const LIVE: usize = 4 + CALLS;
 /// The most conversations with unread messages that keep an event, as many as the inbox lists:
 /// the group and every member, and as many devices again that were members at their ids.
 pub const CONVERSATIONS: usize = 2 * IDS as usize;
@@ -64,6 +66,8 @@ pub enum Kind {
         name: Name,
         joined: bool,
     },
+    /// A member's call for help.
+    Help(Call),
     /// The battery fell to a level worth telling of, this charge.
     Battery {
         percent: u8,
@@ -74,6 +78,27 @@ pub enum Kind {
         name: Name,
         at: i64,
     },
+}
+
+/// A member's call for help: who made it, the newest message that did, when it was sent, and
+/// what became of it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Call {
+    pub id: u8,
+    pub device: [u8; 8],
+    pub name: Option<Name>,
+    pub message: u32,
+    pub sent: At,
+    pub state: CallState,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CallState {
+    Open,
+    /// Its caller said that help is over.
+    Over,
+    /// Its message went, a day old or pushed out, without that word.
+    Lapsed,
 }
 
 /// Where a GNSS incident is.
@@ -113,6 +138,7 @@ impl Event {
     pub fn protected(&self) -> Option<Protected> {
         match self.kind {
             Kind::Gnss(Gnss::Recovering { .. } | Gnss::Fault { .. }) => Some(Protected::Unresolved),
+            Kind::Help(call) if call.state == CallState::Open => Some(Protected::Unresolved),
             Kind::Removal(removal) => match removal.stage {
                 RemovalStage::Pending { .. } => Some(Protected::Unfinished),
                 // The mesh says when its day has passed.
@@ -126,9 +152,16 @@ impl Event {
             | Kind::Messages { .. }
             | Kind::Delivery { .. }
             | Kind::Member { .. }
+            | Kind::Help(_)
             | Kind::Battery { .. }
             | Kind::Removed { .. } => None,
         }
+    }
+
+    /// A member still calls for help, which comes before everything else.
+    #[must_use]
+    pub fn calls(&self) -> bool {
+        matches!(self.kind, Kind::Help(call) if call.state == CallState::Open)
     }
 
     /// An operation still running, which the drawer keeps at the top.
@@ -196,6 +229,7 @@ impl Sources {
             Kind::Gnss(_) => self.incident == Some(event.id),
             Kind::Removal(removal) => self.shown.contains(&Some(removal.key)),
             Kind::Removed { at, .. } => self.removed == Some(at),
+            Kind::Help(call) => call.state == CallState::Open,
             Kind::Messages { .. }
             | Kind::Delivery { .. }
             | Kind::Member { .. }
@@ -268,7 +302,7 @@ impl Events {
         }
     }
 
-    /// The events in the drawer's order: operations still running first, then the latest
+    /// The events in the drawer's order: calls for help, then operations still running, then the latest
     /// change first.
     pub fn ordered(&self) -> impl Iterator<Item = Event> + '_ {
         let mut order: Vec<Slot, CAPACITY> = (0..self.list.len() as u8)
@@ -278,6 +312,7 @@ impl Events {
         order.sort_unstable_by_key(|&slot| {
             let event = self.event(slot);
             (
+                core::cmp::Reverse(event.calls()),
                 core::cmp::Reverse(event.ongoing()),
                 core::cmp::Reverse(event.at),
                 core::cmp::Reverse(event.id),
@@ -551,8 +586,81 @@ impl Events {
         now: Micros,
     ) -> Option<Id> {
         let delivery = self.deliveries(messages, own, now);
-        self.conversations(messages, own.unwrap_or(0), now)
-            .or(delivery)
+        let help = self.help(messages, own, now);
+        let conversation = self.conversations(messages, own.unwrap_or(0), now);
+        help.or(conversation).or(delivery)
+    }
+
+    /// Follows the other members' calls for help: each caller has one event, told of when they
+    /// call and when they say that help is over.
+    fn help(&mut self, messages: &MessagesView, own: Option<u8>, now: Micros) -> Option<Id> {
+        let Some(own) = own else {
+            self.list
+                .retain(|event| !matches!(event.kind, Kind::Help(_)));
+            return None;
+        };
+        let theirs = |message: &&MessageView| message.from != own;
+        let mut told = None;
+        for i in (0..self.list.len()).rev() {
+            let (id, Kind::Help(call)) = (self.list[i].id, self.list[i].kind) else {
+                continue;
+            };
+            let same =
+                |message: &&MessageView| (message.from, message.peer) == (call.id, call.device);
+            if call.state != CallState::Open || messages.calls().any(|open| same(&open)) {
+                continue;
+            }
+            // Without the call itself, the word that it is over is no longer known to be.
+            let over = messages.get(call.message).is_some()
+                || messages.iter().filter(same).any(|message| {
+                    message.kind == MessageKind::HelpOver && message.at >= call.sent
+                });
+            let state = if over {
+                CallState::Over
+            } else {
+                CallState::Lapsed
+            };
+            told = self
+                .change(id, Kind::Help(Call { state, ..call }), over, now)
+                .or(told);
+        }
+        for open in messages.calls().filter(theirs) {
+            let call = Call {
+                id: open.from,
+                device: open.peer,
+                name: open.peer_name(),
+                message: open.id,
+                sent: open.at,
+                state: CallState::Open,
+            };
+            let held = self.list.iter().find_map(|event| match event.kind {
+                Kind::Help(held) if (held.id, held.device) == (call.id, call.device) => {
+                    Some(event.id)
+                }
+                _ => None,
+            });
+            let news = match held {
+                Some(id) => self.change(id, Kind::Help(call), true, now),
+                // Past the bound the orange arc and the conversation still tell of it.
+                None if self.list.iter().filter(|event| event.calls()).count() < CALLS => {
+                    self.add(Kind::Help(call), true, now)
+                }
+                None => None,
+            };
+            told = news.or(told);
+        }
+        self.trim();
+        told
+    }
+
+    /// The newest call for help the user has not touched the notice of.
+    #[must_use]
+    pub fn unseen_call(&self) -> Option<Id> {
+        self.list
+            .iter()
+            .filter(|event| event.unread && event.calls())
+            .max_by_key(|event| (event.at, event.id))
+            .map(|event| event.id)
     }
 
     /// Follows this device's private messages until each is known to have arrived or is dropped.

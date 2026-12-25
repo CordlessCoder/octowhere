@@ -9,7 +9,7 @@ use embedded_graphics::{
 use super::{Drawn, Stage};
 use crate::{
     board,
-    chrome::{Color, CoverageTarget, Window},
+    chrome::{self, Color, CoverageTarget, Window},
     ui::{
         always_on,
         drawer::Root,
@@ -36,6 +36,8 @@ pub(super) enum Surface {
     /// The drawer, on what it shows at rest or on the root a slab brings.
     Drawer,
     DrawerRoot(Root),
+    /// What the power key's long press opens, over all of them.
+    Help,
 }
 
 impl Surface {
@@ -45,6 +47,7 @@ impl Surface {
             Self::Face(screen) => wipe::color(screen),
             Self::Panel(_) | Self::Page => wipe::SETTINGS,
             Self::Drawer | Self::DrawerRoot(_) => wipe::DRAWER,
+            Self::Help => chrome::ORANGE,
         }
     }
 }
@@ -72,7 +75,9 @@ impl Stage {
     /// What shows, or what a slab is leaving. A notice opening still shows what it came over
     /// until its colour covers it.
     pub(super) fn surface(&self) -> Surface {
-        if self.drawer.is_some() && self.drawer_sheet.was_open() && !self.opens_over() {
+        if self.help.is_some() {
+            Surface::Help
+        } else if self.drawer.is_some() && self.drawer_sheet.was_open() && !self.opens_over() {
             Surface::Drawer
         } else {
             self.under_drawer()
@@ -81,6 +86,9 @@ impl Stage {
 
     /// The slab crossing the panel, if one is.
     pub(super) fn crossing(&self) -> Option<Crossing> {
+        if self.help.is_some() {
+            return None;
+        }
         let from = self.surface();
         let (to, slab) = if let Some(drawer) = &self.drawer {
             if let Some(slab) = self.drawer_sheet.slab() {
@@ -185,6 +193,10 @@ impl Stage {
                 .drawer_list
                 .as_ref()
                 .map_or(Ok(()), |list| list.draw(&self.renderer, target)),
+            Surface::Help => self
+                .help_list
+                .as_ref()
+                .map_or(Ok(()), |list| list.draw(&self.renderer, target)),
             Surface::DrawerRoot(_) => self
                 .drawer_next
                 .as_ref()
@@ -200,6 +212,9 @@ impl Stage {
         D: CoverageTarget<Color = Color>,
         D::Error: core::fmt::Debug,
     {
+        if surface == Surface::Help {
+            return;
+        }
         let drawer = matches!(surface, Surface::Drawer | Surface::DrawerRoot(_));
         if let Some((list, arc)) = &self.overlay {
             list.draw(&self.renderer, target)

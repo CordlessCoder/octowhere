@@ -1,7 +1,7 @@
 //! What lies over the faces, the drawer and the toasts, and the member face, which is a list as
 //! they are.
 
-use embedded_graphics::prelude::Point;
+use embedded_graphics::{prelude::Point, primitives::Rectangle};
 
 use super::{
     Stage, Update,
@@ -15,7 +15,7 @@ use crate::ui::{
     gesture::{GestureEvent, Micros},
     group::{
         Flow,
-        layout::{Backdrop, List},
+        layout::{Backdrop, Face, Line, List, rect},
         view::{GroupView, Name, Request},
     },
     members::{self, NoHeading, Tap},
@@ -25,6 +25,10 @@ use crate::ui::{
     screens::{Gnss, Screen},
     second::{Effects, Page},
 };
+
+/// The top of the word over the arc while anyone calls for help, and the black behind it.
+const HELP_TOP: i32 = 441;
+const HELP_GROUND: Rectangle = rect(208, 437, 258, 455);
 
 /// How long a toast shows while nothing touches the screen.
 pub(super) const TOAST_FOR: Micros = 5_000_000;
@@ -47,6 +51,7 @@ pub(super) struct MembersFrom {
     pub(super) without: Option<NoHeading>,
     pub(super) radio: bool,
     pub(super) removed_by: Option<Name>,
+    pub(super) help: Option<Line>,
     pub(super) selected: Option<[u8; 8]>,
 }
 
@@ -65,6 +70,19 @@ impl Stage {
         if self.startup.is_some() || self.power_off.is_some() {
             return;
         }
+        // Over an open call it may be the answer to it; while the page asks whether to call, it
+        // waits.
+        let under = match &self.help {
+            Some(help) if help.called() && !self.in_contact() => Some(help.prior()),
+            Some(_) => {
+                self.held_toast = Some(id);
+                return;
+            }
+            None => None,
+        };
+        if under.is_some() {
+            self.close_help();
+        }
         if self.drawer.is_some() && !self.writing() {
             return;
         }
@@ -78,7 +96,8 @@ impl Stage {
             at: now,
         });
         // A toast already up keeps the rest it woke the screen from.
-        let woke = self.toast.and_then(|toast| toast.woke).or(woke);
+        let under = under.filter(|prior| prior.rest != Rest::Awake);
+        let woke = self.toast.and_then(|toast| toast.woke).or(under).or(woke);
         // Over whatever the screen rested on, without the entry a wake by the user runs.
         self.enter(Rest::Awake, now, update);
         self.toast = Some(Toast {
@@ -96,6 +115,13 @@ impl Stage {
         {
             self.announce(id, now, update);
         }
+        // A call for help shows until it is touched, whatever came over it or rested the screen.
+        if self.toast.is_none()
+            && !self.in_contact()
+            && let Some(id) = self.events.unseen_call()
+        {
+            self.announce(id, now, update);
+        }
         let Some(toast) = self.toast else {
             return;
         };
@@ -105,10 +131,13 @@ impl Stage {
                 && !matches!(event, GestureEvent::Down(point) if self.toast_area().contains(*point))
             {
                 self.toast = None;
+                if self.stays(&toast) {
+                    self.events.read(toast.event);
+                }
             }
             return;
         }
-        if now >= toast.since + TOAST_FOR {
+        if now >= toast.since + TOAST_FOR && !self.stays(&toast) {
             self.toast = None;
             if toast.woke.is_none() {
                 self.toast_left = Some((toast.event, now));
@@ -140,6 +169,13 @@ impl Stage {
         notice::arrive(list, self.toast_area(), color, step);
         self.toast_left = left;
         true
+    }
+
+    /// Whether `toast` shows until it is touched: a call for help does.
+    pub(super) fn stays(&self, toast: &Toast) -> bool {
+        self.events
+            .get(toast.event)
+            .is_some_and(|event| event.calls())
     }
 
     /// Where the toast shows: lower on the faces, or compact at the top while a keyboard shows.
@@ -313,6 +349,7 @@ impl Stage {
         self.member = members::build(&self.members_context(now), &self.renderer, &mut list);
         let without = self.without_heading();
         let removed_by = self.mesh.removals.removed_by.map(|(_, name, _)| name);
+        let help = self.help_line.clone();
         // The member the build chose draws the same face as the one it was asked for.
         match &mut self.members_from {
             Some(from) => {
@@ -322,6 +359,7 @@ impl Stage {
                 from.without = without;
                 from.radio = self.mesh.radio;
                 from.removed_by = removed_by;
+                from.help.clone_from(&help);
                 from.selected = self.member;
             }
             None => {
@@ -332,6 +370,7 @@ impl Stage {
                     without,
                     radio: self.mesh.radio,
                     removed_by,
+                    help,
                     selected: self.member,
                 }));
             }
@@ -352,6 +391,7 @@ impl Stage {
             && from.without == self.without_heading()
             && from.radio == self.mesh.radio
             && from.removed_by == self.mesh.removals.removed_by.map(|(_, name, _)| name)
+            && from.help == self.help_line
             && from.selected == self.member
     }
 
@@ -390,6 +430,7 @@ impl Stage {
             without: self.without_heading(),
             radio: self.mesh.radio,
             removed_by: self.mesh.removals.removed_by.map(|(_, name, _)| name),
+            help: self.help_line.as_deref(),
             selected: self.member,
             now,
         }
@@ -419,11 +460,14 @@ impl Stage {
         }
     }
 
-    /// The colour of the arc along the bottom, while there is one: orange while a removal waits
-    /// for the user's decision, white while anything is unread.
+    /// The colour of the arc along the bottom, while there is one: orange while anyone calls for
+    /// help or a removal waits for the user's decision, white while anything is unread.
     pub(super) fn arc(&self) -> Option<Color> {
         if self.startup.is_some() || self.power_off.is_some() || self.drawer_covers() {
             return None;
+        }
+        if self.help_line.is_some() {
+            return Some(chrome::ORANGE);
         }
         if self
             .events
@@ -473,6 +517,21 @@ impl Stage {
             list.knock_out(chrome::WHITE);
         } else if !covered && self.toast_leaves(&mut list, now) {
             self.fading = true;
+        }
+        // The arc's orange alone would not say why.
+        let named = self.help_line.is_some() && arc.is_some() && self.rest != Rest::Off;
+        // The member face says it at its top, clear of the marks on its rim.
+        let face = self.faces_show() && self.screen != Screen::Members;
+        if named && (self.rest == Rest::AlwaysOn || face) {
+            list.fill(HELP_GROUND, chrome::BLACK);
+            list.text(drawer::parts::centred(
+                "HELP",
+                drawer::parts::CENTRE,
+                HELP_TOP,
+                Face::Heavy,
+                14,
+                chrome::ORANGE,
+            ));
         }
         if arc_before != arc {
             self.changed.add(crate::ui::stroke::arc_bounds(

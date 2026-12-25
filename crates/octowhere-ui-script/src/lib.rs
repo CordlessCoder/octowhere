@@ -20,6 +20,9 @@ use octowhere_ui::ui::{
 
 use self::sim::Sim;
 
+/// POWER OFF on the page the power key's long press opens, while no call for help is open.
+pub const POWER_OFF: Point = Point::new(306, 391);
+
 /// The time between steps.
 pub const FRAME: Micros = 16_667;
 /// How often the sensor task publishes, and so how often a running clock ticks.
@@ -211,6 +214,12 @@ impl<'a> Driver<'a> {
             key: Some(key),
             ..Input::default()
         })
+    }
+
+    /// Holds the power key, and taps POWER OFF on the page that opens.
+    pub fn ask_power_off(&mut self) {
+        self.key(Key::Long);
+        self.tap(POWER_OFF);
     }
 
     /// Presses the BOOT key.

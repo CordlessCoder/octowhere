@@ -7,9 +7,9 @@ use octowhere_ui::ui::{
     gesture::Micros,
     group::view::{
         Answer, At, Carriage, Decline, Done, End, GroupView, IDS, Mac, MemberView, MeshView,
-        MessageView, MessagesView, Name, PairingView, Phase, Position, Reason, RecoveryPhase,
-        RecoveryView, Refusal, Refused, RemovalStage, RemovalView, Request, Role, Thread,
-        Unremovable,
+        MessageKind, MessageView, MessagesView, Name, PairingView, Phase, Position, Reason,
+        RecoveryPhase, RecoveryView, Refusal, Refused, RemovalStage, RemovalView, Request, Role,
+        Thread, Unremovable,
     },
 };
 
@@ -93,6 +93,8 @@ enum Carried {
     Goes(Carriage),
     /// The member it went to privately answers.
     Answered,
+    /// One more member's device acknowledges a call for help.
+    Reached,
 }
 
 /// How long after it is queued a message goes out, is heard relayed, and for a private one is
@@ -367,6 +369,35 @@ impl Sim {
         id
     }
 
+    /// Adds member `from`'s call for help, or its end, sent `ago` before `now`.
+    pub fn call(&mut self, from: u8, open: bool, ago: Micros, now: Micros) -> u32 {
+        let own = self.view.group.as_ref().map_or(0, |group| group.own);
+        let (kind, text) = if open {
+            (MessageKind::Help, MessageKind::HELP)
+        } else {
+            (MessageKind::HelpOver, MessageKind::HELP_OVER)
+        };
+        let id = self.arrive(
+            Arrival {
+                from,
+                to: None,
+                text,
+                ago,
+                carriage: if from == own {
+                    Carriage::Relayed
+                } else {
+                    Carriage::Received
+                },
+                unread: false,
+            },
+            now,
+        );
+        if let Some(message) = self.messages.get_mut(id) {
+            message.kind = kind;
+        }
+        id
+    }
+
     /// The design's conversations, with the members at ids 1 and 2: the group's and one with
     /// each, some unread, at `now`.
     pub fn conversations(&mut self, now: Micros) {
@@ -610,6 +641,23 @@ impl Sim {
                     _ = self.carried.push((now + *after, id, *carried));
                 }
             }
+            Request::Help | Request::HelpOver => {
+                let Some(own) = self.view.group.as_ref().map(|group| group.own) else {
+                    return;
+                };
+                let id = self.call(own, request == Request::Help, 0, now);
+                if let Some(call) = self.messages.get_mut(id) {
+                    call.carriage = Carriage::Queued;
+                }
+                for (after, carried) in [
+                    (SENT_AFTER, Carried::Goes(Carriage::Sent)),
+                    (RELAYED_AFTER, Carried::Goes(Carriage::Relayed)),
+                    (DELIVERED_AFTER, Carried::Reached),
+                    (ANSWERED_AFTER, Carried::Reached),
+                ] {
+                    _ = self.carried.push((now + after, id, carried));
+                }
+            }
             Request::Read(id) => {
                 if let Some(message) = self.messages.get_mut(id) {
                     message.unread = false;
@@ -765,6 +813,19 @@ impl Sim {
                 Carried::Goes(carriage) => {
                     if let Some(message) = self.messages.get_mut(id) {
                         message.carriage = carriage;
+                    }
+                }
+                Carried::Reached => {
+                    let next = self.view.group.as_ref().and_then(|group| {
+                        group
+                            .members()
+                            .map(|(id, _)| id)
+                            .find(|&id| id != group.own && message.reached & 1 << id == 0)
+                    });
+                    if let (Some(by), Some(call)) = (next, self.messages.get_mut(id))
+                        && call.kind == MessageKind::Help
+                    {
+                        call.reached |= 1 << by;
                     }
                 }
                 Carried::Answered => {

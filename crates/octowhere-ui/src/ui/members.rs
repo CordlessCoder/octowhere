@@ -103,6 +103,8 @@ pub struct Context<'a> {
     pub radio: bool,
     /// Who removed this device from the group, while it stays in the old one.
     pub removed_by: Option<Name>,
+    /// Who calls for help, while anyone does.
+    pub help: Option<&'a str>,
     /// The member chosen last, by its device, which the face keeps until another is chosen or
     /// it leaves the group.
     pub selected: Option<[u8; 8]>,
@@ -471,6 +473,9 @@ fn status(list: &mut List, context: &Context) -> (Line, Color) {
     let Some(group) = context.group else {
         return (line("NO GROUP"), chrome::GRAY);
     };
+    if let Some(help) = context.help {
+        return (line(help), chrome::ORANGE);
+    }
     if let Some(name) = context.removed_by {
         let by = format(format_args!("REMOVED BY {}", upper(name.as_str())));
         return (by, chrome::ORANGE);

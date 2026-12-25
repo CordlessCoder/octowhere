@@ -3,10 +3,7 @@
 //! two requests that compete, and the notice that this device was removed. Every screen names
 //! its request by its new key, since a removed member's id can be taken again.
 
-use embedded_graphics::{
-    prelude::{Point, Size},
-    primitives::Rectangle,
-};
+use embedded_graphics::{prelude::Size, primitives::Rectangle};
 
 use super::{
     age_due,
@@ -35,10 +32,8 @@ const RAIL: Rectangle = rect(118, 348, 348, 352);
 /// The rivals' rows: their tops, and the height down to the rule under each.
 const RIVAL_TOPS: [i32; 2] = [134, 260];
 const RIVAL_ROW: i32 = 103;
-/// The confirmations' slide: its track, the handle at rest and the box it is carried to.
+/// The confirmations' slide: its track.
 pub const TRACK: Rectangle = rect(82, 348, 384, 396);
-const HANDLE: Rectangle = rect(82, 348, 142, 396);
-const TARGET: Rectangle = rect(324, 348, 384, 396);
 pub const SLIDE: Track = Track {
     grab: rect(78, 342, 146, 402),
     travel: 242,
@@ -640,19 +635,14 @@ pub fn confirm(list: &mut List, removal: &RemovalView, slide: &Slide, show: &Sho
 
 /// The slide's prompt over its track, the box at its end, the handle, and CANCEL under it.
 pub fn slider(list: &mut List, prompt: &str, slide: &Slide, now: Micros) {
-    centred(list, prompt, 320, Face::Heavy, 16, chrome::ORANGE);
-    list.outline(TRACK, chrome::GRAY);
-    list.outline(TARGET, chrome::ORANGE);
-    let travel = slide.travel(now, &SLIDE);
-    let handle = Rectangle::new(HANDLE.top_left + Point::new(travel, 0), HANDLE.size);
-    list.fill(handle, chrome::ORANGE);
-    let (x, y) = (handle.top_left.x as i16 * 4, handle.top_left.y as i16 * 4);
-    list.path(
-        &[(x + 96, y + 56), (x + 136, y + 96), (x + 96, y + 136)],
-        8,
-        chrome::BLACK,
-    );
+    self::slide(list, prompt, slide.travel(now, &SLIDE));
     parts::button(list, FOOTER, "CANCEL", true);
+}
+
+/// The slide's prompt over its track, with the handle carried `travel` along it.
+pub fn slide(list: &mut List, prompt: &str, travel: i32) {
+    centred(list, prompt, 320, Face::Heavy, 16, chrome::ORANGE);
+    parts::slide(list, TRACK, travel);
 }
 
 /// Two requests that compete, the winner first, with the one selected marked.

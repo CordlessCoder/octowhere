@@ -2,7 +2,10 @@
 //! caption, the controls at the top, the footer's buttons, prose, the rows of figures, the
 //! status squares and the right rim's scroll arc. Each adds its items to a [`List`].
 
-use embedded_graphics::{prelude::Point, primitives::Rectangle};
+use embedded_graphics::{
+    prelude::{Point, Size},
+    primitives::Rectangle,
+};
 
 use super::super::{
     group::layout::{Align, Arc, Face, Line, List, Text, Vertical, format, rect},
@@ -187,6 +190,24 @@ fn coloured(list: &mut List, area: Rectangle, label: &str, color: Color) {
         Text::new(label, Face::Mono, 12, color)
             .at(middle.x, middle.y)
             .vertical(Vertical::Middle),
+    );
+}
+
+/// A slide's track over `area`, the box at its end, and its handle carried `travel` along it.
+pub fn slide(list: &mut List, area: Rectangle, travel: i32) {
+    const HANDLE: u32 = 60;
+    let handle = Size::new(HANDLE, area.size.height);
+    let end = Point::new((area.size.width - HANDLE) as i32, 0);
+    list.outline(area, chrome::GRAY);
+    list.outline(Rectangle::new(area.top_left + end, handle), chrome::ORANGE);
+    let handle = Rectangle::new(area.top_left + Point::new(travel, 0), handle);
+    list.fill(handle, chrome::ORANGE);
+    let x = handle.top_left.x as i16 * 4;
+    let y = (handle.top_left.y * 4 + handle.size.height as i32 * 2) as i16;
+    list.path(
+        &[(x + 96, y - 40), (x + 136, y), (x + 96, y + 40)],
+        8,
+        chrome::BLACK,
     );
 }
 

@@ -228,7 +228,7 @@ fn starting_up_rings_once_as_the_self_test_ends() {
 #[test]
 fn confirming_the_power_off_rings_and_nothing_rings_after() {
     let mut driver = start();
-    driver.key(Key::Long);
+    driver.ask_power_off();
     driver.wait(500_000);
     arrive(&mut driver, 1, true, false);
     assert_eq!(listen(&mut driver, 100_000), []);

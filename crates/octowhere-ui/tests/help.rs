@@ -1,0 +1,355 @@
+//! Calling the group for help from the power key, and what a call shows everyone, driven through
+//! the stage as on the device.
+
+mod common;
+
+use common::{Buffers, differing};
+use embedded_graphics::prelude::Point;
+use octowhere_sound::Cue;
+use octowhere_ui::{
+    chrome::{Dirty, FB},
+    ui::{
+        drawer::Child,
+        events::{CallState, Kind},
+        group::view::{Carriage, GroupView, MessageKind, MessagesView, Request, Thread},
+        help,
+        rest::{Rest, Timeout},
+        screens::{PeripheralState, Screen},
+        stage::{Input, Key, Stage, Update},
+    },
+};
+use octowhere_ui_script::{
+    Driver,
+    sim::{self, Arrival, Sim},
+};
+
+const SECOND: u64 = 1_000_000;
+
+fn start(group: Option<GroupView>) -> Driver<'static> {
+    let mut driver = Driver::on(Screen::Clock);
+    driver.stage = Stage::new(PeripheralState {
+        timeout: Timeout::Seconds15,
+        brightness: 120,
+        ..PeripheralState::default()
+    });
+    driver.stage.use_messages(Box::leak(MessagesView::boxed()));
+    driver.stage.show(Screen::Clock);
+    driver.wait(600_000);
+    driver.mesh = Some(Sim::new(group));
+    driver.wait(100_000);
+    driver
+}
+
+/// In a group of four.
+fn grouped() -> Driver<'static> {
+    start(Some(sim::group(4, 700_000)))
+}
+
+fn mesh<'a>(driver: &'a mut Driver<'_>) -> &'a mut Sim {
+    driver.mesh.as_mut().expect("a simulated mesh")
+}
+
+fn shows(driver: &Driver, text: &str) -> bool {
+    driver.stage.help_text().any(|each| each == text)
+}
+
+fn slide_to_call(driver: &mut Driver) -> Vec<Update> {
+    driver.swipe(Point::new(110, 244), Point::new(370, 244), 300_000)
+}
+
+fn slide_to_call_off(driver: &mut Driver) -> Vec<Update> {
+    driver.swipe(Point::new(110, 372), Point::new(370, 372), 300_000)
+}
+
+/// Every request the updates carried, but reading a message.
+fn asked(updates: &[Update]) -> Vec<Request> {
+    updates.iter().filter_map(|update| update.mesh).collect()
+}
+
+/// A long press and one slide call for help, also from a dark screen, and nothing less does.
+#[test]
+fn a_long_press_and_a_slide_call_for_help() {
+    let mut driver = grouped();
+    driver.key(Key::Short);
+    assert_eq!(driver.stage.rest(), Rest::Off);
+    driver.key(Key::Long);
+    driver.wait(500_000);
+    assert!(shows(&driver, "SLIDE TO CALL FOR HELP"));
+    assert!(shows(&driver, "Tells all 3 other members,"));
+    let short = driver.swipe(Point::new(110, 244), Point::new(300, 244), 300_000);
+    assert_eq!(asked(&short), []);
+    driver.tap(Point::new(110, 244));
+    driver.wait(500_000);
+    assert!(shows(&driver, "SLIDE TO CALL FOR HELP"));
+
+    let updates = slide_to_call(&mut driver);
+    assert_eq!(asked(&updates), [Request::Help]);
+    let sounds: Vec<_> = updates.iter().filter_map(|update| update.sound).collect();
+    assert_eq!(sounds.len(), 1);
+    assert_eq!(sounds[0].cue, Cue::HelpCalled);
+    driver.wait(500_000);
+    assert!(shows(&driver, "WAITING TO SEND"));
+    driver.wait(3 * SECOND);
+    assert!(shows(&driver, "SENT, NOBODY HAS CONFIRMED"));
+    driver.wait(8 * SECOND);
+    assert!(shows(&driver, "REACHED 1 OF 3 DEVICES"));
+}
+
+/// The key opens an open call rather than another, and a slide calls it off.
+#[test]
+fn an_open_call_comes_back_on_the_key_and_a_slide_calls_it_off() {
+    let mut driver = grouped();
+    driver.key(Key::Long);
+    slide_to_call(&mut driver);
+    driver.wait(12 * SECOND);
+    driver.tap(Point::new(233, 25));
+    driver.wait(200_000);
+    assert!(driver.stage.help().is_none());
+    driver.key(Key::Long);
+    driver.wait(200_000);
+    assert!(shows(&driver, "SLIDE WHEN HELP IS OVER"));
+    // The slide that calls does nothing here.
+    assert_eq!(asked(&slide_to_call(&mut driver)), []);
+    assert_eq!(asked(&slide_to_call_off(&mut driver)), [Request::HelpOver]);
+    driver.wait(500_000);
+    assert!(shows(&driver, "HELP IS OVER"));
+    assert!(shows(&driver, "Waiting to tell the others."));
+    driver.wait(3 * SECOND);
+    assert!(shows(&driver, "The others have been sent word."));
+    driver.key(Key::Long);
+    driver.wait(100_000);
+    assert!(shows(&driver, "SLIDE TO CALL FOR HELP"));
+}
+
+/// A mesh that does not take a call up is not shown as though it had.
+#[test]
+fn a_call_that_was_not_taken_up_says_so() {
+    let mut driver = grouped();
+    driver.key(Key::Long);
+    slide_to_call(&mut driver);
+    mesh(&mut driver).change_messages(MessagesView::clear);
+    driver.wait(4 * SECOND);
+    assert!(shows(&driver, "Not sent. Slide again."));
+    assert_eq!(asked(&slide_to_call(&mut driver)), [Request::Help]);
+}
+
+#[test]
+fn nobody_can_be_called_without_a_radio_or_others() {
+    let mut alone = sim::group(4, 700_000);
+    for member in alone.members.iter_mut().skip(1) {
+        *member = None;
+    }
+    let mut radio = grouped();
+    mesh(&mut radio).view_mut().radio = false;
+    for (mut driver, says) in [
+        (radio, "NO RADIO"),
+        (start(None), "NO GROUP"),
+        (start(Some(alone)), "NO OTHER MEMBERS"),
+    ] {
+        driver.wait(100_000);
+        driver.key(Key::Long);
+        driver.wait(200_000);
+        assert!(shows(&driver, says), "{says}");
+        assert_eq!(asked(&slide_to_call(&mut driver)), [], "{says}");
+        // Powering off is still there.
+        driver.tap(octowhere_ui_script::POWER_OFF);
+        driver.wait(100_000);
+        assert!(driver.stage.power_off().is_some(), "{says}");
+    }
+}
+
+#[test]
+fn the_page_closes_by_itself_and_full_brightness_is_kept() {
+    let mut driver = grouped();
+    driver.key(Key::Long);
+    let updates = driver.tap(Point::new(160, 391));
+    let stored = updates.iter().any(|update| update.store.is_some());
+    assert!(stored && driver.stage.shown_level() == u8::MAX);
+    driver.wait(help::TIMEOUT + 100_000);
+    assert!(driver.stage.help().is_none());
+    assert_eq!(driver.stage.peripherals().brightness, u8::MAX);
+}
+
+/// A member's call wakes the screen, rings over anything, and its notice stays until touched,
+/// also through a rest.
+#[test]
+fn a_members_call_stays_until_it_is_touched() {
+    let mut driver = grouped();
+    driver.key(Key::Short);
+    let now = driver.now();
+    mesh(&mut driver).call(2, true, 0, now);
+    let updates: Vec<_> = (0..20).map(|_| driver.step(Input::default())).collect();
+    let cues: Vec<_> = updates.iter().filter_map(|update| update.sound).collect();
+    assert_eq!(cues.iter().map(|s| s.cue).collect::<Vec<_>>(), [Cue::Help]);
+    let toast = driver.stage.toast().expect("a notice");
+    driver.wait(8 * SECOND);
+    assert_eq!(driver.stage.toast(), Some(toast));
+    // The screen still rests, and wakes to the notice.
+    driver.wait(20 * SECOND);
+    assert_eq!(
+        (driver.stage.rest(), driver.stage.toast()),
+        (Rest::Off, None)
+    );
+    driver.key(Key::Short);
+    driver.wait(500_000);
+    assert_eq!(driver.stage.toast(), Some(toast));
+    // Another notice does not end it.
+    let now = driver.now();
+    mesh(&mut driver).arrive(
+        Arrival {
+            from: 1,
+            to: None,
+            text: "Where are you?",
+            ago: 0,
+            carriage: Carriage::Received,
+            unread: true,
+        },
+        now,
+    );
+    driver.wait(SECOND);
+    assert_ne!(driver.stage.toast(), Some(toast));
+    driver.wait(5 * SECOND);
+    assert_eq!(driver.stage.toast(), Some(toast));
+    driver.tap(Point::new(233, 100));
+    driver.wait(SECOND);
+    assert_eq!(driver.stage.toast(), None);
+    let event = driver.stage.events().get(toast).expect("it stays an event");
+    assert!(event.calls() && !event.unread);
+}
+
+/// From the notice, one tap shows the caller on the member face, and one answers.
+#[test]
+fn a_call_leads_to_its_caller_and_to_an_answer() {
+    let mut driver = grouped();
+    let now = driver.now();
+    let device = mesh(&mut driver)
+        .view()
+        .group
+        .unwrap()
+        .member(2)
+        .unwrap()
+        .device;
+    mesh(&mut driver).call(2, true, 0, now);
+    driver.wait(SECOND);
+    let event = driver.stage.toast().expect("a notice");
+    driver.tap(Point::new(233, 360));
+    driver.wait(SECOND);
+    let child = |driver: &Driver| driver.stage.drawer().and_then(|drawer| drawer.child());
+    assert_eq!(child(&driver), Some(Child::Event(event)));
+    driver.tap(Point::new(306, 391));
+    driver.wait(300_000);
+    assert_eq!(
+        child(&driver),
+        Some(Child::Phrases(Thread::Member(2, device)))
+    );
+    driver.tap(Point::new(233, 25));
+    driver.settle();
+    driver.wait(SECOND);
+    // Back to the event, by its row at the top of the list.
+    driver.cover();
+    driver.settle();
+    driver.swipe(Point::new(233, 430), Point::new(233, 120), 250_000);
+    driver.settle();
+    driver.tap(Point::new(233, 200));
+    driver.wait(300_000);
+    driver.tap(Point::new(160, 391));
+    driver.settle();
+    assert_eq!(driver.stage.screen(), Screen::Members);
+    assert_eq!(driver.stage.member(), Some(2));
+}
+
+#[test]
+fn a_call_ends_when_its_caller_says_so_and_only_then_can_be_dismissed() {
+    let mut driver = grouped();
+    let now = driver.now();
+    mesh(&mut driver).call(2, true, 0, now);
+    driver.wait(SECOND);
+    let id = driver.stage.toast().expect("a notice");
+    let state = |driver: &Driver| match driver.stage.events().get(id).map(|event| event.kind) {
+        Some(Kind::Help(call)) => Some(call.state),
+        _ => None,
+    };
+    assert_eq!(state(&driver), Some(CallState::Open));
+    assert!(driver.stage.events().get(id).unwrap().protected().is_some());
+    let now = driver.now();
+    mesh(&mut driver).call(2, false, 0, now);
+    driver.wait(SECOND);
+    assert_eq!(state(&driver), Some(CallState::Over));
+    assert!(driver.stage.events().get(id).unwrap().protected().is_none());
+    // A call that only aged away was never called off.
+    let now = driver.now();
+    mesh(&mut driver).call(1, true, 0, now);
+    driver.wait(SECOND);
+    let id = driver.stage.toast().expect("another notice");
+    mesh(&mut driver)
+        .change_messages(|messages| messages.retain(|each| each.kind != MessageKind::Help));
+    driver.wait(SECOND);
+    let kind = driver.stage.events().get(id).map(|event| event.kind);
+    assert!(matches!(kind, Some(Kind::Help(call)) if call.state == CallState::Lapsed));
+}
+
+/// The caller sees an answer as it comes: the page gives way to its notice.
+#[test]
+fn an_answer_shows_over_an_open_call_and_waits_behind_the_slide_that_calls() {
+    let answer = |driver: &mut Driver| {
+        let now = driver.now();
+        mesh(driver).arrive(
+            Arrival {
+                from: 1,
+                to: Some(0),
+                text: "On my way",
+                ago: 0,
+                carriage: Carriage::Received,
+                unread: true,
+            },
+            now,
+        );
+        driver.wait(300_000);
+    };
+    let mut driver = grouped();
+    driver.key(Key::Long);
+    driver.wait(200_000);
+    answer(&mut driver);
+    assert!(driver.stage.help().is_some() && driver.stage.toast().is_none());
+    slide_to_call(&mut driver);
+    driver.wait(SECOND);
+    assert!(driver.stage.help().is_some_and(help::Help::called));
+    answer(&mut driver);
+    assert!(driver.stage.help().is_none());
+    assert!(driver.stage.toast().is_some());
+}
+
+/// Each frame's damage covers what changed, on the page and on the faces around it.
+#[test]
+fn the_damage_covers_every_change() {
+    let mut driver = grouped();
+    let mut buffers = Buffers::new();
+    for _ in 0..2 {
+        buffers.draw(&driver.stage, &Dirty::new_full());
+    }
+    let mut check = |driver: &Driver, compare: bool, at: &str| {
+        let partial = buffers.draw(&driver.stage, driver.stage.changed());
+        if compare {
+            let mut whole = FB::boxed();
+            driver.stage.draw(&mut *whole);
+            let wrong = differing(partial, &whole);
+            assert_eq!(wrong, 0, "{at}: {wrong} pixels differ");
+        }
+    };
+    driver.key(Key::Long);
+    check(&driver, true, "opened");
+    for x in (110..=370).step_by(26) {
+        driver.touch(Some(Point::new(x, 244)));
+        check(&driver, true, "sliding");
+    }
+    for frame in 0..13 * 60 {
+        driver.touch(None);
+        check(&driver, frame < 20 || frame % 40 == 0, "calling");
+    }
+    let now = driver.now();
+    mesh(&mut driver).call(2, true, 0, now);
+    for frame in 0..120 {
+        driver.step(Input::default());
+        check(&driver, frame % 10 == 0, "a call over the page");
+    }
+}

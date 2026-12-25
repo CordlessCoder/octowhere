@@ -1,15 +1,17 @@
 //! The screen timeout and the levels it steps through, the power key, waking, and powering off.
 
-use super::{Key, MINUTE, Stage, Touch, TouchGesture, Update};
+use super::{Key, MINUTE, Stage, Touch, TouchGesture, Update, overlay::new_list};
 use octowhere_sound::Cue;
 
 use crate::ui::{
     always_on,
-    gesture::Micros,
-    power_off::{self, Answer, PowerOff},
+    gesture::{GestureEvent, Micros},
+    group::view::Request,
+    help::{self, Answer, Help},
+    power_off::{self, PowerOff},
     rest::{self, Fade, Rest},
     screens::Screen,
-    second::Page,
+    second::{Effects, Page, Store},
 };
 
 /// How long without a cover report before another cover is a new hand. The controller does not
@@ -35,8 +37,8 @@ impl Stage {
         touch == Touch::Cover && fresh
     }
 
-    /// Acts on the power key. A short press rests the screen, or wakes it, and cancels the
-    /// power-off confirmation; a long one wakes the screen onto the confirmation.
+    /// Acts on the power key. A short press rests the screen, or wakes it, and closes the help
+    /// page and the power-off confirmation; a long one wakes the screen onto the help page.
     pub(super) fn press(&mut self, key: Key, now: Micros, update: &mut Update) {
         if self
             .power_off
@@ -56,14 +58,17 @@ impl Stage {
         }
         match key {
             Key::Short => {
-                if self.power_off.take().is_some() {
+                let help = self.help.take().is_some();
+                if self.power_off.take().is_some() || help {
+                    self.help_list = None;
+                    self.cut = None;
                     self.forget_drawn();
                 }
                 if !resting {
                     self.sleep(now, update);
                 }
             }
-            Key::Long if self.power_off.is_none() => {
+            Key::Long if self.power_off.is_none() && self.help.is_none() => {
                 self.drop_drag(now);
                 let prior = power_off::Prior {
                     rest: prior,
@@ -76,10 +81,15 @@ impl Stage {
                     Rest::Awake => now,
                 };
                 self.cut = None;
-                self.power_off = Some(PowerOff::new(shown, prior));
+                self.help = Some(Help::new(shown, prior));
+                self.build_help(now);
                 self.changed.make_full();
             }
-            Key::Long => {}
+            Key::Long => {
+                if let Some(help) = &mut self.help {
+                    help.again();
+                }
+            }
         }
     }
 
@@ -144,6 +154,8 @@ impl Stage {
                 self.fade = None;
                 if to == Rest::AlwaysOn {
                     self.drawn_always_on = None;
+                    // The notice went, but the face still has the arc.
+                    self.overlay = None;
                     update.brightness = Some(self.peripherals.always_on.level(self.level));
                 } else {
                     update.brightness = Some(0);
@@ -151,6 +163,109 @@ impl Stage {
                 }
             }
         }
+    }
+
+    /// What the help page is drawn from.
+    fn help_context(&self, now: Micros) -> help::Context<'_> {
+        help::Context {
+            mesh: &self.mesh,
+            messages: self.messages.as_deref(),
+            gnss: &self.peripherals.gnss,
+            brightness: self.peripherals.brightness,
+            breath: self.breath,
+            now,
+            font: &self.renderer,
+        }
+    }
+
+    /// Builds what the help page shows, and damages what of it changed.
+    fn build_help(&mut self, now: Micros) {
+        let Some(help) = &self.help else {
+            return;
+        };
+        let mut list = new_list();
+        help.view(&mut list, &self.help_context(now));
+        match self.help_list.replace(list) {
+            Some(before) => {
+                if let Some(list) = &self.help_list {
+                    list.damage(&before, &self.renderer, &mut self.changed);
+                }
+            }
+            None => self.changed.make_full(),
+        }
+    }
+
+    /// Steps the help page, which takes every touch while it shows and holds the timeout.
+    pub(super) fn step_help(&mut self, now: Micros, touch: Option<Touch>, update: &mut Update) {
+        self.restart(now);
+        if self.raw_touch[0].is_none() {
+            self.swallowed = false;
+        }
+        let event = self.gesture(touch, now);
+        let cover = touch.is_some_and(|touch| self.new_cover(touch, now));
+        if matches!(event, GestureEvent::Down(_)) {
+            self.end_cut();
+        }
+        let Some(mut help) = self.help.take() else {
+            return;
+        };
+        if self.raw_touch[0].is_some() {
+            help.touched(now);
+        }
+        let context = self.help_context(now);
+        let slides = help.step(&context);
+        let answer = if cover || now >= help.deadline() {
+            Answer::Cancel
+        } else {
+            help.handle(&event, &context)
+        };
+        self.fading |= slides;
+        let prior = help.prior();
+        let mut effects = Effects::default();
+        match answer {
+            Answer::Cancel => {
+                self.close_help();
+                self.rest_again(prior, now, update);
+                self.step_always_on(now);
+                // What happened while the page showed, which wakes the screen again.
+                if let Some(id) = self.held_toast.take() {
+                    self.announce(id, now, update);
+                }
+                self.step_fade(now, update);
+                return;
+            }
+            Answer::PowerOff => {
+                self.close_help();
+                self.power_off = Some(PowerOff::new(now, prior));
+                self.step_fade(now, update);
+                return;
+            }
+            Answer::Call => {
+                effects.mesh = Some(Request::Help);
+                self.ring(Cue::HelpCalled, now, update);
+            }
+            Answer::CallOff => effects.mesh = Some(Request::HelpOver),
+            Answer::FullBrightness => {
+                self.fade = None;
+                effects.store = Some(Store::Brightness(u8::MAX));
+            }
+            Answer::Stay => {}
+        }
+        self.help = Some(help);
+        self.breathing = true;
+        self.flood_from(&effects, now);
+        self.apply(effects, update);
+        self.build_help(now);
+        self.step_cut(now);
+        self.step_fade(now, update);
+    }
+
+    /// Takes the help page away from over whatever it showed over.
+    pub(super) fn close_help(&mut self) {
+        self.help = None;
+        self.help_list = None;
+        self.cut = None;
+        self.forget_drawn();
     }
 
     /// Steps the power-off confirmation, which takes every touch while it shows and holds the
@@ -167,12 +282,7 @@ impl Stage {
         self.step_fade(now, update);
     }
 
-    pub(super) fn answer_power_off(
-        &mut self,
-        now: Micros,
-        touch: Option<Touch>,
-        update: &mut Update,
-    ) {
+    fn answer_power_off(&mut self, now: Micros, touch: Option<Touch>, update: &mut Update) {
         if self.raw_touch[0].is_none() {
             self.swallowed = false;
         }
@@ -204,22 +314,22 @@ impl Stage {
         }
         let before = power_off.clone();
         let answer = if cover || power_off.deadline().is_some_and(|deadline| now >= deadline) {
-            Answer::Cancel
+            power_off::Answer::Cancel
         } else {
             power_off.handle(&event, now)
         };
         let changed = *power_off != before;
         let prior = power_off.prior();
         match answer {
-            Answer::Stay if changed => self.changed.add(power_off::SLIDER),
-            Answer::Stay => {}
-            Answer::Cancel => {
+            power_off::Answer::Stay if changed => self.changed.add(power_off::SLIDER),
+            power_off::Answer::Stay => {}
+            power_off::Answer::Cancel => {
                 self.power_off = None;
                 self.forget_drawn();
                 self.rest_again(prior, now, update);
                 self.step_always_on(now);
             }
-            Answer::Confirm => {
+            power_off::Answer::Confirm => {
                 self.fade = None;
                 self.fading = true;
                 self.ring(Cue::PowerOff, now, update);
@@ -345,7 +455,7 @@ impl Stage {
         if self
             .overlay
             .as_ref()
-            .is_some_and(|(_, arc)| *arc != self.arc())
+            .is_none_or(|(_, arc)| *arc != self.arc())
         {
             self.track_overlay(now);
         }

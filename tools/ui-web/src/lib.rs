@@ -659,6 +659,8 @@ impl Device {
         };
         let view = if self.stage.power_off().is_some() {
             9
+        } else if self.stage.help().is_some() {
+            24
         } else if let Some(drawer) = self.stage.drawer() {
             match (drawer.child(), drawer.root()) {
                 (Some(Child::Event(_)), _) => 13,

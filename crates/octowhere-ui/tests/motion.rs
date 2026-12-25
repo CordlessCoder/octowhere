@@ -502,7 +502,7 @@ fn a_wake_builds_every_face_in() {
 fn powering_off_shuts_the_panel_before_the_power_goes() {
     let mut driver = settled_on(Screen::Clock);
     check_damage(&mut driver);
-    driver.key(Key::Long);
+    driver.ask_power_off();
     driver.swipe(Point::new(113, 258), Point::new(400, 258), 300_000);
     let confirmed = driver.stage.power_off().unwrap().confirmed().unwrap();
     assert_eq!(pixel(&driver, 5, 233), chrome::ORANGE);

@@ -6,7 +6,7 @@ use octowhere_sound::{Cue, Sound};
 use super::{Stage, Update};
 use crate::ui::{
     drawer::Child,
-    events::{self, Gnss, Kind},
+    events::{self, CallState, Gnss, Kind},
     gesture::Micros,
     group::view::{End, Phase, Thread},
     rest::Rest,
@@ -41,6 +41,11 @@ impl Stage {
             Some(Kind::Gnss(Gnss::Fault { .. }) | Kind::Removed { .. } | Kind::Battery { .. }) => {
                 Cue::Warning
             }
+            Some(Kind::Help(call)) => match call.state {
+                CallState::Open => Cue::Help,
+                CallState::Over => Cue::HelpOver,
+                CallState::Lapsed => return,
+            },
             Some(Kind::Removal(_) | Kind::Member { .. }) => Cue::Notice,
             Some(Kind::Messages { thread, .. }) if !self.reading(thread) => match thread {
                 Thread::Group => Cue::GroupMessage,

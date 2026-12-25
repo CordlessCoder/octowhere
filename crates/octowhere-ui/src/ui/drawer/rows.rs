@@ -6,19 +6,19 @@ use embedded_graphics::primitives::Rectangle;
 
 use super::{
     Context,
-    parts::{self, FOOTER, FOOTER_HIGH, Symbol},
+    parts::{self, FOOTER, FOOTER_HIGH, PAIR, Symbol},
     removals,
 };
 use crate::{
     chrome::{self, Color},
     ui::{
-        events::{Event, FAULT_RESETS, Gnss, Kind},
+        events::{CallState, Event, FAULT_RESETS, Gnss, Kind},
         gesture::Micros,
         group::{
             layout::{Align, Face, Line, List, format, rect, upper},
-            view::Thread,
+            view::{At, MemberView, Position, Thread},
         },
-        text,
+        members, text,
     },
 };
 
@@ -122,6 +122,51 @@ pub fn look(event: &Event, context: &Context) -> Look {
             toast: format(format_args!("Charge this device soon.")),
             hint: "VIEW EVENT",
         },
+        Kind::Help(call) => {
+            let name = call.name.map_or_else(
+                || format(format_args!("Member {:02}", call.id)),
+                |name| format(format_args!("{}", name.as_str())),
+            );
+            let (state, color, line) = match call.state {
+                CallState::Open => ("HELP", chrome::ORANGE, "calls for help."),
+                CallState::Over => ("HELP IS OVER", chrome::WHITE, "called it off."),
+                CallState::Lapsed => ("NO LONGER HELD", chrome::GRAY, "called for help."),
+            };
+            Look {
+                state,
+                state_color: color,
+                title: if call.state == CallState::Open {
+                    format(format_args!("HELP / {}", upper(&name)))
+                } else {
+                    upper(&name)
+                },
+                color,
+                symbol: if call.state == CallState::Over {
+                    Symbol::Done
+                } else {
+                    Symbol::Alert
+                },
+                lines: [
+                    format(format_args!("{name} {line}")),
+                    match call.state {
+                        CallState::Open => {
+                            whereabouts(caller(call.id, call.device, context), context)
+                        }
+                        CallState::Over => format(format_args!("Nothing more to do.")),
+                        CallState::Lapsed => format(format_args!("They never called it off.")),
+                    },
+                ],
+                toast: match call.state {
+                    CallState::Open => whereabouts(caller(call.id, call.device, context), context),
+                    _ => format(format_args!("{name} {line}")),
+                },
+                hint: if call.state == CallState::Open {
+                    "SEE WHERE"
+                } else {
+                    "VIEW EVENT"
+                },
+            }
+        }
         Kind::Member { id, name, joined } => {
             let (state, now) = if joined {
                 ("JOINED", "is in the group now.")
@@ -223,6 +268,41 @@ pub fn look(event: &Event, context: &Context) -> Look {
             }
         }
     }
+}
+
+/// The member who made a call, while its id still holds the device that did.
+fn caller<'a>(id: u8, device: [u8; 8], context: &Context<'a>) -> Option<&'a MemberView> {
+    let member = context.mesh.group.as_ref()?.member(id)?;
+    (member.device == device).then_some(member)
+}
+
+/// How far `member` is from this device, in a figure and its unit, where both have a position.
+fn away(member: &MemberView, context: &Context) -> Option<Line> {
+    let own = context.gnss.position?;
+    let theirs = member.coordinates.filter(|_| members::placeable(member))?;
+    let (figure, unit) = members::distance(members::bearing_distance(own, theirs).1);
+    Some(format(format_args!(
+        "{figure} {}",
+        if unit == "METRES" { "m" } else { "km" }
+    )))
+}
+
+/// Where a caller is, in a line.
+fn whereabouts(member: Option<&MemberView>, context: &Context) -> Line {
+    let Some(member) = member else {
+        return format(format_args!("They are not a member now."));
+    };
+    match away(member, context) {
+        Some(away) => format(format_args!("{away} from here.")),
+        None if members::placeable(member) => format(format_args!("Their position is known.")),
+        None => format(format_args!("Their position is not known.")),
+    }
+}
+
+/// The member with `kind`'s caller's device, to find and to answer, while the call is open.
+#[must_use]
+pub fn answerable(call: &crate::ui::events::Call, mail: &super::Mail) -> bool {
+    call.state == CallState::Open && mail.reaches(Thread::Member(call.id, call.device))
 }
 
 /// How wide a row's title and lines may run, from their column to the rule's end.
@@ -578,6 +658,7 @@ pub fn dismiss_button(event: &Event) -> Option<Rectangle> {
         | Kind::Delivery { .. }
         | Kind::Member { .. }
         | Kind::Battery { .. } => Some(FOOTER),
+        Kind::Help(call) => (call.state != CallState::Open).then_some(FOOTER),
         Kind::Removal(_) | Kind::Removed { .. } => None,
     }
 }
@@ -594,6 +675,14 @@ pub fn detail(list: &mut List, event: &Event, context: &Context) {
         Kind::Gnss(Gnss::Fault { .. }) => ("GNSS", "EVENT / ACTIVE"),
         Kind::Gnss(Gnss::Responding) => ("GNSS", "EVENT / RESOLVED"),
         Kind::Battery { .. } => ("BATTERY", "EVENT / LOW"),
+        Kind::Help(call) => (
+            "HELP",
+            match call.state {
+                CallState::Open => "EVENT / OPEN",
+                CallState::Over => "EVENT / OVER",
+                CallState::Lapsed => "EVENT / NO LONGER HELD",
+            },
+        ),
         Kind::Member { .. } => ("GROUP", "EVENT / MEMBERS"),
         Kind::Messages { .. } | Kind::Delivery { .. } => ("MESSAGES", "EVENT / NEW"),
     };
@@ -602,8 +691,10 @@ pub fn detail(list: &mut List, event: &Event, context: &Context) {
     parts::back(list);
     parts::title(list, category, context.font);
     parts::meta(list, state);
+    // The screen's own title says HELP, and a long name needs the width.
+    let title = look.title.strip_prefix("HELP / ").unwrap_or(&look.title);
     list.text(parts::centred(
-        &look.title,
+        title,
         parts::CENTRE,
         145,
         Face::Heavy,
@@ -676,6 +767,40 @@ pub fn detail(list: &mut List, event: &Event, context: &Context) {
             }
             if let Some(at) = health.last_response.or(health.last_fix) {
                 list.changes_at(now + age_due(now.saturating_sub(at)));
+            }
+        }
+        Kind::Help(call) => {
+            parts::prose(list, &[&look.lines[0], &look.lines[1]], 199);
+            let elapsed = |at: At| (now as At - at).max(0) as Micros;
+            let mut aged = |at: Option<At>, never: &str| match at.map(elapsed) {
+                Some(elapsed) => {
+                    list.changes_at(now + age_due(elapsed));
+                    format(format_args!("{} AGO", age(elapsed)))
+                }
+                None => format(format_args!("{never}")),
+            };
+            let member = caller(call.id, call.device, context);
+            let called = aged(Some(call.sent), "");
+            let heard = aged(member.and_then(members::last_news), "NEVER");
+            let position = match member.map(|member| member.position) {
+                Some(Position::At(at)) => aged(Some(at), ""),
+                Some(Position::Unknown) => format(format_args!("OLD")),
+                _ => format(format_args!("NONE")),
+            };
+            parts::figures(
+                list,
+                &[
+                    ("CALLED", &called),
+                    ("LAST HEARD", &heard),
+                    ("LAST POSITION", &position),
+                ],
+            );
+            if call.state != CallState::Open {
+                parts::button(list, FOOTER, "DISMISS", true);
+            } else {
+                let there = answerable(&call, &context.mail());
+                parts::button(list, PAIR[0], "SHOW WHERE", there);
+                parts::action(list, PAIR[1], "ANSWER", there && context.mesh.radio);
             }
         }
         // Opening a messages event opens its conversation instead; this stands in only should

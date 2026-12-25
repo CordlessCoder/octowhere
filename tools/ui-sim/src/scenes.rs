@@ -142,13 +142,13 @@ pub const SCENES: &[Scene] = &[
     },
     Scene {
         name: "power-off",
-        about: "the power key's confirmation: a slide let go short, a cancel, a wake from dark onto it, and a slide that powers off",
+        about: "POWER OFF on the power key's page: a slide let go short, a cancel, a wake from dark onto it, and a slide that powers off",
         run: power_off,
         captioned: false,
     },
     Scene {
         name: "power-off-dim-cancel",
-        about: "a 15 s timeout dims the clock, the power key opens the confirmation over the dim, and a cancel lets it dim and go dark",
+        about: "a 15 s timeout dims the clock, POWER OFF on the power key's page asks over the dim, and a cancel lets it dim and go dark",
         run: power_off_dim_cancel,
         captioned: false,
     },
@@ -568,6 +568,13 @@ fn press(driver: &mut Driver, button: Button, key: Key) {
     }
 }
 
+/// Holds the power key, and taps POWER OFF on the page that opens.
+fn ask_power_off(driver: &mut Driver) {
+    press(driver, Button::Power, Key::Long);
+    driver.wait(ms(700));
+    slow_tap(driver, script::POWER_OFF.x, script::POWER_OFF.y);
+}
+
 /// Drags a finger from `from` through each of `waypoints`, reaching each over its time and
 /// staying put on one that repeats the point before, then lifts it.
 fn drag(driver: &mut Driver, from: Point, waypoints: &[(Point, Micros)]) {
@@ -866,8 +873,11 @@ fn tour(driver: &mut Driver) {
     say("ANOTHER PRESS WAKES IT.");
     press(driver, Button::Power, Key::Short);
     driver.wait(ms(3_000));
-    say("HELD FOR A SECOND, PWR ASKS WHETHER TO POWER OFF.");
+    say("HELD FOR A SECOND, PWR OFFERS TO CALL THE GROUP FOR HELP.");
     press(driver, Button::Power, Key::Long);
+    driver.wait(ms(2_500));
+    say("POWER OFF IS A BUTTON THERE.");
+    slow_tap(driver, script::POWER_OFF.x, script::POWER_OFF.y);
     driver.wait(ms(2_000));
     say("SLIDING THE HANDLE ACROSS POWERS THE DEVICE OFF.");
     driver.swipe(Point::new(113, 258), Point::new(400, 258), ms(800));
@@ -1060,7 +1070,7 @@ fn startup_power_radio_failed(driver: &mut Driver) {
 fn power_off(driver: &mut Driver) {
     start(driver, Screen::Clock);
     driver.wait(ms(1_000));
-    press(driver, Button::Power, Key::Long);
+    ask_power_off(driver);
     driver.wait(ms(700));
     // Drag the handle partway, think better of it and bring it back before letting go.
     let (start, partway) = (Point::new(113, 258), Point::new(290, 258));
@@ -1074,7 +1084,7 @@ fn power_off(driver: &mut Driver) {
     driver.wait(ms(1_000));
     press(driver, Button::Power, Key::Short);
     driver.wait(ms(850));
-    press(driver, Button::Power, Key::Long);
+    ask_power_off(driver);
     driver.wait(ms(900));
     driver.swipe(Point::new(113, 258), Point::new(400, 258), ms(800));
     driver.wait(ms(1_000));
@@ -1088,7 +1098,7 @@ fn power_off_dim_cancel(driver: &mut Driver) {
     });
     start(driver, Screen::Clock);
     driver.wait(ms(15_000));
-    press(driver, Button::Power, Key::Long);
+    ask_power_off(driver);
     driver.wait(ms(1_200));
     driver.tap(Point::new(133, 118));
     driver.wait(ms(6_500));
@@ -1377,7 +1387,7 @@ fn motion(driver: &mut Driver) {
     driver.wait(ms(2_000));
 
     say("POWER OFF, IT SHUTS.");
-    press(driver, Button::Power, Key::Long);
+    ask_power_off(driver);
     driver.wait(ms(900));
     driver.swipe(Point::new(113, 258), Point::new(400, 258), ms(500));
     driver.wait(ms(1_500));

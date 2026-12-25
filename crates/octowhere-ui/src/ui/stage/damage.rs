@@ -52,6 +52,8 @@ impl Stage {
                 )),
                 (None, None) => None,
             },
+            // It keeps its own damage.
+            (None, Surface::Help) => None,
             (None, Surface::Panel(page)) => {
                 Some(Drawn::Panel((self.peripherals, page, self.breath)))
             }

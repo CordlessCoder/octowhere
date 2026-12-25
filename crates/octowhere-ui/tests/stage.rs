@@ -2443,7 +2443,7 @@ fn clearing_puts_the_timeout_and_always_on_back() {
     assert_eq!(driver.stage.peripherals().always_on, AlwaysOn::Off);
 }
 
-use octowhere_ui::ui::{power_off, stage::Key};
+use octowhere_ui::ui::{help, power_off, stage::Key};
 
 /// The slide on the power-off confirmation, from its handle to its target.
 fn slide_to_power_off(driver: &mut Driver) -> Vec<Update> {
@@ -2453,7 +2453,7 @@ fn slide_to_power_off(driver: &mut Driver) -> Vec<Update> {
 #[test]
 fn a_long_press_asks_and_the_slide_powers_off_once_dark() {
     let mut driver = resting_on(Screen::Compass, Timeout::Seconds15, false);
-    driver.key(Key::Long);
+    driver.ask_power_off();
     assert!(driver.stage.power_off().is_some());
     assert!(driver.stage.changed().is_full());
     let mut updates = slide_to_power_off(&mut driver);
@@ -2477,12 +2477,12 @@ fn a_long_press_asks_and_the_slide_powers_off_once_dark() {
 #[test]
 fn the_power_off_confirmation_cancels_by_its_button_a_cover_or_waiting() {
     let mut driver = resting_on(Screen::Compass, Timeout::Seconds15, false);
-    driver.key(Key::Long);
+    driver.ask_power_off();
     tap(&mut driver, 133, 118);
     assert!(driver.stage.power_off().is_none());
     assert_eq!(driver.stage.screen(), Screen::Compass);
 
-    driver.key(Key::Long);
+    driver.ask_power_off();
     driver.wait(100_000);
     driver.cover();
     assert!(driver.stage.power_off().is_none());
@@ -2491,7 +2491,7 @@ fn the_power_off_confirmation_cancels_by_its_button_a_cover_or_waiting() {
     assert_eq!(driver.stage.screen(), Screen::Compass);
 
     driver.wait(300_000);
-    driver.key(Key::Long);
+    driver.ask_power_off();
     let opened = driver.now();
     while driver.stage.power_off().is_some() {
         assert!(driver.now() < opened + power_off::TIMEOUT + 100_000);
@@ -2511,7 +2511,7 @@ fn a_long_press_mid_drag_lets_the_pages_settle_back() {
     driver.key(Key::Long);
     driver.lift();
     tap(&mut driver, 133, 118);
-    assert!(driver.stage.power_off().is_none());
+    assert!(driver.stage.help().is_none());
     driver.settle();
     assert_eq!(driver.stage.screen(), Screen::Clock);
     // With nothing moving, the timeout runs again.
@@ -2528,7 +2528,7 @@ fn a_long_press_mid_drag_lets_the_panel_settle_back() {
     driver.key(Key::Long);
     driver.lift();
     tap(&mut driver, 133, 118);
-    assert!(driver.stage.power_off().is_none());
+    assert!(driver.stage.help().is_none());
     driver.settle();
     assert_eq!(driver.stage.panel_offset(), 0);
 }
@@ -2597,22 +2597,22 @@ fn the_timeout_closes_the_drawer_as_the_screen_rests() {
 }
 
 #[test]
-fn a_short_press_cancels_the_confirmation_and_rests() {
+fn a_short_press_closes_the_help_page_and_rests() {
     let mut driver = resting_on(Screen::Clock, Timeout::Seconds15, false);
     driver.key(Key::Long);
     driver.key(Key::Short);
-    assert!(driver.stage.power_off().is_none());
+    assert!(driver.stage.help().is_none());
     assert_eq!(driver.stage.rest(), Rest::Off);
 }
 
 #[test]
-fn a_long_press_from_off_wakes_onto_the_confirmation() {
+fn a_long_press_from_off_wakes_onto_the_help_page() {
     let mut driver = resting_on(Screen::Clock, Timeout::Seconds15, false);
     wait_until(&mut driver, 22_000_000, |rest| rest == Rest::Off);
     let update = driver.key(Key::Long);
     assert_eq!(update.display_on, Some(true));
     assert_eq!(driver.stage.rest(), Rest::Awake);
-    assert!(driver.stage.power_off().is_some());
+    assert!(driver.stage.help().is_some());
 }
 
 #[test]
@@ -2628,7 +2628,7 @@ fn the_start_up_ignores_the_power_key() {
 #[test]
 fn a_release_short_of_the_target_or_a_tap_on_the_slide_keeps_the_confirmation() {
     let mut driver = resting_on(Screen::Clock, Timeout::Seconds15, false);
-    driver.key(Key::Long);
+    driver.ask_power_off();
     tap(&mut driver, 113, 257);
     // The handle's middle stops short of the target's left edge.
     driver.swipe(Point::new(113, 258), Point::new(320, 258), 300_000);
@@ -2645,7 +2645,7 @@ fn a_release_short_of_the_target_or_a_tap_on_the_slide_keeps_the_confirmation() 
 #[test]
 fn a_drag_on_the_power_off_slide_redraws_only_the_slide() {
     let mut driver = resting_on(Screen::Clock, Timeout::Seconds15, false);
-    driver.key(Key::Long);
+    driver.ask_power_off();
     let mut buffers = Buffers::new();
     for _ in 0..2 {
         buffers.draw(&driver.stage, &Dirty::new_full());
@@ -2662,14 +2662,14 @@ fn a_drag_on_the_power_off_slide_redraws_only_the_slide() {
 #[test]
 fn drawing_the_power_off_confirmation_in_tiles_matches_drawing_whole() {
     let mut rest = resting_on(Screen::Clock, Timeout::Seconds15, false);
-    rest.key(Key::Long);
+    rest.ask_power_off();
     let mut sliding = resting_on(Screen::Clock, Timeout::Seconds15, false);
-    sliding.key(Key::Long);
+    sliding.ask_power_off();
     for x in (113..=270).step_by(20) {
         sliding.touch(Some(Point::new(x, 258)));
     }
     let mut confirmed = resting_on(Screen::Clock, Timeout::Seconds15, false);
-    confirmed.key(Key::Long);
+    confirmed.ask_power_off();
     slide_to_power_off(&mut confirmed);
     for (name, driver) in [
         ("rest", rest),
@@ -2689,7 +2689,7 @@ fn a_cancel_puts_back_the_rest_the_key_woke_from() {
     let updates: Vec<_> = (0..frames_in(power_off::TIMEOUT + 500_000))
         .map(|_| driver.step(Input::default()))
         .collect();
-    assert!(driver.stage.power_off().is_none());
+    assert!(driver.stage.help().is_none());
     assert_eq!(driver.stage.rest(), Rest::Off);
     assert_eq!(updates.last().map(|update| update.display_on), Some(None));
     assert!(
@@ -2710,33 +2710,33 @@ fn a_cancel_puts_back_the_rest_the_key_woke_from() {
     wait_until(&mut driver, 16_000_000, is_dimmed);
     driver.key(Key::Long);
     driver.cover();
-    assert!(driver.stage.power_off().is_none());
+    assert!(driver.stage.help().is_none());
     assert!(is_dimmed(driver.stage.rest()));
 }
 
 #[test]
-fn the_confirmation_waits_ten_seconds_from_full_view_and_from_the_last_touch() {
+fn the_help_page_waits_ten_seconds_from_full_view_and_from_the_last_touch() {
     let mut driver = resting_on(Screen::Clock, Timeout::Seconds15, false);
     wait_until(&mut driver, 22_000_000, |rest| rest == Rest::Off);
     driver.key(Key::Long);
     let opened = driver.now();
-    driver.wait(power_off::TIMEOUT + rest::PANEL_WAKE - 100_000);
+    driver.wait(help::TIMEOUT + rest::PANEL_WAKE - 100_000);
     assert!(
-        driver.stage.power_off().is_some(),
+        driver.stage.help().is_some(),
         "counted from the panel coming up"
     );
     driver.wait(200_000);
-    assert!(driver.stage.power_off().is_none());
-    assert!(driver.now() < opened + power_off::TIMEOUT + 1_000_000);
+    assert!(driver.stage.help().is_none());
+    assert!(driver.now() < opened + help::TIMEOUT + 1_000_000);
 
     let mut driver = resting_on(Screen::Clock, Timeout::Seconds15, false);
     driver.key(Key::Long);
     driver.wait(6_000_000);
     tap(&mut driver, 233, 200);
     driver.wait(6_000_000);
-    assert!(driver.stage.power_off().is_some(), "restarted by the tap");
+    assert!(driver.stage.help().is_some(), "restarted by the tap");
     driver.wait(4_500_000);
-    assert!(driver.stage.power_off().is_none());
+    assert!(driver.stage.help().is_none());
 }
 
 #[test]
@@ -2747,7 +2747,7 @@ fn the_power_off_slide_takes_a_drag_started_near_the_handle() {
         Point::new(170, 258),
     ] {
         let mut driver = resting_on(Screen::Clock, Timeout::Seconds15, false);
-        driver.key(Key::Long);
+        driver.ask_power_off();
         driver.swipe(start, start + Point::new(330, 20), 300_000);
         assert!(
             driver
@@ -2782,7 +2782,7 @@ fn a_cancel_onto_a_dimming_screen_resumes_it_where_it_was() {
             driver.key(Key::Long);
             driver.wait(open);
             let cancel = driver.cover();
-            assert!(driver.stage.power_off().is_none());
+            assert!(driver.stage.help().is_none());
             assert_eq!(cancel.brightness, Some(level), "{case}: back at its level");
             let resumed = match (rest, driver.stage.rest()) {
                 (Rest::Dimmed { since: a }, Rest::Dimmed { since: b })
@@ -2938,7 +2938,7 @@ fn a_cancel_onto_the_always_on_face_draws_it_at_once() {
     let mut driver = resting_on(Screen::Clock, Timeout::Seconds15, true);
     wait_until(&mut driver, 22_000_000, |rest| rest == Rest::AlwaysOn);
     let resting = render(&driver.stage);
-    driver.key(Key::Long);
+    driver.ask_power_off();
     driver.wait(400_000);
     driver.touch(Some(Point::new(133, 118)));
     // The tap lands as the finger lifts; the reports without one are what the stage steps on.

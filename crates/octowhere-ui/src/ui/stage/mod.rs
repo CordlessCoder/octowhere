@@ -27,9 +27,10 @@ use super::{
     gesture::{GestureEvent, GestureTracker, Micros, SILENT_LIFT},
     group::{
         self,
-        layout::List,
+        layout::{Line, List, format, line, upper},
         view::{MeshView, MessagesView, Request},
     },
+    help::Help,
     identity, members,
     pager::Pager,
     panel,
@@ -263,6 +264,12 @@ pub struct Stage {
     /// The battery the always-on face shows, taken again only when it redraws for a minute, and
     /// the stage's minute when it was, for a face whose time stands still.
     shown_battery: (Option<Battery>, Micros),
+    /// The page the power key's long press opens, over whatever showed then, and what it drew at
+    /// the last step.
+    help: Option<Help>,
+    help_list: Option<alloc::boxed::Box<List>>,
+    /// Who calls for help, while a call is open: the newest caller, or this device.
+    help_line: Option<Line>,
     /// The power-off confirmation, over whatever showed when the key opened it.
     power_off: Option<PowerOff>,
     /// [`Update::power_off`] has gone out.
@@ -403,6 +410,9 @@ impl Stage {
             drawn_always_on: None,
             roused: None,
             shown_battery: (None, 0),
+            help: None,
+            help_list: None,
+            help_line: None,
             power_off: None,
             powered_off: false,
             shift: Shift::default(),
@@ -491,7 +501,11 @@ impl Stage {
     /// Lets `write` change the mesh's view where the stage keeps it, and returns what it
     /// returns.
     pub fn update_mesh<R>(&mut self, write: impl FnOnce(&mut MeshView) -> R) -> R {
+        let own = |mesh: &MeshView| mesh.group.as_ref().map(|group| group.own);
+        let was = own(&self.mesh);
         let result = write(&mut self.mesh);
+        // What the messages say depends on which of them are this device's.
+        self.messages_changed |= own(&self.mesh) != was;
         self.peripherals.members = self.mesh.group.as_ref().map(|group| group.count() as u8);
         self.peripherals.name = self.mesh.name;
         result
@@ -565,7 +579,12 @@ impl Stage {
         let page = self.page.as_ref().and_then(|(page, _)| page.next_change());
         let radio = self.radio_due.filter(|_| self.page.is_some());
         let group = self.page.as_ref().and(self.group_due);
-        let toast = self.toast.map(|toast| toast.since + TOAST_FOR);
+        let toast = self
+            .toast
+            .filter(|toast| !self.stays(toast))
+            .map(|toast| toast.since + TOAST_FOR);
+        let help = self.help.as_ref().map(Help::deadline);
+        let help_shows = self.help_list.as_ref().and_then(|list| list.due());
         let drawer = self
             .drawer_list
             .as_ref()
@@ -580,6 +599,8 @@ impl Stage {
             self.startup_due,
             rest,
             power_off,
+            help,
+            help_shows,
             self.gesture.lift_due(),
             silent_lift,
             page,
@@ -593,6 +614,21 @@ impl Stage {
         .into_iter()
         .flatten()
         .min()
+    }
+
+    /// The page the power key's long press opens, while it shows.
+    #[must_use]
+    pub fn help(&self) -> Option<&Help> {
+        self.help.as_ref()
+    }
+
+    /// The text that page showed at the last step, for tests and tools to read.
+    pub fn help_text(&self) -> impl Iterator<Item = &str> {
+        let items = self.help_list.as_ref().map_or(&[][..], |list| list.items());
+        items.iter().filter_map(|item| match &item.shape {
+            group::layout::Shape::Text(text) => Some(text.text.as_str()),
+            _ => None,
+        })
     }
 
     /// The power-off confirmation, while it shows.
@@ -893,7 +929,19 @@ impl Stage {
                 self.announce(id, now, &mut update);
             }
         }
-        if core::mem::take(&mut self.messages_changed)
+        let messages_changed = core::mem::take(&mut self.messages_changed);
+        if messages_changed && let Some(messages) = self.messages.as_deref() {
+            let own = self.mesh.group.as_ref().map(|group| group.own);
+            self.help_line = messages.calls().next_back().map(|call| {
+                let name = call.peer_name();
+                match name {
+                    _ if Some(call.from) == own => line("YOU CALLED FOR HELP"),
+                    Some(name) => format(format_args!("HELP / {}", upper(name.as_str()))),
+                    None => format(format_args!("HELP / MEMBER {:02}", call.from)),
+                }
+            });
+        }
+        if messages_changed
             && let Some(messages) = self.messages.as_deref()
             && let Some(id) = self.events.messages(
                 messages,
@@ -948,6 +996,11 @@ impl Stage {
         }
         if self.power_off.is_some() {
             self.step_power_off(now, touch, &mut update);
+            self.drawer.iter_mut().for_each(Drawer::pause_reading);
+            return update;
+        }
+        if self.help.is_some() {
+            self.step_help(now, touch, &mut update);
             self.drawer.iter_mut().for_each(Drawer::pause_reading);
             return update;
         }

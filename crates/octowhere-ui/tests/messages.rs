@@ -556,7 +556,7 @@ fn nothing_is_read_while_the_power_off_covers_the_conversation() {
     let unread = |driver: &Driver| mesh(driver).messages().unread();
     driver.wait(2 * SECOND);
     scroll_to_bottom(&mut driver);
-    driver.key(octowhere_ui::ui::stage::Key::Long);
+    driver.ask_power_off();
     driver.wait(3 * SECOND);
     assert!(
         driver.stage.drawer().is_some(),

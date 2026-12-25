@@ -18,8 +18,8 @@ use crate::{
         group::{
             layout::{Face, Line, List, format, line, rect, upper},
             view::{
-                Carriage, GroupView, MemberView, MessageView, MessagesView, Name, TEXT_MAX, Text,
-                Thread,
+                Carriage, GroupView, MemberView, MessageKind, MessageView, MessagesView, Name,
+                TEXT_MAX, Text, Thread,
             },
         },
         text::{self, style, wrap},
@@ -168,7 +168,7 @@ impl Mail<'_> {
 
     /// Whether `thread` is with someone still: the group while there is one, a member while its
     /// device holds its id.
-    fn reaches(&self, thread: Thread) -> bool {
+    pub fn reaches(&self, thread: Thread) -> bool {
         match thread {
             Thread::Group => self.group.is_some(),
             Thread::Member(id, device) => self.group.is_some_and(|group| {
@@ -415,7 +415,13 @@ fn inbox_row(list: &mut List, conversation: &Conversation, top: i32, mail: &Mail
             format(format_args!("{}", newest.text()))
         };
         let preview_style = style(mail.font, chrome::WHITE, 15, Face::Sans.index());
-        let ink = if unread { chrome::WHITE } else { chrome::GRAY };
+        let ink = if newest.kind == MessageKind::Help {
+            chrome::ORANGE
+        } else if unread {
+            chrome::WHITE
+        } else {
+            chrome::GRAY
+        };
         scaled.text(
             list,
             &parts::fitted(&preview_style, &preview, PREVIEW_WIDTH),

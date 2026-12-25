@@ -18,6 +18,7 @@ use crate::{
         events,
         gesture::Micros,
         group::{self, view::Request},
+        help,
         motion::{
             self, build,
             notice::{self, Inverted},
@@ -190,6 +191,8 @@ impl Stage {
                 (removals::TRACK, chrome::ORANGE)
             }
             (Some(Request::Leave), _) => (group::ACTION, chrome::ORANGE),
+            (Some(Request::Help), _) => (help::TRACK, chrome::ORANGE),
+            (Some(Request::HelpOver), _) => (removals::TRACK, chrome::ORANGE),
             (_, Some(Store::Clear)) => (second::CLEAR_ROWS, chrome::ORANGE),
             _ => return,
         };
@@ -210,7 +213,11 @@ impl Stage {
 
     /// Shows the tick for a pairing that has just ended well, where its result shows.
     pub(super) fn mark_paired(&mut self, now: Micros) {
-        if self.rest == Rest::Awake && self.power_off.is_none() && self.shows_paired() {
+        if self.rest == Rest::Awake
+            && self.power_off.is_none()
+            && self.help.is_none()
+            && self.shows_paired()
+        {
             self.cut = Some(Cut::new(Kind::Paired, now));
         }
     }
