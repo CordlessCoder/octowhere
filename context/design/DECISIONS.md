@@ -316,3 +316,11 @@ Recorded 2026-09-26. These override the hand-off where they differ.
     its first 333 ms and keeps those that begin on it to itself. An answer shows over the caller's page
     rather than closing it. The brief's "Changed since" lists have the rest. The design has not seen
     it, and it has not run on a board.
+51. **Five screens from the second walk** (owner, 2026-12-25), chosen from renders beside the old
+    ones, "Build all five". COMPASS in the settings asks before it forgets a finished
+    calibration. The member face says large what brings its direction back, and grays the members it
+    cannot point to. Within 15 m it says CLOSE in place of the arrow, which two fixes' errors swing
+    there; the 15 m is a guess, not a measurement. A mismatch the other user reported is named, since
+    PEER DECLINED gave no reason to distrust the pairing. A finished pairing says how to call for
+    help, in fewer words than the render had, which came too near the edge of the panel. The design has
+    not seen them, and they have not run on a board.
