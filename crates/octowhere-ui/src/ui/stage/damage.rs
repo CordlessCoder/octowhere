@@ -1,6 +1,9 @@
 //! The pixels a step changed.
 
-use super::{Drawn, Stage, WipeSides};
+use super::{
+    Drawn, Sides, Stage,
+    surface::{Crossing, Surface},
+};
 use crate::ui::{
     clock_screen, compass_screen,
     group::layout::List,
@@ -16,63 +19,53 @@ impl Stage {
         &mut self,
         full: bool,
         group_list: Option<alloc::boxed::Box<List>>,
-        drawer_before: Option<alloc::boxed::Box<List>>,
+        (drawer_before, next_before): (
+            Option<alloc::boxed::Box<List>>,
+            Option<alloc::boxed::Box<List>>,
+        ),
         members_before: Option<alloc::boxed::Box<List>>,
     ) {
-        let view = self.pager.view();
-        let faces_settled = self.page.is_none()
-            && self.sheet.is_closed()
-            && self.drawer.is_none()
-            && view.wipe.is_none();
-        let faces_only = self.page.is_none() && self.sheet.is_closed() && self.drawer.is_none();
-        // A notice opening over the group screens still shows them, from their list.
-        let group_under = self.opens_over() && group_list.is_some();
-        let drawer_open = !group_under
-            && self.drawer_sheet.is_open()
-            && self
-                .drawer
-                .as_ref()
-                .is_some_and(|drawer| !drawer.is_moving());
-        let drawn = if drawer_open && self.drawer_list.is_some() {
-            Some(Drawn::Drawer)
-        } else if self.drawer.is_some() && !group_under {
-            None
-        } else if faces_settled && self.screen == Screen::Compass {
-            Some(Drawn::Compass(self.peripherals.compass, self.accents))
-        } else if faces_settled && self.screen == Screen::Clock {
-            Some(Drawn::Clock((
-                self.peripherals.clock,
-                self.peripherals.battery,
-                self.clock_accents,
-            )))
-        } else if faces_settled && self.screen == Screen::Members && self.members_list.is_some() {
-            Some(Drawn::Members)
-        } else if let (true, Some(wipe)) = (faces_only, view.wipe) {
-            Some(Drawn::Wipe(
-                wipe,
-                WipeSides {
-                    left: self.screen,
+        let crossing = self.crossing();
+        let by_page = |crossing: &Crossing| [crossing.from, crossing.to].contains(&Surface::Page);
+        let pages = crossing.as_ref().is_some_and(by_page);
+        if core::mem::replace(&mut self.crossed_page, pages) || pages {
+            self.changed.make_full();
+        }
+        let drawn = match (crossing, self.surface()) {
+            // A group screen draws from its list on either side of the slab.
+            (Some(_), _) if pages => group_list.map(Drawn::Group),
+            (Some(crossing), _) => Some(Drawn::Crossing(
+                crossing,
+                Sides {
                     peripherals: self.peripherals,
                     accents: self.accents,
                     clock_accents: self.clock_accents,
                 },
-            ))
-        } else if let Some(list) = group_list {
-            Some(Drawn::Group(list))
-        } else if let Some((page, _)) = &self.page {
-            Some(Drawn::Page(
-                page.clone(),
-                self.page_accents,
-                self.peripherals,
-            ))
-        } else if self.sheet.is_open() {
-            Some(Drawn::Panel((
-                self.peripherals,
-                self.grid.scroll,
-                self.panel_accents,
-            )))
-        } else {
-            None
+            )),
+            (None, Surface::Drawer | Surface::DrawerRoot(_)) => Some(Drawn::Drawer),
+            (None, Surface::Page) => match (group_list, &self.page) {
+                (Some(list), _) => Some(Drawn::Group(list)),
+                (None, Some((page, _))) => Some(Drawn::Page(
+                    page.clone(),
+                    self.page_accents,
+                    self.peripherals,
+                )),
+                (None, None) => None,
+            },
+            (None, Surface::Panel(page)) => {
+                Some(Drawn::Panel((self.peripherals, page, self.breath)))
+            }
+            (None, Surface::Face(Screen::Compass)) => {
+                Some(Drawn::Compass(self.peripherals.compass, self.accents))
+            }
+            (None, Surface::Face(Screen::Clock)) => Some(Drawn::Clock((
+                self.peripherals.clock,
+                self.peripherals.battery,
+                self.clock_accents,
+            ))),
+            (None, Surface::Face(Screen::Members)) => {
+                self.members_list.is_some().then_some(Drawn::Members)
+            }
         };
         match (self.drawn.take(), &drawn) {
             (Some(Drawn::Compass(view, accents)), Some(Drawn::Compass(now, now_accents))) => {
@@ -111,14 +104,15 @@ impl Stage {
                     _ => self.changed.make_full(),
                 }
             }
-            (Some(Drawn::Wipe(was, before)), Some(Drawn::Wipe(is, after))) => {
+            (Some(Drawn::Crossing(was, before)), Some(Drawn::Crossing(is, after))) => {
                 let members = match (&members_before, &self.members_list) {
                     (Some(before), Some(after)) => **before == **after,
                     (None, Some(_)) => self.members_kept,
                     (None, None) => true,
                     (Some(_), None) => false,
                 };
-                if was.to == is.to && before == *after && members {
+                let drawer = drawer_before == self.drawer_list && next_before == self.drawer_next;
+                if (was.from, was.to) == (is.from, is.to) && before == *after && members && drawer {
                     is.slab.damage(was.slab, &mut self.changed);
                 } else {
                     self.changed.make_full();
@@ -149,33 +143,23 @@ impl Stage {
         }
     }
 
-    /// The open panel's damage: the grid while it scrolls, a cell whose reading changed, or
-    /// everything while its accents move.
-    pub(super) fn panel_damage(
+    /// The open panel's damage: the scatter as it breathes, and a cell whose reading changed.
+    fn panel_damage(
         &mut self,
-        before: &(PeripheralState, i32, panel::Accents),
-        after: &(PeripheralState, i32, panel::Accents),
+        before: &(PeripheralState, usize, u8),
+        after: &(PeripheralState, usize, u8),
     ) {
-        if (panel::Accents {
-            breath: after.2.breath,
-            ..before.2
-        }) != after.2
-        {
-            self.changed.make_full();
-            return;
-        }
-        if before.2.breath != after.2.breath {
-            panel::scatter_damage(&before.2, &after.2, &mut self.changed);
-        }
         if before.1 != after.1 {
             self.changed.make_full();
             return;
         }
+        if before.2 != after.2 {
+            panel::scatter_damage(before.2, after.2, &mut self.changed);
+        }
         for cell in Cell::ALL {
-            if panel::in_view(cell.page(), after.1)
-                && panel::cell_changed(cell, &before.0, &after.0)
-            {
-                self.changed.add(panel::cell_damage(cell, after.1));
+            if cell.page() == after.1 as i32 && panel::cell_changed(cell, &before.0, &after.0) {
+                let scroll = after.1 as i32 * panel::PAGE_WIDTH;
+                self.changed.add(panel::cell_damage(cell, scroll));
             }
         }
     }

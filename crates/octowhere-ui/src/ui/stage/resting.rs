@@ -183,10 +183,19 @@ impl Stage {
             return;
         };
         if let Some(confirmed) = power_off.confirmed() {
-            if !powered_off && now >= confirmed + power_off::FADE {
+            if powered_off {
+                return;
+            }
+            if now >= confirmed + power_off::SHUT {
                 self.powered_off = true;
                 update.power_off = true;
+                update.brightness = Some(0);
                 update.display_on = Some(false);
+            } else {
+                self.fading = true;
+                if power_off.step(now) {
+                    self.changed.make_full();
+                }
             }
             return;
         }
@@ -211,7 +220,8 @@ impl Stage {
                 self.step_always_on(now);
             }
             Answer::Confirm => {
-                self.fade_to(0, power_off::FADE, now);
+                self.fade = None;
+                self.fading = true;
                 self.ring(Cue::PowerOff, now, update);
                 self.changed.make_full();
             }
@@ -370,7 +380,10 @@ impl Stage {
         } else {
             self.face(self.screen);
         }
-        self.build_clock(self.entry_from, now);
+        match self.screen {
+            Screen::Members => self.scan_members(self.entry_from),
+            _ => _ = self.build_clock(self.entry_from, now),
+        }
     }
 
     /// Fades from the level that shows to `to`, starting at `start`.

@@ -1,9 +1,8 @@
-//! The screens in the pager's ring, and drawing one frame of them: the settled screen, or two
-//! screens on either side of the slab that crosses between them.
+//! The screens in the pager's ring, and drawing a frame of one of them.
 
 use embedded_graphics::{
     draw_target::DrawTarget,
-    prelude::{Point, Size, Transform},
+    prelude::{Point, Size},
     primitives::Rectangle,
 };
 
@@ -15,8 +14,6 @@ use super::{
     compass::CompassView,
     compass_screen,
     group::layout::List,
-    motion::wipe::{self, Slab},
-    panel,
     rest::{AlwaysOn, Timeout},
 };
 use crate::{
@@ -147,25 +144,20 @@ impl Default for PeripheralState {
     }
 }
 
+/// What a face is drawn from, but for the member face's list.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct State {
-    pub screen: Screen,
     pub peripherals: PeripheralState,
-    /// The screen a page change brings, and the slab that crosses to it.
-    pub wipe: Option<(Screen, Slab)>,
-    /// How far the compass's accents have come in, when `screen` is the compass.
+    /// How far the compass's accents have come in.
     pub compass_accents: compass_screen::Accents,
-    /// How far the clock face's accents have come in, whichever side of a page change it is on.
+    /// How far the clock face's accents have come in.
     pub clock_accents: clock_screen::Accents,
-    /// How far the settings panel has come down over the faces, which move down with it.
-    pub sheet: i32,
-    pub panel_scroll: i32,
-    pub panel_accents: panel::Accents,
 }
 
-/// Draws `state`, with the member face from `members` where it shows.
+/// Draws `screen` over the whole of `target`, the member face from `members`.
 pub fn render<D>(
-    state: State,
+    screen: Screen,
+    state: &State,
     members: Option<&List>,
     font: &chrome::FontdueRenderer<'static, Color>,
     target: &mut D,
@@ -174,61 +166,28 @@ where
     D: chrome::CoverageTarget<Color = Color>,
 {
     let bounds = target.bounding_box();
-    let height = board::LCD_HEIGHT as i32;
-    // The settled compass paints its slab over whatever is there, and the clock face its band
-    // wherever it shows, so the clear leaves them.
-    let page = Rectangle::new(Point::zero(), chrome::DISPLAY_SIZE);
-    let sides = state
-        .wipe
-        .map_or([page, Rectangle::zero()], |(_, slab)| slab.sides());
-    let clock = match (state.screen, state.wipe) {
-        (Screen::Clock, _) => Some(sides[0]),
-        (_, Some((Screen::Clock, _))) => Some(sides[1]),
-        _ => None,
-    };
-    let painted = if state.screen == Screen::Compass && state.wipe.is_none() && state.sheet == 0 {
-        Some(compass_screen::SLAB)
-    } else {
-        clock.filter(|_| state.sheet < height).map(|side| {
-            let band = clock_screen::solid_band().intersection(&side);
-            Rectangle::new(band.top_left + Point::new(0, state.sheet), band.size)
-        })
+    // The compass paints its slab over whatever is there, and the clock face its band, so the
+    // clear leaves them.
+    let painted = match screen {
+        Screen::Clock => Some(clock_screen::solid_band()),
+        Screen::Compass => Some(compass_screen::SLAB),
+        Screen::Members => None,
     };
     clear_visible(target, &bounds, painted, chrome::BLACK)?;
-
-    if state.sheet > 0 {
-        let visible = Rectangle::new(
-            Point::zero(),
-            Size::new(board::LCD_WIDTH.into(), state.sheet as u32),
-        );
-        let panel = &mut chrome::Window::new(target, Point::new(0, state.sheet - height), visible);
-        panel::draw(
-            &state.peripherals,
-            state.panel_scroll,
-            state.panel_accents,
+    let peripherals = &state.peripherals;
+    match screen {
+        Screen::Clock => clock_screen::draw(
+            &peripherals.clock,
+            peripherals.battery,
+            state.clock_accents,
             font,
-            panel,
-        )?;
+            target,
+        ),
+        Screen::Compass => {
+            compass_screen::draw(&peripherals.compass, state.compass_accents, font, target)
+        }
+        Screen::Members => members.map_or(Ok(()), |list| list.draw(font, target)),
     }
-    if state.sheet >= height {
-        return Ok(());
-    }
-    render_page(state, members, sides[0], font, target)?;
-    if let Some((screen, slab)) = state.wipe {
-        // The page to come stands whole behind the slab.
-        let state = State {
-            screen,
-            compass_accents: compass_screen::Accents::FULL,
-            ..state
-        };
-        render_page(state, members, sides[1], font, target)?;
-        let offset = Point::new(0, state.sheet);
-        slab.draw(
-            wipe::color(screen),
-            &mut chrome::Window::new(target, offset, page.translate(offset)),
-        )?;
-    }
-    Ok(())
 }
 
 /// Clears the round panel.
@@ -336,37 +295,4 @@ fn fill_around<D: DrawTarget<Color = Color>>(
         }
     }
     Ok(())
-}
-
-/// Draws the part of one screen in `side`, moved down with the settings panel.
-fn render_page<D>(
-    state: State,
-    members: Option<&List>,
-    side: Rectangle,
-    font: &chrome::FontdueRenderer<'static, Color>,
-    target: &mut D,
-) -> Result<(), D::Error>
-where
-    D: chrome::CoverageTarget<Color = Color>,
-{
-    let offset = Point::new(0, state.sheet);
-    let visible = side.translate(offset).intersection(&target.bounding_box());
-    if visible.is_zero_sized() {
-        return Ok(());
-    }
-    let target = &mut chrome::Window::new(target, offset, visible);
-    let peripherals = &state.peripherals;
-    match state.screen {
-        Screen::Clock => clock_screen::draw(
-            &peripherals.clock,
-            peripherals.battery,
-            state.clock_accents,
-            font,
-            target,
-        ),
-        Screen::Compass => {
-            compass_screen::draw(&peripherals.compass, state.compass_accents, font, target)
-        }
-        Screen::Members => members.map_or(Ok(()), |list| list.draw(font, target)),
-    }
 }

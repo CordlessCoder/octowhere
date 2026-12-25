@@ -10,6 +10,7 @@ mod overlay;
 mod resting;
 mod routing;
 mod sound;
+mod surface;
 
 use embedded_graphics::prelude::Point;
 use octowhere_sound::{Cue, Sound};
@@ -30,7 +31,7 @@ use super::{
         view::{MeshView, MessagesView, Request},
     },
     identity, members,
-    pager::{Pager, Wipe},
+    pager::Pager,
     panel,
     power_off::{self, PowerOff},
     rest::{self, Fade, Rest},
@@ -52,7 +53,8 @@ use self::{
     cut::Cut,
     entry::{ClockSettled, CompassSettled},
     overlay::{MembersFrom, TOAST_FOR, Toast, new_list},
-    routing::{Grid, Route},
+    routing::Route,
+    surface::Crossing,
 };
 
 /// What the motion task publishes each sample.
@@ -147,7 +149,7 @@ pub struct Update {
 enum Drawn {
     Compass(CompassView, Accents),
     Clock(clock_screen::Face),
-    Panel((PeripheralState, i32, panel::Accents)),
+    Panel((PeripheralState, usize, u8)),
     Page(Page, second::Accents, PeripheralState),
     /// The group screens' drawing, which is compared item by item.
     Group(alloc::boxed::Box<List>),
@@ -156,14 +158,13 @@ enum Drawn {
     Drawer,
     /// The member face's, settled, which compares its lists of this step and the last.
     Members,
-    /// A page change's: where the slab is, and what the pages on either side show.
-    Wipe(Wipe, WipeSides),
+    /// A slab's: where it is, and what the surfaces on either side show.
+    Crossing(Crossing, Sides),
 }
 
-/// What the pages on either side of the slab are drawn from, but for the member face's list.
+/// What the surfaces on either side of a slab are drawn from, but for their lists.
 #[derive(Clone, Copy, PartialEq)]
-struct WipeSides {
-    left: Screen,
+struct Sides {
     peripherals: PeripheralState,
     accents: Accents,
     clock_accents: clock_screen::Accents,
@@ -206,15 +207,15 @@ pub struct Stage {
     /// When the clock page last settled into view, and what its accents re-reveal on.
     clock_settled: Option<ClockSettled>,
     clock_accents: clock_screen::Accents,
-    /// How far the settings panel has come down over the faces.
+    /// The settings panel's way over the faces and back.
     sheet: Sheet,
     route: Option<Route>,
-    grid: Grid,
-    /// When the panel last settled open, while it stays open.
-    panel_settled: Option<Micros>,
-    panel_accents: panel::Accents,
+    /// The panel's two pages.
+    grid: Pager,
     /// A screen the panel opened, and when.
     page: Option<(Page, Micros)>,
+    /// The panel's row that opened it.
+    opened_row: Option<embedded_graphics::primitives::Rectangle>,
     /// What the firmware last published of the mesh, which the group screens show.
     mesh: alloc::boxed::Box<MeshView>,
     /// When the group screen showing next changes on its own.
@@ -279,9 +280,15 @@ pub struct Stage {
     /// A list to build the drawer into next. Lists are kilobytes, so they are swapped rather than
     /// copied.
     drawer_spare: Option<alloc::boxed::Box<List>>,
+    /// The root a slab is bringing, while one is.
+    drawer_next: Option<alloc::boxed::Box<List>>,
+    /// A slab was crossing to or from a page of the panel at the last step.
+    crossed_page: bool,
     /// A sequence of cuts taking the whole panel, while one runs.
     cut: Option<Cut>,
     toast: Option<Toast>,
+    /// The event of a toast that timed out, while its box flickers away, and since when.
+    toast_left: Option<(events::Id, Micros)>,
     /// An event to tell of once the finger that was down when it came lifts.
     held_toast: Option<events::Id>,
     /// What lies over the screen after the last step: the toast, and the colour of the unread arc.
@@ -367,10 +374,9 @@ impl Stage {
             clock_accents: clock_screen::Accents::FULL,
             sheet: Sheet::new(board::LCD_HEIGHT as i32),
             route: None,
-            grid: Grid::default(),
-            panel_settled: None,
-            panel_accents: panel::Accents::HIDDEN,
+            grid: Pager::row(0, 2, panel::PAGE_WIDTH),
             page: None,
+            opened_row: None,
             mesh: alloc::boxed::Box::default(),
             group_due: None,
             page_accents: second::Accents::FULL,
@@ -404,8 +410,11 @@ impl Stage {
             drawer_sheet: Sheet::new(board::LCD_HEIGHT as i32),
             drawer_list: None,
             drawer_spare: None,
+            drawer_next: None,
+            crossed_page: false,
             cut: None,
             toast: None,
+            toast_left: None,
             held_toast: None,
             overlay: None,
             overlay_spare: None,
@@ -546,7 +555,7 @@ impl Stage {
             .power_off
             .as_ref()
             .and_then(|power_off| match power_off.confirmed() {
-                Some(confirmed) => (!self.powered_off).then_some(confirmed + power_off::FADE),
+                Some(confirmed) => (!self.powered_off).then_some(confirmed + power_off::SHUT),
                 None => power_off.deadline(),
             });
         let silent_lift = self.raw_touch[0].map(|_| self.touched_at + SILENT_LIFT);
@@ -605,7 +614,6 @@ impl Stage {
     pub fn show(&mut self, screen: Screen) {
         self.sheet.set(false);
         self.page = None;
-        self.panel_settled = None;
         self.face(screen);
     }
 
@@ -629,22 +637,16 @@ impl Stage {
         }
     }
 
-    /// How far the panel has come down over the faces: 0 closed, the panel's height open.
+    /// How much of the height the panel has taken from the faces: 0 closed, all of it open.
     #[must_use]
     pub fn panel_offset(&self) -> i32 {
         self.sheet.offset()
     }
 
-    /// The grid's sideways scroll: 0 with the first two columns in view.
+    /// How far across the panel's pages the one that shows is: 0 for the first.
     #[must_use]
     pub fn panel_scroll(&self) -> i32 {
-        self.grid.scroll
-    }
-
-    /// How far the panel's accents have come in.
-    #[must_use]
-    pub fn panel_accents(&self) -> panel::Accents {
-        self.panel_accents
+        self.grid.page() as i32 * panel::PAGE_WIDTH
     }
 
     /// The screen the panel opened, if one shows.
@@ -704,23 +706,23 @@ impl Stage {
         Some(id)
     }
 
-    /// How far a face has moved down off the display.
-    fn face_offset(&self) -> i32 {
-        if self.page.is_some() {
-            return self.sheet.height();
-        }
-        self.sheet.offset()
+    /// Whether the panel, or a screen it opened, hides the faces.
+    fn face_hidden(&self) -> bool {
+        self.page.is_some() || self.sheet.is_open()
     }
 
-    /// Whether the drawer is open and at rest, when it is all that draws.
+    /// Whether the drawer is all that shows.
     fn drawer_covers(&self) -> bool {
-        self.drawer.is_some() && self.drawer_sheet.is_open() && !self.opens_over()
+        self.drawer.is_some()
+            && self.drawer_sheet.was_open()
+            && self.drawer_sheet.slab().is_none()
+            && !self.opens_over()
     }
 
     /// Whether the faces show: nothing the panel opened, nor the panel or the drawer open over
     /// them.
     fn faces_show(&self) -> bool {
-        self.page.is_none() && !self.sheet.is_open() && !self.drawer_covers()
+        !self.face_hidden() && !self.drawer_covers()
     }
 
     /// The pixels the last [`step`](Self::step) changed.
@@ -825,7 +827,7 @@ impl Stage {
             || self.sheet.is_moving()
             || self.drawer_sheet.is_moving()
             || self.drawer.as_ref().is_some_and(Drawer::is_moving)
-            || self.grid.snap.is_some()
+            || self.grid.is_moving()
             || self.fading
             || self.fade.is_some()
     }
@@ -858,8 +860,8 @@ impl Stage {
         self.fading = false;
         self.gauge_moving = false;
         self.breathing = false;
-        // A page change holds the scatter still, so that only what the slab crosses is redrawn.
-        if self.rest == Rest::Awake && !self.pager.is_moving() {
+        // A slab holds the scatter still, so that only what it crosses is redrawn.
+        if self.rest == Rest::Awake && self.crossing().is_none() {
             self.breath = scatter::breath(now);
             self.breath_due = scatter::next_breath(now);
         }
@@ -958,11 +960,11 @@ impl Stage {
         }
 
         let previous = (
-            self.pager.view(),
-            self.sheet.offset(),
-            self.grid.scroll,
+            self.pager,
+            self.sheet,
+            self.grid,
             self.page.is_some(),
-            self.drawer_sheet.offset(),
+            self.drawer_sheet,
         );
         if contact && !was_down {
             self.skip_paired();
@@ -981,6 +983,7 @@ impl Stage {
         } else {
             self.route_event(&event, now, &mut effects, &mut update);
         }
+        self.flood_from(&effects, now);
         if let Some((Page::Group(flow), _)) = &mut self.page {
             let (exit, moving) = flow.step(&self.mesh, now, &mut effects.mesh);
             self.fading |= moving;
@@ -1039,19 +1042,6 @@ impl Stage {
         if let Some((page, _)) = &mut self.page {
             self.fading |= page.step(now, &self.peripherals, &self.renderer);
         }
-        // A panel that springs back without closing keeps its entry: the accents it faded on the
-        // way out come back with its offset.
-        if self.sheet.is_open() && self.panel_settled.is_none() {
-            self.panel_settled = Some(now);
-        }
-        if self.sheet.is_open() && !was_open {
-            // The face under the panel starts its entry again when the panel leaves it.
-            self.compass_settled = None;
-            self.clock_settled = None;
-        }
-        if self.sheet.is_closed() {
-            self.panel_settled = None;
-        }
         // The shift moves where the whole picture changes anyway: a new page settling, the
         // panel settling open or shut, and failing those a minute's change once it is due.
         let page = self.pager.view().page;
@@ -1089,7 +1079,7 @@ impl Stage {
             self.clock_accents = clock_accents;
             full = true;
         }
-        self.panel_accents = self.advance_panel_accents(now);
+        self.breathing |= self.sheet.was_open() && self.rest == Rest::Awake;
         self.page_accents = self
             .page
             .as_ref()
@@ -1099,16 +1089,13 @@ impl Stage {
         self.fading |= self.page_accents != second::Accents::FULL;
 
         let current = (
-            view,
-            self.sheet.offset(),
-            self.grid.scroll,
+            self.pager,
+            self.sheet,
+            self.grid,
             self.page.is_some(),
-            self.drawer_sheet.offset(),
+            self.drawer_sheet,
         );
-        let grid_only = current.2 != previous.2
-            && (current.0, current.1, current.3, current.4)
-                == (previous.0, previous.1, previous.3, previous.4);
-        full |= current != previous && !grid_only;
+        full |= current != previous;
         let group_list = match &self.page {
             Some((Page::Group(flow), _)) => {
                 let mut list = self.spare_list.take().unwrap_or_else(new_list);
@@ -1125,7 +1112,8 @@ impl Stage {
             _ => None,
         };
         self.group_due = group_list.as_ref().and_then(|list| list.due());
-        let drawer_before = self.build_drawer(now);
+        let next_before = self.drawer_next.take();
+        let drawer_before = (self.build_drawer(now), next_before);
         let members_before = self.build_members(now);
         self.track_damage(full, group_list, drawer_before, members_before);
         if self.members_list.is_none() {
@@ -1140,7 +1128,7 @@ impl Stage {
             || self.pager.is_moving()
             || self.sheet.is_moving()
             || self.drawer_sheet.is_moving()
-            || self.grid.snap.is_some();
+            || self.grid.is_moving();
         let cover = touch == Some(Touch::Cover);
         // A pairing holds the screen awake until it ends.
         let pairing =
@@ -1206,99 +1194,6 @@ impl Stage {
         if self.draw_cut(target) {
             return;
         }
-        if self.drawer_covers()
-            && let Some(list) = &self.drawer_list
-        {
-            screens::clear(target).expect("clearing the panel failed");
-            list.draw(&self.renderer, target)
-                .expect("drawing the drawer failed");
-            if let Some((toast, _)) = &self.overlay {
-                toast
-                    .draw(&self.renderer, target)
-                    .expect("drawing the toast failed");
-            }
-            return;
-        }
-        self.draw_under(target);
-        if let (Some(_), Some(list)) = (&self.drawer, &self.drawer_list) {
-            // The drawer's surface, part way up over what it covers.
-            let height = board::LCD_HEIGHT as i32;
-            let top = height - self.drawer_sheet.offset();
-            let surface = embedded_graphics::primitives::Rectangle::new(
-                Point::new(0, top),
-                embedded_graphics::prelude::Size::new(
-                    u32::from(board::LCD_WIDTH),
-                    (height - top) as u32,
-                ),
-            );
-            target
-                .fill_solid(&surface, chrome::BLACK)
-                .expect("clearing under the drawer failed");
-            list.draw(
-                &self.renderer,
-                &mut chrome::Window::new(&mut *target, Point::new(0, top), surface),
-            )
-            .expect("drawing the drawer failed");
-        }
-        self.draw_overlay(target);
-    }
-
-    /// Draws the toast and the unread arc over what shows.
-    fn draw_overlay<D>(&self, target: &mut D)
-    where
-        D: CoverageTarget<Color = Color>,
-        D::Error: core::fmt::Debug,
-    {
-        if let Some((list, arc)) = &self.overlay {
-            list.draw(&self.renderer, target)
-                .expect("drawing the toast failed");
-            if let Some(color) = *arc {
-                let arc = drawer::UNREAD_ARC;
-                crate::ui::stroke::draw_arc(
-                    arc.center, arc.radius, arc.width, arc.span, color, target,
-                );
-            }
-        }
-    }
-
-    /// Draws what the drawer and the toast lie over: the always-on face, a screen the panel
-    /// opened, or the faces and the panel.
-    fn draw_under<D>(&self, target: &mut D)
-    where
-        D: CoverageTarget<Color = Color>,
-        D::Error: core::fmt::Debug,
-    {
-        if let (Rest::AlwaysOn, Some(view)) = (self.rest, &self.drawn_always_on) {
-            always_on::draw(view, &self.renderer, target)
-                .expect("drawing the always-on face failed");
-            return;
-        }
-        if let Some((page, _)) = &self.page {
-            screens::clear(target).expect("clearing the panel failed");
-            match (page, &self.drawn) {
-                (Page::Group(_), Some(Drawn::Group(list))) => list.draw(&self.renderer, target),
-                (Page::Group(_), _) => Ok(()),
-                _ => page.draw(&self.peripherals, self.page_accents, &self.renderer, target),
-            }
-            .expect("drawing a screen failed");
-            return;
-        }
-        let view = self.pager.view();
-        screens::render(
-            screens::State {
-                screen: self.screen,
-                peripherals: self.peripherals,
-                wipe: view.wipe.map(|wipe| (Screen::ALL[wipe.to], wipe.slab)),
-                compass_accents: self.accents,
-                clock_accents: self.clock_accents,
-                sheet: self.sheet.offset(),
-                panel_scroll: self.grid.scroll,
-                panel_accents: self.panel_accents,
-            },
-            self.members_list.as_deref(),
-            &self.renderer,
-            target,
-        )
-        .expect("drawing a screen failed")
+        self.draw_surfaces(target);
     }
 }

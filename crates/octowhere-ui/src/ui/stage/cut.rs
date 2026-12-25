@@ -2,18 +2,28 @@
 //! is in place under it from its first step, so ending one early, as any new contact does, shows
 //! that screen at once.
 
-use super::{Drawn, Stage};
+use embedded_graphics::primitives::Rectangle;
+
+use super::{
+    Drawn, Stage,
+    surface::{Surface, WHOLE},
+};
 use crate::{
     chrome::{self, Color, CoverageTarget},
     ui::{
         clock_screen::{self, Mode},
-        drawer, events,
+        drawer::{self, parts, removals},
+        events,
         gesture::Micros,
-        group,
-        motion::{self, build, notice, paired},
+        group::{self, view::Request},
+        motion::{
+            self, build,
+            notice::{self, Inverted},
+            paired, scan, wipe,
+        },
         rest::Rest,
         screens::{self, Screen},
-        second::Page,
+        second::{self, Effects, Page, Store},
     },
 };
 
@@ -25,11 +35,40 @@ const OUTLINE_LEVEL: u8 = 101;
 pub(super) enum Kind {
     /// The clock face building in.
     Build,
-    /// The drawer opening from the notice of an event, in the notice's colour.
-    Open { event: events::Id, color: Color },
+    /// The member face, behind the ring that opens over it.
+    Scan,
+    /// A screen opening from what was tapped, in its colour.
+    Open { from: From, color: Color },
+    /// The panel's row in `row` flickering as the screen it opened gives way to the panel.
+    Back { row: Rectangle },
     /// A pairing's tick, and then its result.
     Paired,
 }
+
+/// What a tap opened a screen from.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum From {
+    /// The notice of an event, which opens the drawer.
+    Notice(events::Id),
+    /// A row of the settings panel.
+    Row(Rectangle),
+    /// A button on a face.
+    Button(Rectangle),
+    /// What was slid or pressed to send or to give up something. What it leads to shows already.
+    Done(Rectangle),
+}
+
+impl From {
+    fn area(self) -> Rectangle {
+        match self {
+            Self::Notice(_) => drawer::TOAST,
+            Self::Row(area) | Self::Button(area) | Self::Done(area) => area,
+        }
+    }
+}
+
+/// How long an opening takes to cover the panel and give way to the screen.
+pub(super) const OPENING: Micros = notice::OPENED as Micros * motion::STEP;
 
 /// A sequence running, and when it began or begins.
 #[derive(Clone, Copy, Debug)]
@@ -52,7 +91,9 @@ impl Cut {
     fn steps(&self) -> u32 {
         match self.kind {
             Kind::Build => build::WHOLE,
+            Kind::Scan => scan::DONE,
             Kind::Open { .. } => notice::OPENED,
+            Kind::Back { .. } => notice::BACK,
             Kind::Paired => paired::DONE,
         }
     }
@@ -87,7 +128,56 @@ impl Stage {
     ) {
         let skipped = if compact { notice::COVERED } else { 0 };
         let since = now.saturating_sub(Micros::from(skipped) * motion::STEP);
-        self.cut = Some(Cut::new(Kind::Open { event, color }, since));
+        self.cut = Some(Cut::new(
+            Kind::Open {
+                from: From::Notice(event),
+                color,
+            },
+            since,
+        ));
+    }
+
+    /// Shows a page of the panel, open under it, from what was tapped to open it.
+    pub(super) fn open_page(&mut self, page: Page, from: From, now: Micros) {
+        self.page = Some((page, now + OPENING));
+        self.opened_row = match from {
+            From::Row(row) => Some(row),
+            _ => None,
+        };
+        let color = wipe::SETTINGS;
+        self.cut = Some(Cut::new(Kind::Open { from, color }, now));
+    }
+
+    /// Builds the member face in from `from`.
+    pub(super) fn scan_members(&mut self, from: Micros) {
+        self.cut = Some(Cut::new(Kind::Scan, from));
+    }
+
+    /// Floods the panel from a slide that gave something up for good, or from SEND, before it
+    /// shows what came of it.
+    pub(super) fn flood_from(&mut self, effects: &Effects, now: Micros) {
+        let (area, color) = match (&effects.mesh, effects.store) {
+            (Some(Request::Send { .. }), _) => (parts::PAIR[1], chrome::VIOLET),
+            (Some(Request::Remove { .. } | Request::Keep { .. }), _) => {
+                (removals::TRACK, chrome::ORANGE)
+            }
+            (Some(Request::Leave), _) => (group::ACTION, chrome::ORANGE),
+            (_, Some(Store::Clear)) => (second::CLEAR_ROWS, chrome::ORANGE),
+            _ => return,
+        };
+        let from = From::Done(area);
+        // What was slid is gone, so its colour is about it from the first.
+        let since = now.saturating_sub(motion::STEP);
+        self.cut = Some(Cut::new(Kind::Open { from, color }, since));
+    }
+
+    /// Goes back from a page to the panel, whose row flickers if one opened the page.
+    pub(super) fn back_to_panel(&mut self, now: Micros) {
+        self.page = None;
+        self.cut = self
+            .opened_row
+            .take()
+            .map(|row| Cut::new(Kind::Back { row }, now));
     }
 
     /// Shows the tick for a pairing that has just ended well, where its result shows.
@@ -114,7 +204,11 @@ impl Stage {
     pub(super) fn opening(&self, now: Micros) -> Option<(events::Id, bool)> {
         match self.cut? {
             Cut {
-                kind: Kind::Open { event, .. },
+                kind:
+                    Kind::Open {
+                        from: From::Notice(event),
+                        ..
+                    },
                 since,
                 ..
             } => Some((event, motion::steps(since, now) == 0)),
@@ -125,8 +219,13 @@ impl Stage {
     /// Whether a notice is opening and its colour has not covered the screen it came over.
     pub(super) fn opens_over(&self) -> bool {
         self.cut.is_some_and(|cut| {
-            matches!(cut.kind, Kind::Open { .. })
-                && cut.drawn.is_none_or(|step| step < notice::COVERED)
+            matches!(
+                cut.kind,
+                Kind::Open {
+                    from: From::Notice(_),
+                    ..
+                }
+            ) && cut.drawn.is_none_or(|step| step < notice::COVERED)
         })
     }
 
@@ -152,7 +251,21 @@ impl Stage {
                         Mode::NoData | Mode::Stopped
                     )
             }
-            Kind::Open { .. } => self.drawer.is_some() && self.drawer_sheet.is_open(),
+            Kind::Open {
+                from: From::Notice(_),
+                ..
+            } => self.drawer.is_some() && self.drawer_sheet.is_open(),
+            Kind::Open {
+                from: From::Done(_),
+                ..
+            } => true,
+            Kind::Open { .. } => self.page.is_some() && self.drawer.is_none(),
+            Kind::Scan => {
+                self.screen == Screen::Members && self.faces_show() && self.sheet.is_closed()
+            }
+            Kind::Back { .. } => {
+                self.page.is_none() && self.sheet.is_open() && self.drawer.is_none()
+            }
             Kind::Paired => self.shows_paired() && self.drawer.is_none(),
         }
     }
@@ -230,22 +343,44 @@ impl Stage {
                 }
                 _ => {}
             },
-            Kind::Open { color, .. } => {
-                if step < notice::COVERED {
-                    self.draw_under(target);
+            Kind::Open { from, color } => {
+                let under = match from {
+                    From::Notice(_) => Some(self.surface()),
+                    From::Row(_) => Some(Surface::Panel(self.grid.page())),
+                    From::Button(_) => Some(Surface::Face(self.screen)),
+                    From::Done(_) => None,
+                };
+                match under {
+                    Some(under) if step < notice::COVERED => {
+                        self.draw_surface(under, WHOLE, target);
+                        if step == 0 && !matches!(from, From::Notice(_)) {
+                            let inverted = &mut Inverted::new(target, color);
+                            self.draw_surface(under, from.area(), inverted);
+                        }
+                    }
+                    _ => screens::clear(target).expect("clearing the panel failed"),
                 }
-                if step == 0 {
-                    self.draw_overlay(target);
-                }
-                if let (notice::INVERTED, Some(list)) = (step, &self.drawer_list) {
-                    let inverted = &mut notice::Inverted::new(target, color);
-                    screens::clear(inverted).expect("clearing the panel failed");
-                    list.draw(&self.renderer, inverted)
-                        .expect("drawing the drawer failed");
-                } else if let Some(area) = notice::flood(step, drawer::TOAST) {
+                if step == notice::INVERTED {
+                    self.draw_surface(self.surface(), WHOLE, &mut Inverted::new(target, color));
+                } else if let Some(area) = notice::flood(step, from.area()) {
                     target
                         .fill_solid(&area, color)
                         .expect("covering the panel failed");
+                }
+            }
+            Kind::Scan => {
+                if step < scan::INSIDE {
+                    screens::clear(target).expect("clearing the panel failed");
+                } else {
+                    self.draw_surface(self.surface(), WHOLE, target);
+                }
+                scan::draw(step, target).expect("drawing the ring failed");
+            }
+            Kind::Back { row } => {
+                self.draw_surface(self.surface(), WHOLE, target);
+                if notice::flickers(step) {
+                    let inverted = &mut Inverted::new(target, wipe::SETTINGS);
+                    self.draw_surface(self.surface(), row, inverted);
                 }
             }
         }

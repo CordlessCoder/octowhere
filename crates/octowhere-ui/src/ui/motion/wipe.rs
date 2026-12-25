@@ -1,7 +1,8 @@
-//! The page change: a notched slab in the colour of the page to come crosses the face, with the
-//! page it leaves still on one side of it and the page to come still on the other. The slab
-//! follows the finger, and once let go crosses in [`LAND_STEPS`] cuts. Neither page moves, so a
-//! step redraws only the columns the slab crossed.
+//! The change of page: a notched slab in the colour of what is to come crosses the panel, sideways
+//! between pages, and up or down for the settings and the drawer. What it leaves stands still on
+//! one side of it and what is to come on the other. The slab
+//! follows the finger, and once let go crosses in [`LAND_STEPS`] cuts. Neither side moves, so a
+//! step redraws only what the slab crossed.
 
 use embedded_graphics::{
     draw_target::DrawTarget,
@@ -17,6 +18,13 @@ use crate::{
 
 const WIDTH: i32 = board::LCD_WIDTH as i32;
 const HEIGHT: i32 = board::LCD_HEIGHT as i32;
+/// One slab serves both ways across.
+const _: () = assert!(WIDTH == HEIGHT);
+
+/// The slab that brings the settings panel, in the colour of what is edited there, and the
+/// drawer, in the unread arc's.
+pub const SETTINGS: Color = chrome::VIOLET;
+pub const DRAWER: Color = chrome::WHITE;
 
 /// The cuts a slab let go past the commit point crosses the rest of the panel in, and the ones a
 /// slab let go short of it goes back in.
@@ -53,6 +61,8 @@ pub fn color(to: Screen) -> Color {
 pub struct Slab {
     /// To the next page, so from the right to the left.
     forward: bool,
+    /// It travels up when forward, and down going back, rather than sideways.
+    upright: bool,
     edge: i32,
     width: i32,
 }
@@ -65,6 +75,7 @@ impl Slab {
         let distance = moved.abs().min(WIDTH);
         (distance > 0).then(|| Self {
             forward: moved < 0,
+            upright: false,
             edge: WIDTH - distance,
             width: (distance * GROWTH / 10).clamp(1, WIDEST),
         })
@@ -78,6 +89,7 @@ impl Slab {
         let (step, steps) = (step.min(LAND_STEPS - 1) as i32 + 1, LAND_STEPS as i32 + 1);
         Self {
             forward,
+            upright: false,
             edge: from + (end - from) * step / steps,
             width: WIDEST,
         }
@@ -91,6 +103,30 @@ impl Slab {
         Self::following(moved * left / (BACK_STEPS as i32 + 1))
     }
 
+    /// The same slab travelling up or down: up where it went left.
+    #[must_use]
+    pub fn upright(self) -> Self {
+        Self {
+            upright: true,
+            ..self
+        }
+    }
+
+    /// The same slab from the other edge.
+    #[must_use]
+    pub fn reversed(self) -> Self {
+        Self {
+            forward: !self.forward,
+            ..self
+        }
+    }
+
+    /// How far its leading edge has come, of the panel's width.
+    #[must_use]
+    pub fn reached(self) -> i32 {
+        (WIDTH - self.edge).clamp(0, WIDTH)
+    }
+
     /// The first column of row `row` and the one after its last. The notches grow with the slab.
     fn row(self, row: usize) -> (i32, i32) {
         let notches = |count: i32| count * NOTCH * self.width / WIDEST;
@@ -102,7 +138,7 @@ impl Slab {
     }
 
     /// The furthest its leading edge has yet to reach, and the nearest its trailing edge has
-    /// come: beyond them a page shows alone.
+    /// come: beyond them one side shows alone.
     fn reach(self) -> (i32, i32) {
         (0..ROWS)
             .map(|row| self.row(row))
@@ -111,7 +147,8 @@ impl Slab {
             })
     }
 
-    /// Columns `from..to` of rows `top..bottom`, mirrored when the slab goes back, on the panel.
+    /// Columns `from..to` of rows `top..bottom`, mirrored when the slab goes back, and turned when
+    /// it is upright, on the panel.
     fn area(self, from: i32, to: i32, top: i32, bottom: i32) -> Rectangle {
         let (from, to) = if self.forward {
             (from, to)
@@ -119,13 +156,15 @@ impl Slab {
             (WIDTH - to, WIDTH - from)
         };
         let (from, to) = (from.clamp(0, WIDTH), to.clamp(0, WIDTH));
-        Rectangle::new(
-            Point::new(from, top),
-            Size::new((to - from).max(0) as u32, (bottom - top) as u32),
-        )
+        let (along, across) = ((to - from).max(0) as u32, (bottom - top) as u32);
+        if self.upright {
+            Rectangle::new(Point::new(top, from), Size::new(across, along))
+        } else {
+            Rectangle::new(Point::new(from, top), Size::new(along, across))
+        }
     }
 
-    /// Where the page being left shows, and the page to come. The slab covers what they share.
+    /// Where what is left shows, and what is to come. The slab covers what they share.
     #[must_use]
     pub fn sides(self) -> [Rectangle; 2] {
         let (lead, trail) = self.reach();
@@ -223,6 +262,15 @@ mod tests {
             assert_eq!(a.top_left.x, WIDTH - b.top_left.x - b.size.width as i32);
         }
         assert_eq!(on.sides()[0].top_left.x, 0);
+    }
+
+    #[test]
+    fn an_upright_slab_is_the_same_turned() {
+        let across = Slab::following(-200).unwrap();
+        for (a, b) in across.sides().into_iter().zip(across.upright().sides()) {
+            assert_eq!((a.top_left.x, a.top_left.y), (b.top_left.y, b.top_left.x));
+            assert_eq!((a.size.width, a.size.height), (b.size.height, b.size.width));
+        }
     }
 
     #[test]

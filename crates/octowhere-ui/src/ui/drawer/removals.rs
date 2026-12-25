@@ -36,7 +36,7 @@ const RAIL: Rectangle = rect(118, 348, 348, 352);
 const RIVAL_TOPS: [i32; 2] = [134, 260];
 const RIVAL_ROW: i32 = 103;
 /// The confirmations' slide: its track, the handle at rest and the box it is carried to.
-const TRACK: Rectangle = rect(82, 348, 384, 396);
+pub const TRACK: Rectangle = rect(82, 348, 384, 396);
 const HANDLE: Rectangle = rect(82, 348, 142, 396);
 const TARGET: Rectangle = rect(324, 348, 384, 396);
 pub const SLIDE: Track = Track {

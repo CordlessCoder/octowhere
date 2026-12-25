@@ -9,6 +9,8 @@ pub mod build;
 pub mod notice;
 pub mod paired;
 pub mod ring;
+pub mod scan;
+pub mod shut;
 pub mod wipe;
 
 /// How long each picture holds: two of the panel's frames.

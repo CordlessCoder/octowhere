@@ -11,7 +11,6 @@ use heapless::String;
 use super::{
     clock_screen,
     icon::{self, Glyph, Tile},
-    reveal::{Reveal, draw_revealed},
     scatter::{Changes, Field, Law, Look, Scatter, Tones},
     screens::PeripheralState,
     text::{self, style},
@@ -21,7 +20,7 @@ use crate::chrome::{
     OnBackground, Window,
 };
 
-/// Distance between the two complete pages during a sideways drag.
+/// Distance between the two complete pages, of which one shows at a time.
 pub const PAGE_WIDTH: i32 = 466;
 pub const MAX_SCROLL: i32 = PAGE_WIDTH;
 /// Each row's top rule, then the rule under the last.
@@ -138,7 +137,7 @@ impl Cell {
         }
     }
 
-    /// The row's tap region on the moving page.
+    /// The row's tap region on its page.
     #[must_use]
     pub fn bounds(self, scroll: i32) -> Rectangle {
         let row = self.index() % 4;
@@ -159,7 +158,7 @@ impl Cell {
     }
 }
 
-/// The moving page's horizontal origin.
+/// The page's horizontal origin.
 #[must_use]
 pub fn page_left(page: i32, scroll: i32) -> i32 {
     PAGE_WIDTH * page - scroll
@@ -177,68 +176,6 @@ pub fn cell_at(point: Point, scroll: i32) -> Option<Cell> {
     Cell::ALL
         .into_iter()
         .find(|cell| cell.bounds(scroll).contains(point))
-}
-
-pub const CELLS: usize = Cell::ALL.len();
-
-/// How far each of the panel's accents has come in: the title's reveal and the
-/// rules' draw-out, 0 to 255; per cell, how many rows of its icon's modules show, 0 to 5, and
-/// its index's and name's reveals; whether the page markers show; and the hint's reveal. The
-/// icons' frames, the values and the tags always show whole.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Accents {
-    pub title: u8,
-    pub rules: u8,
-    pub rows: [u8; CELLS],
-    pub index: [u8; CELLS],
-    pub name: [u8; CELLS],
-    pub markers: bool,
-    pub hint: u8,
-    /// The scatter's bloom, and its breath, each 255 at full.
-    pub scatter: u8,
-    pub breath: u8,
-}
-
-impl Accents {
-    pub const FULL: Self = Self {
-        title: u8::MAX,
-        rules: u8::MAX,
-        rows: [5; CELLS],
-        index: [u8::MAX; CELLS],
-        name: [u8::MAX; CELLS],
-        markers: true,
-        hint: u8::MAX,
-        scatter: u8::MAX,
-        breath: u8::MAX,
-    };
-    pub const HIDDEN: Self = Self {
-        title: 0,
-        rules: 0,
-        rows: [0; CELLS],
-        index: [0; CELLS],
-        name: [0; CELLS],
-        markers: false,
-        hint: 0,
-        scatter: 0,
-        breath: u8::MAX,
-    };
-
-    /// Each accent at the lesser of the two.
-    #[must_use]
-    pub fn min(self, other: Self) -> Self {
-        let each = |a: [u8; CELLS], b: [u8; CELLS]| core::array::from_fn(|i| a[i].min(b[i]));
-        Self {
-            title: self.title.min(other.title),
-            rules: self.rules.min(other.rules),
-            rows: each(self.rows, other.rows),
-            index: each(self.index, other.index),
-            name: each(self.name, other.name),
-            markers: self.markers && other.markers,
-            hint: self.hint.min(other.hint),
-            scatter: self.scatter.min(other.scatter),
-            breath: self.breath.min(other.breath),
-        }
-    }
 }
 
 /// What a cell shows from the readings.
@@ -403,7 +340,6 @@ fn draw_cell<D: CoverageTarget<Color = Color>>(
     cell: Cell,
     peripherals: &PeripheralState,
     scroll: i32,
-    accents: &Accents,
     font: &FontdueRenderer<'static, Color>,
     target: &mut D,
 ) -> Result<(), D::Error> {
@@ -416,28 +352,16 @@ fn draw_cell<D: CoverageTarget<Color = Color>>(
     let x = page_left(cell.page(), scroll) + RULE_LEFT[row];
     let top = RULE_TOP[row];
     let content = content(cell, peripherals);
-    icon_tile(cell, scroll).draw(content.glyph, content.icon, accents.rows[i], target)?;
+    icon_tile(cell, scroll).draw(content.glyph, content.icon, 5, target)?;
     let mut index = String::<2>::new();
     _ = write!(index, "{:02}", i + 1);
     let style = index_style(font);
     let pen = Point::new(x + 13, text::baseline_for_ink_top(&style, &index, top + 10));
-    draw_revealed(
-        &style,
-        &index,
-        pen,
-        Reveal::of(accents.index[i], 2),
-        &mut *target,
-    )?;
+    style.draw_on_baseline(&index, pen, &mut *target)?;
     let style = name_style(font);
     let name = cell.name();
     let pen = Point::new(x + 45, text::baseline_for_ink_top(&style, name, top + 9));
-    draw_revealed(
-        &style,
-        name,
-        pen,
-        Reveal::of(accents.name[i], name.len()),
-        &mut *target,
-    )?;
+    style.draw_on_baseline(name, pen, &mut *target)?;
     let mut value = String::<24>::new();
     if let Some(tag) = content.tag {
         _ = write!(value, "{tag}  ");
@@ -457,26 +381,19 @@ fn draw_cell<D: CoverageTarget<Color = Color>>(
     )
 }
 
-/// The rules, drawn out from the middle to `progress` of their length. Each spans the wider of
-/// the rows it lies between (owner, 2026-10-03).
+/// The rules. Each spans the wider of the rows it lies between (owner, 2026-10-03).
 fn draw_rules<D: CoverageTarget<Color = Color>>(
     scroll: i32,
-    progress: u8,
     target: &mut D,
 ) -> Result<(), D::Error> {
-    if progress == 0 {
-        return Ok(());
-    }
     for page in 0..=1 {
         let shift = page_left(page, scroll);
         for (rule, top) in RULE_TOP.into_iter().enumerate() {
             let (above, below) = (rule.saturating_sub(1), rule.min(3));
             let start = shift + RULE_LEFT[above].min(RULE_LEFT[below]);
             let end = shift + RULE_RIGHT[above].max(RULE_RIGHT[below]);
-            let width = ((end - start) as i64 * i64::from(progress) / 255) as i32;
-            let left = start + (end - start - width) / 2;
             target.fill_solid(
-                &Rectangle::new(Point::new(left, top), Size::new(width as u32, 1)),
+                &Rectangle::new(Point::new(start, top), Size::new((end - start) as u32, 1)),
                 chrome::shade(chrome::GRAY, 145),
             )?;
         }
@@ -484,22 +401,17 @@ fn draw_rules<D: CoverageTarget<Color = Color>>(
     Ok(())
 }
 
-/// The scatter's looks at its bloom and breath: the bloom eases in, as the clock face's does.
-fn scatter_looks(accents: &Accents) -> [Look; 1] {
-    let bloom = f32::from(accents.scatter) / 255.0;
-    let k = bloom * bloom * f32::from(accents.breath) / 255.0;
+/// The scatter's looks at its `breath`, 255 at full.
+fn breathing_looks(breath: u8) -> [Look; 1] {
     [Look {
-        density: SCATTER_LOOK.density * k,
+        density: SCATTER_LOOK.density * f32::from(breath) / 255.0,
         ..SCATTER_LOOK
     }]
 }
 
 /// The scatter the screens the panel opens draw, clear of their middle.
-pub fn draw_scatter<D: CoverageTarget<Color = Color>>(
-    accents: &Accents,
-    target: &mut D,
-) -> Result<(), D::Error> {
-    SCATTER.draw_clear_of(&scatter_looks(accents), &SCREEN_CLEAR, target)
+pub fn draw_scatter<D: CoverageTarget<Color = Color>>(target: &mut D) -> Result<(), D::Error> {
+    SCATTER.draw_clear_of(&breathing_looks(u8::MAX), &SCREEN_CLEAR, target)
 }
 
 /// The scatter breathing at `breath`, clear of `clear`, as the 2026-10-04 screens draw it
@@ -509,22 +421,10 @@ pub fn draw_breathing_scatter<D: CoverageTarget<Color = Color>>(
     clear: &[Rectangle],
     target: &mut D,
 ) -> Result<(), D::Error> {
-    let accents = Accents {
-        breath,
-        ..Accents::FULL
-    };
-    SCATTER.draw_clear_of(&scatter_looks(&accents), clear, target)
+    SCATTER.draw_clear_of(&breathing_looks(breath), clear, target)
 }
 
-/// The scatter's looks at its full bloom and `breath`.
-fn breathing_looks(breath: u8) -> [Look; 1] {
-    scatter_looks(&Accents {
-        breath,
-        ..Accents::FULL
-    })
-}
-
-/// Where the scatter's marks change with its breath at full bloom.
+/// Where the scatter's marks change with its breath.
 fn changes() -> &'static Changes {
     static KEPT: embassy_sync::once_lock::OnceLock<Changes> =
         embassy_sync::once_lock::OnceLock::new();
@@ -540,50 +440,32 @@ pub fn breathing_scatter_damage(
     changes().damage(before, after, damage);
 }
 
-/// Marks the scatter's marks that differ between `before` and `after`.
-pub fn scatter_damage(before: &Accents, after: &Accents, damage: &mut chrome::Dirty) {
-    if before.scatter == u8::MAX && after.scatter == u8::MAX {
-        changes().damage(
-            (before.breath, &PANEL_CLEAR),
-            (after.breath, &PANEL_CLEAR),
-            damage,
-        );
-    } else {
-        SCATTER.changed_between(
-            (&scatter_looks(before), &PANEL_CLEAR),
-            (&scatter_looks(after), &PANEL_CLEAR),
-            damage,
-        );
-    }
+/// Marks the panel's marks that differ between two breaths.
+pub fn scatter_damage(before: u8, after: u8, damage: &mut chrome::Dirty) {
+    breathing_scatter_damage((before, &PANEL_CLEAR), (after, &PANEL_CLEAR), damage);
 }
 
 pub fn draw<D: CoverageTarget<Color = Color>>(
     peripherals: &PeripheralState,
     scroll: i32,
-    accents: Accents,
+    breath: u8,
     font: &FontdueRenderer<'static, Color>,
     target: &mut D,
 ) -> Result<(), D::Error> {
-    SCATTER.draw_clear_of(&scatter_looks(&accents), &PANEL_CLEAR, target)?;
+    draw_breathing_scatter(breath, &PANEL_CLEAR, target)?;
     {
         let rows = &mut Window::new(
             &mut *target,
             Point::zero(),
             Rectangle::new(Point::new(0, 83), Size::new(466, 288)),
         );
-        draw_rules(scroll, accents.rules, rows)?;
+        draw_rules(scroll, rows)?;
         for cell in Cell::ALL {
-            draw_cell(cell, peripherals, scroll, &accents, font, rows)?;
+            draw_cell(cell, peripherals, scroll, font, rows)?;
         }
     }
     let field = &mut OnBackground::new(&mut *target, chrome::BLACK);
-    draw_revealed(
-        &title_style(font),
-        TITLE,
-        title_pen(font),
-        Reveal::of(accents.title, TITLE.len()),
-        field,
-    )?;
+    title_style(font).draw_on_baseline(TITLE, title_pen(font), field)?;
     let page = ((scroll + PAGE_WIDTH / 2) / PAGE_WIDTH).clamp(0, 1);
     let subtitle = if page == 0 {
         "DISPLAY / 01"
@@ -600,25 +482,17 @@ pub fn draw<D: CoverageTarget<Color = Color>>(
         pen,
         &mut OnBackground::new(&mut *target, chrome::BLACK),
     )?;
-    if accents.markers {
-        for index in 0..2 {
-            let square = marker(index);
-            if page == index {
-                target.fill_solid(&square, chrome::WHITE)?;
-            } else {
-                target.fill_solid(&square, chrome::GRAY)?;
-                target.fill_solid(&square.offset(-2), chrome::BLACK)?;
-            }
+    for index in 0..2 {
+        let square = marker(index);
+        if page == index {
+            target.fill_solid(&square, chrome::WHITE)?;
+        } else {
+            target.fill_solid(&square, chrome::GRAY)?;
+            target.fill_solid(&square.offset(-2), chrome::BLACK)?;
         }
     }
     let field = &mut OnBackground::new(&mut *target, chrome::BLACK);
-    draw_revealed(
-        &hint_style(font),
-        HINT,
-        hint_pen(font),
-        Reveal::of(accents.hint, HINT.len()),
-        field,
-    )
+    hint_style(font).draw_on_baseline(HINT, hint_pen(font), field)
 }
 
 /// What a cell covers, for damage: its inside, which holds everything it draws.
@@ -666,22 +540,6 @@ mod tests {
         assert_eq!(cell_at(Point::new(300, 260), MAX_SCROLL), Some(Cell::Name));
         assert_eq!(cell_at(Point::new(420, 100), 0), None);
         assert_eq!(cell_at(Point::new(150, 30), 0), None);
-    }
-
-    #[test]
-    fn rules_draw_out_from_the_middle() {
-        let mut fb = chrome::FB::boxed();
-        draw_rules(0, 128, &mut *fb).unwrap();
-        for top in RULE_TOP {
-            let lit: std::vec::Vec<i32> = (0..PAGE_WIDTH)
-                .filter(|&x| fb.pixel(Point::new(x, top)) != Some(chrome::BLACK))
-                .collect();
-            let (first, last) = (lit[0], lit[lit.len() - 1]);
-            assert!(
-                (first + last).abs_diff(PAGE_WIDTH - 1) <= 1,
-                "the rule at {top} spans {first}..={last}"
-            );
-        }
     }
 
     #[test]

@@ -6,7 +6,7 @@ use alloc::rc::Rc;
 use core::fmt::Write as _;
 
 use embedded_graphics::{
-    prelude::{Point, Size, Transform},
+    prelude::{Point, Size},
     primitives::Rectangle,
 };
 use heapless::{String, Vec};
@@ -421,38 +421,13 @@ impl List {
         }
     }
 
-    /// Moves every item from the `start`th on, and its clip, `dx` pixels across, as a page that
-    /// slides sideways.
-    pub fn shift_from(&mut self, start: usize, dx: i32) {
-        if dx == 0 {
-            return;
-        }
-        self.laid = Laid::default();
-        let quarter = (dx * 4) as i16;
-        for item in self.items.iter_mut().skip(start) {
-            item.clip = item.clip.map(|clip| clip.translate(Point::new(dx, 0)));
-            match &mut item.shape {
-                Shape::Text(text) => text.x += dx as i16,
-                Shape::Fill(rect, _) | Shape::Boxed(rect, ..) => {
-                    *rect = rect.translate(Point::new(dx, 0));
-                }
-                Shape::Glyph(..) => {}
-                Shape::Path(path) | Shape::Polygon(path) => {
-                    path.points.iter_mut().for_each(|(x, _)| *x += quarter);
-                }
-                Shape::Arc(arc) => arc.center.x += dx,
-                Shape::Turned(turned) => turned.center.x += dx,
-            }
-        }
-    }
-
     pub fn draw<D: CoverageTarget<Color = Color>>(
         &self,
         font: &FontdueRenderer<'static, Color>,
         target: &mut D,
     ) -> Result<(), D::Error> {
         match self.backdrop {
-            Backdrop::Panel => panel::draw_scatter(&panel::Accents::FULL, target)?,
+            Backdrop::Panel => panel::draw_scatter(target)?,
             Backdrop::Breathing(breath) => {
                 panel::draw_breathing_scatter(breath, self.clears(font), target)?;
             }
@@ -738,11 +713,6 @@ mod tests {
 
         texts(&mut list, &[200]);
         assert_eq!(list.clears(&font), fresh(&[300, 200]));
-
-        let mut shifted = built(&[300, 200]);
-        shifted.shift_from(0, 40);
-        list.shift_from(0, 40);
-        assert_eq!(list.clears(&font), shifted.clears(&font));
     }
 
     #[test]

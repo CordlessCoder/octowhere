@@ -175,39 +175,6 @@ impl Accents {
         bands: charging::OPEN,
         exposed: 0,
     };
-    pub const HIDDEN: Self = Self {
-        icon_rows: 0,
-        label: 0,
-        plate: 0,
-        zone: 0,
-        rail: 0,
-        scatter: 0,
-        breath: u8::MAX,
-        battery: 0,
-        time: u8::MAX,
-        date: u8::MAX,
-        bands: charging::OPEN,
-        exposed: 0,
-    };
-
-    /// Each accent at the lesser of the two, and `self`'s charging bands.
-    #[must_use]
-    pub fn min(self, other: Self) -> Self {
-        Self {
-            icon_rows: self.icon_rows.min(other.icon_rows),
-            label: self.label.min(other.label),
-            plate: self.plate.min(other.plate),
-            zone: self.zone.min(other.zone),
-            rail: self.rail.min(other.rail),
-            scatter: self.scatter.min(other.scatter),
-            breath: self.breath.min(other.breath),
-            battery: self.battery.min(other.battery),
-            time: self.time.min(other.time),
-            date: self.date.min(other.date),
-            bands: self.bands,
-            exposed: self.exposed,
-        }
-    }
 }
 
 impl Default for Accents {

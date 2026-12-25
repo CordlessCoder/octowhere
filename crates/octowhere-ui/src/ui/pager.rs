@@ -1,4 +1,4 @@
-//! Horizontal switching between a ring of pages, driven by drags. The pages stand still: a slab
+//! Horizontal switching between pages, in a ring or in a row with two ends, driven by drags. The pages stand still: a slab
 //! crosses from the page being left to the one to come.
 
 use super::gesture::{Drag, GestureEvent, Micros};
@@ -50,6 +50,8 @@ pub struct Wipe {
 pub struct Pager {
     page: usize,
     count: usize,
+    /// Whether the last page leads on to the first.
+    ring: bool,
     width: i32,
     motion: Motion,
 }
@@ -60,8 +62,18 @@ impl Pager {
         Self {
             page,
             count,
+            ring: true,
             width,
             motion: Motion::Rest,
+        }
+    }
+
+    /// The pages in a row, with nothing past either end.
+    #[must_use]
+    pub const fn row(page: usize, count: usize, width: i32) -> Self {
+        Self {
+            ring: false,
+            ..Self::new(page, count, width)
         }
     }
 
@@ -81,7 +93,7 @@ impl Pager {
     }
 
     /// Settles any motion in progress at once, as though it had finished.
-    fn finish(&mut self) {
+    pub fn finish(&mut self) {
         if let Motion::Settling { target, .. } = self.motion {
             self.land(target);
         }
@@ -139,13 +151,14 @@ impl Pager {
                 };
             }
             GestureEvent::DragMove(drag) => {
+                let moved = self.clamp(drag.offset().x);
                 if let Motion::Dragging { offset } = &mut self.motion {
-                    *offset = drag.offset().x.clamp(-self.width, self.width);
+                    *offset = moved;
                 }
             }
             GestureEvent::DragEnd(drag) => match self.motion {
                 Motion::Dragging { .. } => {
-                    let offset = drag.offset().x.clamp(-self.width, self.width);
+                    let offset = self.clamp(drag.offset().x);
                     let target = self.release_target(offset, &drag);
                     self.settle(offset, target, now);
                 }
@@ -155,8 +168,14 @@ impl Pager {
         }
     }
 
+    /// How far a drag of `offset` moves the slab: none past the end of a row.
     fn clamp(&self, offset: i32) -> i32 {
-        offset.clamp(-self.width, self.width)
+        let on = self.ring || self.page + 1 < self.count;
+        let back = self.ring || self.page > 0;
+        offset.clamp(
+            if on { -self.width } else { 0 },
+            if back { self.width } else { 0 },
+        )
     }
 
     fn release_target(&self, offset: i32, drag: &Drag) -> i32 {
@@ -314,6 +333,21 @@ mod tests {
         pager.handle(&GestureEvent::Down(Point::new(10, 10)), 10_000);
         assert_eq!(pager.page(), 1);
         assert!(!pager.is_moving());
+    }
+
+    #[test]
+    fn a_row_stops_at_its_ends() {
+        let mut pager = Pager::row(0, 2, WIDTH);
+        pager.handle(&GestureEvent::DragStart(drag(20, 0, 0.0)), 0);
+        pager.handle(&GestureEvent::DragMove(drag(200, 0, 0.0)), 0);
+        assert_eq!(pager.view().wipe, None);
+        pager.handle(&GestureEvent::DragEnd(drag(200, 0, 900.0)), 0);
+        settle(&mut pager, 0);
+        assert_eq!(pager.page(), 0);
+        pager.handle(&GestureEvent::DragStart(drag(-20, 0, 0.0)), 0);
+        pager.handle(&GestureEvent::DragEnd(drag(-200, 0, 0.0)), 0);
+        settle(&mut pager, 0);
+        assert_eq!(pager.page(), 1);
     }
 
     #[test]

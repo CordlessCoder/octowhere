@@ -1,6 +1,6 @@
-//! A notice arriving over the face, and the screen it opens onto when it is tapped: guide lines
-//! along its edges, then the box flickering between solid and outline until it holds; and on a
-//! tap, its colour taking the panel in three cuts before the drawer shows, first inverted.
+//! A notice arriving over the face: guide lines along its edges, then the box flickering between
+//! solid and outline until it holds. And a screen opening from what was tapped, a notice or a row:
+//! its colour takes the panel in three cuts before the screen shows, first inverted.
 
 use embedded_graphics::{
     Pixel,
@@ -65,23 +65,37 @@ pub fn arrive(list: &mut List, area: Rectangle, color: Color, step: u32) {
     }
 }
 
+/// The step of the arrival that shows `step` cuts after the notice has had its time, while one
+/// does: its outline, the wider ones, and the guide lines.
+#[must_use]
+pub fn leaves(step: u32) -> Option<u32> {
+    [9, 2, 0].get(step as usize).copied()
+}
+
 /// The step of an opening that its colour covers the panel on, the one that shows the drawer
 /// inverted, and the one it shows as it is on.
 pub const COVERED: u32 = 3;
 pub const INVERTED: u32 = 4;
 pub const OPENED: u32 = 5;
 
-/// What an opening's colour covers at `step`, before [`COVERED`]: nothing, a band about the
-/// notice, then all below.
+/// How many steps a row flickers for as the screen it opened gives way to it.
+pub const BACK: u32 = 4;
+
+/// Whether the row is solid at `step`: twice, the first for longer.
+#[must_use]
+pub fn flickers(step: u32) -> bool {
+    matches!(step, 0 | 1 | 3)
+}
+
+/// What an opening's colour covers at `step`, before [`COVERED`]: nothing, a band about what was
+/// tapped in `area`, then most of the panel.
 #[must_use]
 pub fn flood(step: u32, area: Rectangle) -> Option<Rectangle> {
+    let (above, below) = (area.top_left.y, area.top_left.y + area.size.height as i32);
     let (top, bottom) = match step {
         0 => return None,
-        1 => (
-            area.top_left.y - 40,
-            area.top_left.y + area.size.height as i32 + 20,
-        ),
-        2 => (120, HEIGHT),
+        1 => (above - 40, below + 20),
+        2 => (above * 2 / 5, (below + 120).min(HEIGHT)),
         _ => (0, HEIGHT),
     };
     Some(Rectangle::new(

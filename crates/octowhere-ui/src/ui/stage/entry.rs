@@ -1,28 +1,17 @@
-//! When the accents of the faces and the settings panel start as each settles into view, and how
-//! far each has come.
+//! When the accents of the faces start as each settles into view, and how far each has come.
 
 use super::Stage;
-use crate::{
-    board,
-    ui::{
-        charging, clock_screen,
-        compass_screen::{self, Accents, Mode},
-        gesture::Micros,
-        motion::ring::Follow,
-        panel,
-        rest::Rest,
-        screens::Screen,
-    },
+use crate::ui::{
+    charging, clock_screen,
+    compass_screen::{self, Accents, Mode},
+    gesture::Micros,
+    motion::ring::Follow,
+    rest::Rest,
+    screens::Screen,
 };
 
-/// When each of the compass's accents starts after the page settles, and how long each takes.
-/// The icon's modules land a row per `ICON_ROW`.
-pub(super) const COMPASS_ENTRY: CompassTimes<Micros> = CompassTimes {
-    icon: 95_000,
-    caption: 120_000,
-    dial: 190_000,
-    texture: 0,
-};
+/// How long each of the compass's accents takes when its state changes. The icon's modules land a
+/// row per `ICON_ROW`.
 pub(super) const ICON_ROW: Micros = 30_000;
 pub(super) const CAPTION_REVEAL: Micros = 120_000;
 pub(super) const DIAL_SWEEP: Micros = 170_000;
@@ -43,16 +32,13 @@ pub(super) struct CompassSettled {
 
 /// When each of the compass's accents started, or starts. `None` shows it whole at once.
 #[derive(Clone, Copy, Debug, Default)]
-pub(super) struct CompassTimes<T = Option<Micros>> {
-    pub(super) icon: T,
-    pub(super) caption: T,
-    pub(super) dial: T,
-    pub(super) texture: T,
+pub(super) struct CompassTimes {
+    pub(super) icon: Option<Micros>,
+    pub(super) caption: Option<Micros>,
+    pub(super) dial: Option<Micros>,
+    pub(super) texture: Option<Micros>,
 }
 
-/// Moving the panel over a face, or off it, this fraction of the display's width takes the accents
-/// of what leaves out entirely.
-pub(super) const SWIPE_FADE: f32 = 0.35;
 /// When each of the clock face's accents starts after the page settles. The icon's modules land
 /// a row per step, and the reveals run over their durations.
 pub(super) const CLOCK_ENTRY: ClockTimes<Micros> = ClockTimes {
@@ -65,7 +51,6 @@ pub(super) const CLOCK_ENTRY: ClockTimes<Micros> = ClockTimes {
 };
 pub(super) const CLOCK_ICON_BUILD: Micros = 150_000;
 pub(super) const CLOCK_SCATTER_BLOOM: Micros = 120_000;
-pub(super) const PANEL_SCATTER_BLOOM: Micros = 120_000;
 pub(super) const CLOCK_BATTERY_RISE: Micros = 80_000;
 pub(super) const CLOCK_LABEL_REVEAL: Micros = 120_000;
 pub(super) const CLOCK_PLATE_REVEAL: Micros = 120_000;
@@ -102,21 +87,6 @@ pub(super) struct ClockTimes<T = Option<Micros>> {
     pub(super) battery: T,
 }
 
-/// When each of the panel's accents starts after it settles open. Cells follow each other by
-/// `PANEL_STAGGER`.
-pub(super) const PANEL_RULES: Micros = 40_000;
-pub(super) const PANEL_RULES_DRAW: Micros = 160_000;
-pub(super) const PANEL_TITLE_REVEAL: Micros = 120_000;
-pub(super) const PANEL_ICON: Micros = 80_000;
-pub(super) const PANEL_INDEX: Micros = 100_000;
-pub(super) const PANEL_INDEX_REVEAL: Micros = 60_000;
-pub(super) const PANEL_NAME: Micros = 120_000;
-pub(super) const PANEL_NAME_REVEAL: Micros = 90_000;
-pub(super) const PANEL_STAGGER: Micros = 30_000;
-pub(super) const PANEL_MARKERS: Micros = 200_000;
-pub(super) const PANEL_HINT: Micros = 260_000;
-pub(super) const PANEL_HINT_REVEAL: Micros = 160_000;
-
 pub(super) fn texture_step(now: Micros, start: Option<Micros>) -> u8 {
     let Some(start) = start else {
         return 5;
@@ -147,21 +117,6 @@ pub(super) fn rows_built(now: Micros, start: Option<Micros>) -> u8 {
         Some(start) if now < start => 0,
         Some(start) => ((now - start) / ICON_ROW + 1).min(5) as u8,
     }
-}
-
-/// How far what has moved by `offset` has gone towards hiding its accents: 0 at rest, 1 at
-/// `SWIPE_FADE` of the panel's width.
-pub(super) fn swipe_progress(offset: i32) -> f32 {
-    offset.unsigned_abs() as f32 / board::LCD_WIDTH as f32 / SWIPE_FADE
-}
-
-/// What is left of an accent that leaves over `from..from + over` of the swipe, 0 to 255.
-pub(super) fn leaving(p: f32, from: f32, over: f32) -> u8 {
-    libm::roundf((1.0 - ((p - from) / over).clamp(0.0, 1.0)) * 255.0) as u8
-}
-
-pub(super) fn rows_leaving(p: f32, from: f32, over: f32) -> u8 {
-    libm::roundf(5.0 * f32::from(leaving(p, from, over)) / 255.0) as u8
 }
 
 impl Stage {
@@ -205,54 +160,6 @@ impl Stage {
         }
     }
 
-    /// Advances the panel's builds and reveals to `now`, and returns how far each has come.
-    pub(super) fn advance_panel_accents(&mut self, now: Micros) -> panel::Accents {
-        let entry = match self.panel_settled {
-            Some(settled) => {
-                let at = |delay: Micros| Some(settled + delay);
-                let cell =
-                    |start: Micros, i: usize| Some(settled + start + PANEL_STAGGER * i as Micros);
-                panel::Accents {
-                    title: progress(now, at(0), PANEL_TITLE_REVEAL),
-                    rules: progress(now, at(PANEL_RULES), PANEL_RULES_DRAW),
-                    rows: core::array::from_fn(|i| rows_built(now, cell(PANEL_ICON, i))),
-                    index: core::array::from_fn(|i| {
-                        progress(now, cell(PANEL_INDEX, i), PANEL_INDEX_REVEAL)
-                    }),
-                    name: core::array::from_fn(|i| {
-                        progress(now, cell(PANEL_NAME, i), PANEL_NAME_REVEAL)
-                    }),
-                    markers: now >= settled + PANEL_MARKERS,
-                    hint: progress(now, at(PANEL_HINT), PANEL_HINT_REVEAL),
-                    scatter: progress(now, at(0), PANEL_SCATTER_BLOOM),
-                    breath: self.breath,
-                }
-            }
-            None => panel::Accents::HIDDEN,
-        };
-        self.fading |= self.panel_settled.is_some()
-            && entry
-                != panel::Accents {
-                    breath: entry.breath,
-                    ..panel::Accents::FULL
-                };
-        self.breathing |= self.panel_settled.is_some() && self.rest == Rest::Awake;
-        // Going up, the accents follow the panel's offset, so reversing a drag restores them.
-        let p = swipe_progress(self.sheet.height() - self.sheet.offset());
-        let exit = panel::Accents {
-            title: leaving(p, 0.5, 0.3),
-            rules: leaving(p, 0.4, 0.4),
-            rows: [rows_leaving(p, 0.3, 0.4); panel::CELLS],
-            index: [leaving(p, 0.15, 0.25); panel::CELLS],
-            name: [leaving(p, 0.1, 0.3); panel::CELLS],
-            markers: p <= 0.1,
-            hint: leaving(p, 0.0, 0.2),
-            scatter: leaving(p, 0.0, 0.5),
-            breath: u8::MAX,
-        };
-        entry.min(exit)
-    }
-
     /// Advances the compass page's builds and reveals to `now`, and returns how far each has
     /// come.
     pub(super) fn compass_accents(&mut self, now: Micros) -> Accents {
@@ -261,7 +168,11 @@ impl Stage {
             self.level_since = None;
             return Accents::FULL;
         }
-        let offset = self.face_offset();
+        if self.face_hidden() {
+            // It stands whole behind whatever leaves it.
+            self.arrive(Screen::Compass, now);
+            return Accents::FULL;
+        }
         let mode = Mode::of(&self.peripherals.compass);
         let CompassSettled {
             times,
@@ -270,27 +181,23 @@ impl Stage {
             ring,
         } = match &mut self.compass_settled {
             Some(settled) => settled,
-            None if offset == 0 => {
+            None => {
+                // The ring builds the face in: a calibration's lands as far as it has come, and
+                // any other closes, into the dial if there is a heading.
                 let from = now.max(self.entry_from);
-                let start = |delay: Micros| Some(from + delay);
-                let mut times = CompassTimes {
-                    icon: start(COMPASS_ENTRY.icon),
-                    caption: start(COMPASS_ENTRY.caption),
-                    dial: start(COMPASS_ENTRY.dial),
-                    texture: start(COMPASS_ENTRY.texture),
-                };
-                if mode == Mode::NoData {
-                    // A fault shows at once.
-                    (times.icon, times.caption) = (None, None);
+                let mut ring = Follow::from(0);
+                match mode {
+                    Mode::Calibrating(percent) => _ = ring.fill(percent, from),
+                    Mode::Heading(_) | Mode::HoldLevel => ring.close(from),
+                    Mode::NoData | Mode::Interference(_) => {}
                 }
                 self.compass_settled.insert(CompassSettled {
-                    times,
+                    times: CompassTimes::default(),
                     shown: mode,
                     change: None,
-                    ring: Follow::from(self.peripherals.compass.calibration_percent),
+                    ring,
                 })
             }
-            None => return Accents::HIDDEN,
         };
         if !shown.same_state(mode) {
             let from_now = |start: Option<Micros>| Some(start.map_or(now, |start| start.max(now)));
@@ -352,26 +259,12 @@ impl Stage {
             caption: progress(now, times.caption, CAPTION_REVEAL),
             dial: progress(now, times.dial, DIAL_SWEEP),
             texture: texture_step(now, times.texture),
-            field: u8::MAX,
             change: running,
             fresh,
             closing: ring.closing(now),
         };
         self.fading |= entry != Accents::FULL;
-        // Going out, the accents follow the page's offset, so reversing a drag restores them.
-        let p = swipe_progress(offset);
-        let exit = Accents {
-            icon_rows: rows_leaving(p, 0.3, 0.5),
-            caption: leaving(p, 0.2, 0.3),
-            dial: leaving(p, 0.2, 0.4),
-            texture: 5,
-            // The field recedes to 40 % as the page leaves, rather than going.
-            field: (255 - (255 - u16::from(leaving(p, 0.0, 0.5))) * 3 / 5) as u8,
-            change: compass_screen::Change::NONE,
-            fresh: 0,
-            closing: None,
-        };
-        entry.min(exit)
+        entry
     }
 
     /// Advances the clock face's builds and reveals to `now`, and returns how far each has come.
@@ -386,13 +279,17 @@ impl Stage {
                 Accents::FULL
             };
         }
-        let offset = self.face_offset();
+        if self.face_hidden() {
+            // It stands whole behind whatever leaves it.
+            self.arrive(Screen::Clock, now);
+            return self.whole_clock(now);
+        }
         let keys = clock_screen::Keys::of(&self.peripherals.clock);
         let time = clock_screen::shown_time(&self.peripherals.clock);
-        let types_in = self.clock_types_in && offset == 0;
+        let types_in = self.clock_types_in;
         let settled = match &mut self.clock_settled {
             Some(settled) => settled,
-            None if offset == 0 => {
+            None => {
                 let from = now.max(self.entry_from);
                 let start = |delay: Micros| Some(from + delay);
                 let mut times = ClockTimes {
@@ -418,7 +315,6 @@ impl Stage {
                     retyped: (types_in && time.is_some()).then_some(now),
                 })
             }
-            None => return Accents::HIDDEN,
         };
         if types_in {
             self.clock_types_in = false;
@@ -515,22 +411,6 @@ impl Stage {
             };
         self.breathing |= self.rest == Rest::Awake;
         self.gauge_moving |= lit && self.faces_show() && self.charge.is_moving(now);
-        let p = swipe_progress(offset);
-        let exit = Accents {
-            icon_rows: rows_leaving(p, 0.3, 0.5),
-            label: leaving(p, 0.2, 0.3),
-            plate: leaving(p, 0.1, 0.3),
-            zone: leaving(p, 0.0, 0.2),
-            rail: leaving(p, 0.0, 0.2),
-            // The scatter thins as it moves with the page, the entry's bloom reversed.
-            scatter: leaving(p, 0.0, 0.5),
-            battery: leaving(p, 0.1, 0.3),
-            time: u8::MAX,
-            date: u8::MAX,
-            bands: u8::MAX,
-            exposed: u8::MAX,
-            breath: u8::MAX,
-        };
-        entry.min(exit)
+        entry
     }
 }

@@ -50,7 +50,7 @@ const CENTRE: i32 = 233;
 const NAV: Rectangle = rect(82, 96, 182, 134);
 const NAV_HIT: Rectangle = rect(82, 86, 188, 192);
 /// The single action at the foot of a screen, and the two side by side.
-const ACTION: Rectangle = rect(94, 300, 372, 406);
+pub(crate) const ACTION: Rectangle = rect(94, 300, 372, 406);
 const ACTIONS: [Rectangle; 2] = [rect(88, 300, 224, 406), rect(242, 300, 378, 406)];
 /// ADD ANOTHER over VIEW GROUP, once a member is added.
 const ADDED_ACTIONS: [Rectangle; 2] = [rect(94, 300, 372, 356), rect(133, 366, 333, 406)];

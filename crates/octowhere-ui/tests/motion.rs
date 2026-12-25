@@ -12,10 +12,12 @@ use octowhere_ui::{
     ui::{
         clock::{ClockState, DateTime, ZoneMode, ZoneState},
         compass::{CompassSensor, CompassView},
-        drawer::{Child, TOAST},
+        drawer::{Child, Root, TOAST},
         gesture::Micros,
-        group::view::{Carriage, MessagesView},
-        motion::{STEP, build, notice, ring},
+        group::view::{Carriage, MessagesView, Request},
+        motion::{STEP, build, notice, ring, scan, wipe},
+        panel::Cell,
+        power_off,
         rest::{AlwaysOn, Rest, Timeout},
         screens::{Battery, Gnss, GnssHealth, PeripheralState, Screen},
         stage::{Input, Key, Motion, Sensors, Stage},
@@ -296,4 +298,221 @@ fn a_compass_fault_ends_the_ring_at_once() {
     assert_eq!(pixel(&driver, 233, 206), chrome::RED);
     assert_eq!(ringed(&driver, chrome::WHITE), 0);
     driver.settle();
+}
+
+fn open_settings(driver: &mut Driver) {
+    driver.swipe(Point::new(233, 80), Point::new(233, 420), 250_000);
+    driver.settle();
+}
+
+fn open_events(driver: &mut Driver) {
+    driver.swipe(Point::new(233, 430), Point::new(233, 120), 250_000);
+    driver.settle();
+}
+
+/// The settings come down from the top behind a slab of their colour and go back up behind one
+/// of the face's; the drawer comes up in white. Each takes the five cuts of a page change.
+#[test]
+fn a_slab_brings_the_settings_and_the_drawer() {
+    let land = Micros::from(wipe::LAND_STEPS) * STEP;
+    for (from, to, color, back) in [
+        (80, 420, wipe::SETTINGS, chrome::LIME),
+        (420, 80, wipe::DRAWER, chrome::LIME),
+    ] {
+        let mut driver = settled_on(Screen::Clock);
+        check_damage(&mut driver);
+        let middle = (from + to) / 2;
+        for y in [from, (from + middle) / 2, middle, middle] {
+            driver.touch(Some(Point::new(233, y)));
+        }
+        let edge = (from - to).signum();
+        let start = if from < to { 0 } else { 465 };
+        let slab = start - edge * ((middle - from).abs() - 60);
+        assert_eq!(pixel(&driver, 15, slab), color);
+        driver.lift();
+        let took = changes_for(&mut driver);
+        assert!((land - FRAME..=land + 2 * FRAME).contains(&took), "{took}");
+        for y in [to, (to + middle) / 2, middle, middle] {
+            driver.touch(Some(Point::new(233, y)));
+        }
+        let end = 465 - start;
+        let slab = end + edge * ((middle - from).abs() - 60);
+        assert_eq!(pixel(&driver, 15, slab), back);
+        driver.lift();
+        driver.settle();
+        assert_eq!(driver.stage.panel_offset(), 0);
+        assert!(driver.stage.drawer().is_none());
+        driver.wait(200_000);
+    }
+}
+
+#[test]
+fn slabs_change_the_pages_of_the_settings_and_of_the_drawer() {
+    let (right, left) = (Point::new(400, 250), Point::new(80, 250));
+    let mut driver = settled_on(Screen::Clock);
+    check_damage(&mut driver);
+    open_settings(&mut driver);
+    driver.touch(Some(right));
+    driver.touch(Some(Point::new(300, 250)));
+    driver.touch(Some(Point::new(250, 250)));
+    assert_eq!(pixel(&driver, 380, 200), wipe::SETTINGS);
+    assert_eq!(driver.stage.panel_scroll(), 0);
+    driver.lift();
+    driver.settle();
+    assert!(driver.stage.panel_scroll() > 0);
+    driver.swipe(left, right, 200_000);
+    driver.settle();
+    assert_eq!(driver.stage.panel_scroll(), 0);
+    driver.swipe(Point::new(233, 420), Point::new(233, 80), 200_000);
+    driver.settle();
+
+    open_events(&mut driver);
+    driver.swipe(right, left, 200_000);
+    assert_eq!(driver.stage.drawer().unwrap().root(), Root::Events);
+    driver.settle();
+    assert_eq!(driver.stage.drawer().unwrap().root(), Root::Messages);
+    driver.swipe(left, right, 200_000);
+    driver.settle();
+    assert_eq!(driver.stage.drawer().unwrap().root(), Root::Events);
+}
+
+/// A tapped row takes the panel before its screen shows, and flickers as the screen goes back.
+#[test]
+fn a_row_opens_its_screen_and_flickers_on_the_way_back() {
+    let mut driver = settled_on(Screen::Clock);
+    check_damage(&mut driver);
+    open_settings(&mut driver);
+    let row = Cell::Brightness.bounds(0);
+    let corner = row.top_left + Point::new(20, 60);
+    driver.tap(row.center());
+    assert!(driver.stage.page().is_some(), "the screen is in place");
+    let seen = |driver: &Driver| pixel(driver, corner.x, corner.y);
+    assert_eq!(seen(&driver), wipe::SETTINGS);
+    driver.wait(3 * STEP);
+    assert_eq!(pixel(&driver, 233, 460), wipe::SETTINGS);
+    driver.wait(3 * STEP);
+    assert_ne!(pixel(&driver, 233, 460), wipe::SETTINGS);
+    driver.wait(SECOND / 2);
+
+    driver.tap(Point::new(120, 120));
+    assert!(driver.stage.page().is_none());
+    assert_eq!(seen(&driver), wipe::SETTINGS);
+    let took = changes_for(&mut driver);
+    let back = Micros::from(notice::BACK) * STEP;
+    assert!(took <= back + 2 * FRAME, "{took}");
+    assert_eq!(seen(&driver), chrome::BLACK);
+}
+
+/// A touch as a screen opens goes to that screen.
+#[test]
+fn a_touch_ends_an_opening_and_counts() {
+    let mut driver = settled_on(Screen::Clock);
+    open_settings(&mut driver);
+    driver.tap(Cell::Brightness.bounds(0).center());
+    let level = driver.stage.peripherals().brightness;
+    let update = driver.touch(Some(Point::new(120, 120)));
+    assert_eq!(update.brightness, None);
+    assert_ne!(pixel(&driver, 233, 460), wipe::SETTINGS);
+    driver.lift();
+    assert!(driver.stage.page().is_none(), "CANCEL was taken");
+    assert_eq!(driver.stage.peripherals().brightness, level);
+}
+
+#[test]
+fn a_wake_builds_every_face_in() {
+    for screen in [Screen::Members, Screen::Compass] {
+        let mut driver = settled_on(screen);
+        check_damage(&mut driver);
+        driver.key(Key::Short);
+        driver.wait(SECOND);
+        driver.key(Key::Short);
+        assert_eq!(driver.stage.screen(), screen);
+        if screen == Screen::Members {
+            assert_eq!(pixel(&driver, 233, 200), chrome::PURPLE);
+            driver.wait(Micros::from(scan::DONE) * STEP);
+            assert_ne!(pixel(&driver, 233, 5), chrome::PURPLE);
+        } else {
+            assert!(ringed(&driver, chrome::WHITE) > 300);
+            driver.wait(Micros::from(ring::CLOSED) * STEP);
+            assert_eq!(driver.stage.accents().closing, None);
+        }
+        driver.wait(SECOND);
+        assert!(!driver.stage.is_changing(), "{screen:?}");
+    }
+}
+
+/// The slide's colour takes the panel and shuts, and the board powers off only once it is dark.
+#[test]
+fn powering_off_shuts_the_panel_before_the_power_goes() {
+    let mut driver = settled_on(Screen::Clock);
+    check_damage(&mut driver);
+    driver.key(Key::Long);
+    driver.swipe(Point::new(113, 258), Point::new(400, 258), 300_000);
+    let confirmed = driver.stage.power_off().unwrap().confirmed().unwrap();
+    assert_eq!(pixel(&driver, 5, 233), chrome::ORANGE);
+    let mut lit = Vec::new();
+    loop {
+        let update = driver.step(Input::default());
+        lit.push(
+            (0..466)
+                .filter(|&y| pixel(&driver, 233, y) != chrome::BLACK)
+                .count(),
+        );
+        if update.power_off {
+            assert_eq!(
+                (update.brightness, update.display_on),
+                (Some(0), Some(false))
+            );
+            break;
+        }
+        assert_eq!(update.brightness, None);
+    }
+    assert!(driver.now() >= confirmed + power_off::SHUT);
+    assert_eq!(lit.last(), Some(&0));
+    assert!(lit.contains(&120) && lit.contains(&4), "{lit:?}");
+}
+
+/// A notice that has had its time goes in three cuts, and a touch takes it away at once.
+#[test]
+fn a_notice_leaves_as_it_came() {
+    let mut driver = settled_on(Screen::Clock);
+    check_damage(&mut driver);
+    message(&mut driver);
+    while driver.stage.toast().is_some() {
+        driver.step(Input::default());
+    }
+    let edge = TOAST.top_left + Point::new(20, 0);
+    assert_eq!(pixel(&driver, edge.x, edge.y), chrome::VIOLET);
+    driver.wait(3 * STEP);
+    assert_ne!(pixel(&driver, edge.x, edge.y), chrome::VIOLET);
+    assert!(!driver.stage.is_changing());
+}
+
+/// Leaving the group takes the panel in the slide's colour, and what came of it shows under it.
+#[test]
+fn a_slide_that_gives_something_up_floods_the_panel() {
+    let mut driver = settled_on(Screen::Clock);
+    check_damage(&mut driver);
+    open_settings(&mut driver);
+    driver.swipe(Point::new(400, 250), Point::new(80, 250), 200_000);
+    driver.settle();
+    for (x, y) in [(233, 190), (233, 247), (310, 353), (233, 353)] {
+        driver.tap(Point::new(x, y));
+        driver.wait(SECOND / 2);
+    }
+    let updates = driver.swipe(Point::new(149, 353), Point::new(330, 353), 300_000);
+    assert!(
+        updates
+            .iter()
+            .any(|update| update.mesh == Some(Request::Leave))
+    );
+    let track = Point::new(60, 353);
+    assert_eq!(pixel(&driver, track.x, track.y), chrome::ORANGE);
+    assert_eq!(pixel(&driver, 233, 100), chrome::BLACK);
+    driver.wait(2 * STEP);
+    assert_eq!(pixel(&driver, 233, 5), chrome::ORANGE);
+    driver.wait(4 * STEP);
+    assert_ne!(pixel(&driver, 233, 5), chrome::ORANGE);
+    driver.wait(SECOND);
+    assert!(driver.stage.mesh().group.is_none());
 }

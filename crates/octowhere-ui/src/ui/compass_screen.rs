@@ -167,12 +167,10 @@ fn noise(shade: u8, k: f32) -> Color {
 struct Texture {
     kind: TextureKind,
     phase: u8,
-    /// How bright the field's blocks are, 255 at full.
-    level: u8,
 }
 
 impl Texture {
-    fn of(mode: Mode, phase: u8, level: u8) -> Option<Self> {
+    fn of(mode: Mode, phase: u8) -> Option<Self> {
         if phase == 0 || mode == Mode::NoData {
             return None;
         }
@@ -183,7 +181,7 @@ impl Texture {
             Mode::Heading(_) => TextureKind::Blocks,
             Mode::NoData => return None,
         };
-        Some(Self { kind, phase, level })
+        Some(Self { kind, phase })
     }
 
     fn draw<D: CoverageTarget<Color = Color>>(
@@ -225,11 +223,11 @@ impl Texture {
             let (color, stripe) = if self.kind == TextureKind::Tiles {
                 let level = [25, 34, 43, 52][usize::from(index)];
                 (
-                    chrome::BLACK.lerp(&chrome::BLUE, self.dimmed(level)),
-                    chrome::BLACK.lerp(&chrome::BLUE, self.dimmed(level + 15)),
+                    chrome::BLACK.lerp(&chrome::BLUE, level),
+                    chrome::BLACK.lerp(&chrome::BLUE, level + 15),
                 )
             } else {
-                let k = self.kind.entering() * f32::from(self.level) / 255.0;
+                let k = self.kind.entering();
                 (noise(index + 1, k), noise((index + 1) | 8, k))
             };
             target.fill_solid(&area, color)?;
@@ -239,10 +237,6 @@ impl Texture {
             }
         }
         Ok(())
-    }
-
-    fn dimmed(self, level: u8) -> u8 {
-        (u16::from(level) * u16::from(self.level) / 255) as u8
     }
 
     fn draw_tiles<D: CoverageTarget<Color = Color>>(self, target: &mut D) -> Result<(), D::Error> {
@@ -267,12 +261,9 @@ impl Texture {
                 }
                 let index = ((n >> 28) & 3) as u8;
                 let color = if self.kind == TextureKind::Tiles {
-                    chrome::BLACK.lerp(&chrome::BLUE, self.dimmed(20 + index * 10))
+                    chrome::BLACK.lerp(&chrome::BLUE, 20 + index * 10)
                 } else {
-                    noise(
-                        index + 1,
-                        self.kind.entering() * f32::from(self.level) / 255.0,
-                    )
+                    noise(index + 1, self.kind.entering())
                 };
                 let rising = n & (1 << 19) != 0;
                 for step in 0..4 {
@@ -299,7 +290,7 @@ impl Texture {
         font: &FontdueRenderer<'static, Color>,
         target: &mut D,
     ) -> Result<(), D::Error> {
-        let k = self.kind.settled() * f32::from(self.level) / 255.0;
+        let k = self.kind.settled();
         let mut colors = [[chrome::BLACK; 16]; 3];
         for shade in (1..16).filter(|shade| usize::from(shade & 7) < chrome::COMPASS_NOISE.len()) {
             colors[0][usize::from(shade)] = noise(shade, k);
@@ -531,8 +522,6 @@ pub struct Accents {
     pub dial: u8,
     /// The C1 field's entry step, 0 to 5. A settled field holds at 5.
     pub texture: u8,
-    /// The field's brightness, 255 at full, which falls as the page leaves.
-    pub field: u8,
     pub change: Change,
     /// How many of the calibration ring's blocks have just landed, and the step of its close.
     pub fresh: u8,
@@ -545,36 +534,10 @@ impl Accents {
         caption: u8::MAX,
         dial: u8::MAX,
         texture: 5,
-        field: u8::MAX,
         change: Change::NONE,
         fresh: 0,
         closing: None,
     };
-    pub const HIDDEN: Self = Self {
-        icon_rows: 0,
-        caption: 0,
-        dial: 0,
-        texture: 0,
-        field: u8::MAX,
-        change: Change::NONE,
-        fresh: 0,
-        closing: None,
-    };
-
-    /// Each accent at the lesser of the two, with `self`'s change of state and ring.
-    #[must_use]
-    pub fn min(self, other: Self) -> Self {
-        Self {
-            icon_rows: self.icon_rows.min(other.icon_rows),
-            caption: self.caption.min(other.caption),
-            dial: self.dial.min(other.dial),
-            texture: self.texture.min(other.texture),
-            field: self.field.min(other.field),
-            change: self.change,
-            fresh: self.fresh,
-            closing: self.closing,
-        }
-    }
 }
 
 /// The slab wipe's steps: how many rows of the slab, from its top, each step gives the new
@@ -804,8 +767,7 @@ impl Parts {
                 .filter(|(_, reveal)| reveal.cells() > 0)
         };
         Self {
-            texture: Texture::of(mode, accents.texture, accents.field)
-                .filter(|_| accents.closing.is_none()),
+            texture: Texture::of(mode, accents.texture).filter(|_| accents.closing.is_none()),
             ring: match (mode, accents.closing) {
                 (_, Some(step)) => Some(Ring::Closing(step)),
                 (Mode::Calibrating(percent), None) => Some(Ring::Filling {
@@ -1369,22 +1331,19 @@ mod tests {
     fn c1_field_is_fixed_for_values_and_clear_for_a_fault() {
         let full = Accents::FULL.texture;
         assert_eq!(
-            Texture::of(Mode::Heading(0), full, 255),
-            Texture::of(Mode::Heading(359), full, 255)
+            Texture::of(Mode::Heading(0), full),
+            Texture::of(Mode::Heading(359), full)
         );
         assert_eq!(
-            Texture::of(Mode::Interference(0), full, 255),
-            Texture::of(Mode::Interference(359), full, 255)
+            Texture::of(Mode::Interference(0), full),
+            Texture::of(Mode::Interference(359), full)
         );
         assert_eq!(
-            Texture::of(Mode::Calibrating(0), full, 255),
-            Texture::of(Mode::Calibrating(99), full, 255)
+            Texture::of(Mode::Calibrating(0), full),
+            Texture::of(Mode::Calibrating(99), full)
         );
-        assert_eq!(Texture::of(Mode::NoData, full, 255), None);
-        assert_eq!(
-            Texture::of(Mode::Heading(47), Accents::HIDDEN.texture, 255),
-            None
-        );
+        assert_eq!(Texture::of(Mode::NoData, full), None);
+        assert_eq!(Texture::of(Mode::Heading(47), 0), None);
     }
 
     #[test]

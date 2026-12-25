@@ -5,6 +5,7 @@ use embedded_graphics::prelude::Point;
 
 use super::{
     Stage, Update,
+    cut::From,
     routing::{Route, mirrored},
 };
 use crate::chrome::{self, Color};
@@ -109,11 +110,36 @@ impl Stage {
         }
         if now >= toast.since + TOAST_FOR {
             self.toast = None;
+            if toast.woke.is_none() {
+                self.toast_left = Some((toast.event, now));
+            }
             if let Some(prior) = toast.woke {
                 self.rest_again(prior, now, update);
                 self.step_always_on(now);
             }
         }
+    }
+
+    /// Draws the step of a toast going that shows at `now`, if one has timed out and is not a
+    /// fault's. A touch or another toast ends it.
+    fn toast_leaves(&mut self, list: &mut List, now: Micros) -> bool {
+        let left = self.toast_left.take().filter(|_| !self.in_contact());
+        let Some((id, since)) = left else {
+            return false;
+        };
+        let (Some(event), Some(step)) = (
+            self.events.get(id),
+            notice::leaves(motion::steps(since, now)),
+        ) else {
+            return false;
+        };
+        let color = drawer::toast_color(&event, &self.drawer_context(now));
+        if color == chrome::RED {
+            return false;
+        }
+        notice::arrive(list, self.toast_area(), color, step);
+        self.toast_left = left;
+        true
     }
 
     /// Where the toast shows: lower on the faces, or compact at the top while a keyboard shows.
@@ -246,8 +272,15 @@ impl Stage {
     /// showed the step before.
     pub(super) fn build_drawer(&mut self, now: Micros) -> Option<alloc::boxed::Box<List>> {
         let Some(drawer) = &self.drawer else {
+            self.drawer_next = None;
             return self.drawer_list.take();
         };
+        // The root a slab brings, on its own list while it does.
+        self.drawer_next = drawer.crossing().map(|(root, _)| {
+            let mut list = new_list();
+            drawer.view_root(root, &mut list, &self.drawer_context(now));
+            list
+        });
         let mut list = self.drawer_spare.take().unwrap_or_else(new_list);
         list.clear();
         drawer.view(&mut list, &self.drawer_context(now));
@@ -368,11 +401,19 @@ impl Stage {
             Some(Tap::Select(device)) => self.member = Some(device),
             Some(Tap::Members) => {
                 self.sheet.set(true);
-                self.page = Some((Page::Group(Flow::members()), now));
+                self.open_page(
+                    Page::Group(Flow::members()),
+                    From::Button(members::button(&self.members_context(now), point)),
+                    now,
+                );
             }
             Some(Tap::Group) => {
                 self.sheet.set(true);
-                self.page = Some((Page::Group(Flow::group()), now));
+                self.open_page(
+                    Page::Group(Flow::group()),
+                    From::Button(members::button(&self.members_context(now), point)),
+                    now,
+                );
             }
             None => {}
         }
@@ -430,6 +471,8 @@ impl Stage {
         {
             drawer::toast(&mut list, &event, &self.drawer_context(now), false);
             list.knock_out(chrome::WHITE);
+        } else if !covered && self.toast_leaves(&mut list, now) {
+            self.fading = true;
         }
         if arc_before != arc {
             self.changed.add(crate::ui::stroke::arc_bounds(

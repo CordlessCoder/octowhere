@@ -19,7 +19,6 @@ use self::{
     removals::Act,
 };
 use super::{
-    ease::Ease,
     events::{self, Events, Id, Kind},
     gesture::{Drag, GestureEvent, Micros},
     group::{
@@ -27,6 +26,8 @@ use super::{
         layout::{Arc, Backdrop, Face, List, format, rect},
         view::{MeshView, MessagesView, RemovalStage, RemovalView, Text, Thread},
     },
+    motion::wipe::Slab,
+    pager::Pager,
     screens::Gnss,
     slide::Slide,
 };
@@ -40,10 +41,6 @@ const WIDTH: i32 = board::LCD_WIDTH as i32;
 const VIEWPORT: Rectangle = rect(0, 122, WIDTH, 409);
 const VIEWPORT_HEIGHT: i32 = 287;
 const FIRST: i32 = 4;
-/// A drag past this share of the width, or faster than [`FLICK`] in pixels per second, completes
-/// a switch between the roots.
-const COMMIT: i32 = WIDTH / 4;
-const FLICK: f32 = 600.0;
 /// The management page's two choices.
 const MARK_ALL_READ: Rectangle = rect(82, 135, 384, 229);
 const CLEAR_READ: Rectangle = rect(82, 255, 384, 349);
@@ -54,6 +51,17 @@ const READ_AFTER: Micros = 1_000_000;
 pub enum Root {
     Events,
     Messages,
+}
+
+impl Root {
+    /// Both, from the left.
+    const ALL: [Self; 2] = [Self::Events, Self::Messages];
+
+    /// The roots at rest on this one.
+    fn shown(self) -> Pager {
+        let page = Self::ALL.iter().position(|&root| root == self);
+        Pager::row(page.unwrap_or(0), Self::ALL.len(), WIDTH)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -145,8 +153,8 @@ pub enum Exit {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Grab {
     None,
-    /// The roots, from where they were.
-    Slide(i32),
+    /// The slab between the roots.
+    Roots,
     /// A root's list, from its offset then.
     Scroll(i32),
     Ignore,
@@ -162,9 +170,8 @@ struct Scroll {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Drawer {
-    /// How far the roots have slid left: 0 shows Events, [`WIDTH`] Messages.
-    slide: i32,
-    settle: Option<Ease>,
+    /// Which root shows, Events and then Messages, and the slab between them.
+    roots: Pager,
     scroll: [Scroll; 2],
     child: Option<Child>,
     /// A child's list, scrolled, and in a conversation the message it keeps in place as
@@ -253,8 +260,7 @@ impl Drawer {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            slide: 0,
-            settle: None,
+            roots: Root::Events.shown(),
             scroll: [Scroll::default(); 2],
             child: None,
             child_scroll: 0,
@@ -290,7 +296,7 @@ impl Drawer {
     #[must_use]
     fn at_thread(thread: Thread) -> Self {
         Self {
-            slide: WIDTH,
+            roots: Root::Messages.shown(),
             child: Some(Child::Thread(thread)),
             seeks_unread: true,
             ..Self::new()
@@ -307,14 +313,17 @@ impl Drawer {
         self.draft.take()
     }
 
-    /// The root that shows, or that the roots are nearest.
+    /// The root that shows, or that a slab is leaving.
     #[must_use]
     pub fn root(&self) -> Root {
-        if self.slide >= WIDTH / 2 {
-            Root::Messages
-        } else {
-            Root::Events
-        }
+        Root::ALL[self.roots.page()]
+    }
+
+    /// The root a slab is bringing, and the slab.
+    #[must_use]
+    pub fn crossing(&self) -> Option<(Root, Slab)> {
+        let wipe = self.roots.view().wipe?;
+        Some((Root::ALL[wipe.to], wipe.slab))
     }
 
     #[must_use]
@@ -333,7 +342,7 @@ impl Drawer {
 
     #[must_use]
     pub fn is_moving(&self) -> bool {
-        self.settle.is_some()
+        self.roots.is_moving()
     }
 
     fn root_index(&self) -> usize {
@@ -369,15 +378,12 @@ impl Drawer {
     ) -> Exit {
         let root = self.root_index();
         match *event {
-            GestureEvent::Down(_) => {
-                if let Some(ease) = self.settle.take() {
-                    self.slide = ease.to();
-                }
-            }
+            GestureEvent::Down(_) => self.roots.handle(event, now),
             GestureEvent::DragStart(drag) => {
                 let offset = drag.offset();
                 self.grab = if offset.x.abs() > offset.y.abs() {
-                    Grab::Slide(self.slide)
+                    self.roots.handle(event, now);
+                    Grab::Roots
                 } else if offset.y > 0 && self.scroll[root].offset == 0 {
                     self.grab = Grab::Ignore;
                     return Exit::Pull;
@@ -388,12 +394,17 @@ impl Drawer {
                 };
                 self.follow(&drag, events, mail);
             }
-            GestureEvent::DragMove(drag) => self.follow(&drag, events, mail),
-            GestureEvent::DragEnd(drag) => {
-                self.follow(&drag, events, mail);
-                if let Grab::Slide(from) = self.grab {
-                    self.release_slide(from, &drag, now);
+            GestureEvent::DragMove(drag) => {
+                if self.grab == Grab::Roots {
+                    self.roots.handle(event, now);
                 }
+                self.follow(&drag, events, mail);
+            }
+            GestureEvent::DragEnd(drag) => {
+                if self.grab == Grab::Roots {
+                    self.roots.handle(event, now);
+                }
+                self.follow(&drag, events, mail);
                 self.grab = Grab::None;
             }
             GestureEvent::Tap(point) => {
@@ -427,19 +438,15 @@ impl Drawer {
 
     fn follow(&mut self, drag: &Drag, events: &Events, mail: &Mail) {
         let root = self.root_index();
-        match self.grab {
-            Grab::Slide(from) => self.slide = (from - drag.offset().x).clamp(0, WIDTH),
-            Grab::Scroll(from) => {
-                let content = if root == 0 {
-                    content_height(&rows(events))
-                } else {
-                    messages::inbox_height(&messages::conversations(mail))
-                };
-                let max = (content - VIEWPORT_HEIGHT).max(0);
-                self.scroll[root].offset = (from - drag.offset().y).clamp(0, max);
-                self.scroll[root].anchor = None;
-            }
-            _ => {}
+        if let Grab::Scroll(from) = self.grab {
+            let content = if root == 0 {
+                content_height(&rows(events))
+            } else {
+                messages::inbox_height(&messages::conversations(mail))
+            };
+            let max = (content - VIEWPORT_HEIGHT).max(0);
+            self.scroll[root].offset = (from - drag.offset().y).clamp(0, max);
+            self.scroll[root].anchor = None;
         }
     }
 
@@ -454,7 +461,7 @@ impl Drawer {
 
     /// Shows what `drawer`, a drawer opened at an event, shows.
     fn open(&mut self, drawer: &Self) {
-        self.slide = drawer.slide;
+        self.roots = drawer.roots;
         if let Some(child) = drawer.child {
             self.open_child(child);
         }
@@ -462,7 +469,7 @@ impl Drawer {
 
     /// Shows the Messages root with a message to write to `to` over it.
     pub fn write_to(&mut self, to: Thread) {
-        self.slide = WIDTH;
+        self.roots = Root::Messages.shown();
         self.write(to);
     }
 
@@ -503,23 +510,6 @@ impl Drawer {
         } else {
             self.child = None;
         }
-    }
-
-    fn release_slide(&mut self, from: i32, drag: &Drag, now: Micros) {
-        let moved = self.slide - from;
-        let velocity = drag.velocity.0;
-        let target = if from == 0 {
-            if moved >= COMMIT || velocity <= -FLICK {
-                WIDTH
-            } else {
-                0
-            }
-        } else if -moved >= COMMIT || velocity >= FLICK {
-            0
-        } else {
-            WIDTH
-        };
-        self.settle = (target != self.slide).then(|| Ease::new(self.slide as f32, target, now));
     }
 
     /// The event whose row `point` falls on, in the Events root.
@@ -775,13 +765,7 @@ impl Drawer {
         self.scroll[1].offset = self.scroll[1]
             .offset
             .clamp(0, (inbox - VIEWPORT_HEIGHT).max(0));
-        if let Some(ease) = self.settle {
-            let (slide, arrived) = ease.at(now);
-            self.slide = libm::roundf(slide) as i32;
-            if arrived {
-                self.settle = None;
-            }
-        }
+        self.roots.step(now);
         let own = mail.own();
         let mut slides = false;
         match self.child {
@@ -818,7 +802,7 @@ impl Drawer {
             .iter()
             .find(|&&(_, top, height)| top + height > scroll.offset)
             .map(|&(id, top, _)| (id, top - scroll.offset));
-        self.settle.is_some() || slides
+        self.roots.is_moving() || slides
     }
 
     /// The unread message of the conversation showing that has now been read, if one has: its
@@ -940,17 +924,17 @@ impl Drawer {
                     );
                 }
             }
-            None => {
-                if self.slide < WIDTH {
-                    let start = list.items().len();
-                    self.events_root(list, context);
-                    list.shift_from(start, -self.slide);
-                }
-                if self.slide > 0 {
-                    let start = list.items().len();
-                    messages::inbox(list, self.scroll[1].offset, &mail, context.now);
-                    list.shift_from(start, WIDTH - self.slide);
-                }
+            None => self.view_root(self.root(), list, context),
+        }
+    }
+
+    /// Builds the drawer's `root` into `list`, on its own.
+    pub fn view_root(&self, root: Root, list: &mut List, context: &Context) {
+        list.set_backdrop(Backdrop::Breathing(context.breath));
+        match root {
+            Root::Events => self.events_root(list, context),
+            Root::Messages => {
+                messages::inbox(list, self.scroll[1].offset, &context.mail(), context.now);
             }
         }
     }

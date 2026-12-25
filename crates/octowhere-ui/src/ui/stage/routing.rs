@@ -3,13 +3,12 @@
 use embedded_graphics::prelude::Point;
 use octowhere_sound::{Cue, Sound, Volume};
 
-use super::{Stage, Touch, Update};
+use super::{Stage, Touch, Update, cut::From};
 use crate::{
     board,
     ui::{
         clock::{ZoneMode, ZoneState},
         drawer::Drawer,
-        ease::Ease,
         gesture::{Drag, GestureEvent, Micros},
         group::{self, Flow},
         panel::{self, Cell},
@@ -20,14 +19,12 @@ use crate::{
     },
 };
 
-/// A release faster than this, in pixels per second, scrolls the grid on in its direction.
-pub(super) const SNAP_FLICK: f32 = 600.0;
-
 /// Where the drag in progress goes, decided when it leaves the tap slop.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Route {
     Pager,
     Sheet,
+    /// Between the panel's two pages.
     Grid,
     /// The drawer's travel up over the faces.
     Drawer,
@@ -42,39 +39,6 @@ pub(super) fn mirrored(drag: &Drag) -> Drag {
         current: flip(drag.current),
         velocity: (drag.velocity.0, -drag.velocity.1),
         lasted: drag.lasted,
-    }
-}
-
-/// The grid's sideways scroll, in pixels, and its motion.
-#[derive(Clone, Copy, Debug, Default)]
-pub(super) struct Grid {
-    pub(super) scroll: i32,
-    /// The scroll when the current drag started.
-    pub(super) grabbed: Option<i32>,
-    /// Easing from one scroll to another, since a time.
-    pub(super) snap: Option<(i32, i32, Micros)>,
-}
-
-impl Grid {
-    pub(super) fn finish(&mut self) {
-        if let Some((_, to, _)) = self.snap.take() {
-            self.scroll = to;
-        }
-    }
-
-    pub(super) fn snap_to(&mut self, to: i32, now: Micros) {
-        self.snap = (to != self.scroll).then_some((self.scroll, to, now));
-    }
-
-    pub(super) fn step(&mut self, now: Micros) {
-        let Some((from, to, start)) = self.snap else {
-            return;
-        };
-        let (scroll, arrived) = Ease::new(from as f32, to, start).at(now);
-        self.scroll = libm::roundf(scroll) as i32;
-        if arrived {
-            self.snap = None;
-        }
     }
 }
 
@@ -97,7 +61,7 @@ impl Stage {
     pub(super) fn group_exit(&mut self, exit: group::Exit, now: Micros) {
         match exit {
             group::Exit::Stay => {}
-            group::Exit::Panel => self.page = None,
+            group::Exit::Panel => self.back_to_panel(now),
             group::Exit::Write(to) => {
                 self.page = None;
                 self.sheet.set(false);
@@ -167,7 +131,7 @@ impl Stage {
             let next = page.handle(event, &self.peripherals, effects);
             match next {
                 Next::Stay => {}
-                Next::Panel => self.page = None,
+                Next::Panel => self.back_to_panel(now),
                 Next::Open(page) => self.page = Some((*page, now)),
                 Next::ReplayStartUp(replay) => self.replay_startup(replay, now),
             }
@@ -180,7 +144,7 @@ impl Stage {
                     self.pager.handle(event, now);
                 }
                 self.sheet.finish();
-                self.grid.finish();
+                self.grid.handle(event, now);
             }
             GestureEvent::DragStart(drag) => {
                 let route = self.route_for(&drag);
@@ -194,11 +158,7 @@ impl Stage {
                         self.drawer_sheet.grab(&mirrored(&drag));
                     }
                     Route::Sheet => self.sheet.grab(&drag),
-                    Route::Grid => {
-                        self.grid.grabbed = Some(self.grid.scroll);
-                        self.grid.scroll =
-                            (self.grid.scroll - drag.offset().x).clamp(0, panel::MAX_SCROLL);
-                    }
+                    Route::Grid => self.grid.handle(event, now),
                     Route::Nowhere => {}
                 }
             }
@@ -206,18 +166,14 @@ impl Stage {
                 Some(Route::Pager) => self.pager.handle(event, now),
                 Some(Route::Sheet) => self.sheet.drag(&drag),
                 Some(Route::Drawer) => self.drawer_sheet.drag(&mirrored(&drag)),
-                Some(Route::Grid) => {
-                    if let Some(from) = self.grid.grabbed {
-                        self.grid.scroll = (from - drag.offset().x).clamp(0, panel::MAX_SCROLL);
-                    }
-                }
+                Some(Route::Grid) => self.grid.handle(event, now),
                 _ => {}
             },
             GestureEvent::DragEnd(drag) => match self.route.take() {
                 Some(Route::Pager) => self.pager.handle(event, now),
                 Some(Route::Sheet) => self.sheet.release(&drag, now),
                 Some(Route::Drawer) => self.drawer_sheet.release(&mirrored(&drag), now),
-                Some(Route::Grid) => self.release_grid(&drag, now),
+                Some(Route::Grid) => self.grid.handle(event, now),
                 _ => {}
             },
             GestureEvent::Tap(point) => {
@@ -241,11 +197,7 @@ impl Stage {
             Some(Route::Pager) => self.pager.cancel(now),
             Some(Route::Sheet) => self.sheet.cancel(now),
             Some(Route::Drawer) => self.drawer_sheet.cancel(now),
-            Some(Route::Grid) => {
-                if let Some(from) = self.grid.grabbed.take() {
-                    self.grid.snap_to(from, now);
-                }
-            }
+            Some(Route::Grid) => self.grid.cancel(now),
             Some(Route::Nowhere) | None => {}
         }
     }
@@ -275,24 +227,8 @@ impl Stage {
         }
     }
 
-    /// Snaps the grid to a complete page, or follows a flick to the next one.
-    pub(super) fn release_grid(&mut self, drag: &Drag, now: Micros) {
-        self.grid.grabbed = None;
-        let scroll = self.grid.scroll;
-        let velocity = drag.velocity.0;
-        let page = if velocity <= -SNAP_FLICK {
-            scroll.div_euclid(panel::PAGE_WIDTH) + 1
-        } else if velocity >= SNAP_FLICK {
-            (scroll + panel::PAGE_WIDTH - 1).div_euclid(panel::PAGE_WIDTH) - 1
-        } else {
-            (scroll + panel::PAGE_WIDTH / 2).div_euclid(panel::PAGE_WIDTH)
-        };
-        self.grid
-            .snap_to((page * panel::PAGE_WIDTH).clamp(0, panel::MAX_SCROLL), now);
-    }
-
     pub(super) fn tap_panel(&mut self, point: Point, now: Micros, update: &mut Update) {
-        let scroll = self.grid.scroll;
+        let scroll = self.panel_scroll();
         let Some(cell) = panel::cell_at(point, scroll) else {
             return;
         };
@@ -319,11 +255,12 @@ impl Stage {
                 compass.calibration_percent = 0;
                 compass.heading_decidegrees = None;
                 self.face(Screen::Compass);
+                self.arrive(Screen::Compass, now);
                 self.sheet.go(false, now);
                 return;
             }
         };
-        self.page = Some((page, now));
+        self.open_page(page, From::Row(cell.bounds(scroll)), now);
     }
 
     /// Takes what a screen asked for into the update, and shows a stored setting at once.
@@ -405,6 +342,8 @@ impl Stage {
         self.drop_drag(now);
         if !self.sheet.is_closed() {
             self.face(Screen::Clock);
+            self.arrive(Screen::Clock, now);
+            self.grid.finish();
             self.sheet.go(false, now);
         } else {
             // The faces are a ring of three, so the clock is one page from either of the others.

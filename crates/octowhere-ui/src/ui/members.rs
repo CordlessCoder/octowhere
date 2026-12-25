@@ -381,6 +381,19 @@ pub fn tap(context: &Context, point: Point) -> Option<Tap> {
     }
 }
 
+/// The button a tap at `point` that opens a screen fell on.
+#[must_use]
+pub fn button(context: &Context, point: Point) -> Rectangle {
+    if matches!(context.group, Some(group) if group.count() > 1) {
+        [ALL_MEMBERS, ALL_MEMBERS_LOW]
+            .into_iter()
+            .find(|&button| parts::pressed(button, point))
+            .unwrap_or(BUTTON)
+    } else {
+        BUTTON
+    }
+}
+
 /// Builds the face into `list`, and returns the device of the member it shows selected.
 pub fn build(
     context: &Context,

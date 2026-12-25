@@ -9,17 +9,18 @@ use embedded_graphics::{
 use super::{
     gesture::{GestureEvent, Micros},
     icon::Glyph,
+    motion::{self, shut},
     rest::Rest,
     second::{self, Rail, Slide},
     smooth,
     text::{self, style},
 };
-use crate::chrome::{self, Color, CoverageTarget, FontdueRenderer, MONO, MONO_BOLD, OnBackground};
+use crate::chrome::{self, Color, CoverageTarget, FontdueRenderer, MONO, OnBackground};
 
 /// Left untouched this long, the confirmation cancels itself.
 pub const TIMEOUT: Micros = 10_000_000;
-/// How long the level takes to go dark once the slide confirms.
-pub const FADE: Micros = 300_000;
+/// How long the panel takes to shut once the slide confirms.
+pub const SHUT: Micros = shut::DURATION;
 
 const CENTER_X: f32 = 233.0;
 const POWER: Glyph = [0b00100, 0b00100, 0b10001, 0b10001, 0b01110];
@@ -60,7 +61,8 @@ pub struct PowerOff {
     slide: Slide,
     /// The last touch, or when the confirmation came fully into view, whichever is later.
     since: Micros,
-    confirmed: Option<Micros>,
+    /// When the slide confirmed it, and the step of its shutting drawn.
+    confirmed: Option<(Micros, u32)>,
     prior: Prior,
 }
 
@@ -83,7 +85,7 @@ impl PowerOff {
         }
         if self.slide.handle(&RAIL, event) {
             self.slide.arrive(&RAIL);
-            self.confirmed = Some(now);
+            self.confirmed = Some((now, 0));
             return Answer::Confirm;
         }
         match *event {
@@ -106,7 +108,16 @@ impl PowerOff {
     /// When the slide confirmed it.
     #[must_use]
     pub fn confirmed(&self) -> Option<Micros> {
-        self.confirmed
+        self.confirmed.map(|(at, _)| at)
+    }
+
+    /// Moves the shutting on to `now`, once confirmed, and returns whether its picture changed.
+    pub fn step(&mut self, now: Micros) -> bool {
+        let Some((at, step)) = &mut self.confirmed else {
+            return false;
+        };
+        let is = motion::steps(*at, now);
+        core::mem::replace(step, is) != is
     }
 
     #[must_use]
@@ -119,37 +130,24 @@ impl PowerOff {
         font: &FontdueRenderer<'static, Color>,
         target: &mut D,
     ) -> Result<(), D::Error> {
+        if let Some((_, step)) = self.confirmed {
+            return shut::draw(step, SLIDER, font, target);
+        }
         second::draw_heading("POWER OFF", "SYSTEM / POWER", font, target)?;
         second::ICON.draw(&POWER, chrome::ORANGE, 5, target)?;
-        let confirmed = self.confirmed.is_some();
-        if !confirmed {
-            second::draw_button("CANCEL", second::BUTTON, false, font, target)?;
-            let action = style(font, chrome::ORANGE, 14, MONO);
-            let line = "SLIDE TO POWER OFF";
-            let pen = Point::new(
-                text::pen_x_for_ink_left(&action, line, 91),
-                text::baseline_for_ink_top(&action, line, 164),
-            );
-            action.draw_on_baseline(
-                line,
-                pen,
-                &mut OnBackground::new(&mut *target, chrome::BLACK),
-            )?;
-        }
+        second::draw_button("CANCEL", second::BUTTON, false, font, target)?;
+        let action = style(font, chrome::ORANGE, 14, MONO);
+        let line = "SLIDE TO POWER OFF";
+        let pen = Point::new(
+            text::pen_x_for_ink_left(&action, line, 91),
+            text::baseline_for_ink_top(&action, line, 164),
+        );
+        action.draw_on_baseline(
+            line,
+            pen,
+            &mut OnBackground::new(&mut *target, chrome::BLACK),
+        )?;
         self.draw_slider(target)?;
-        if confirmed {
-            let status = style(font, chrome::WHITE, 23, MONO_BOLD);
-            let line = "POWERING OFF";
-            let pen = Point::new(
-                text::pen_x_for_ink_centre(&status, line, CENTER_X),
-                text::baseline_for_ink_top(&status, line, 327),
-            );
-            return status.draw_on_baseline(
-                line,
-                pen,
-                &mut OnBackground::new(&mut *target, chrome::BLACK),
-            );
-        }
         let help = style(font, chrome::GRAY, 13, MONO);
         for (line, top) in HELP {
             let pen = Point::new(

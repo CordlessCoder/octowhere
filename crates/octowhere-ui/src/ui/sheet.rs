@@ -1,8 +1,11 @@
-//! The settings panel's vertical travel over the faces: it follows a drag, and settles open or
-//! closed on release.
+//! The settings panel's way over the faces and back, and the drawer's: a slab crosses the panel
+//! with a drag, down to open and up to close, and lands on release.
 
-use super::ease::Ease;
 use super::gesture::{Drag, Micros};
+use super::motion::{
+    self,
+    wipe::{BACK_STEPS, LAND_STEPS, Slab},
+};
 
 /// A release past this fraction of the height completes the open or the close.
 const COMMIT_FRACTION: i32 = 4;
@@ -12,21 +15,25 @@ const FLICK_VELOCITY: f32 = 600.0;
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Motion {
     Rest,
-    /// Following a drag, which started at `from`.
+    /// Following a drag, which has moved this far, down when positive.
     Dragging {
-        from: i32,
-        offset: i32,
+        moved: i32,
     },
+    /// Let go after `moved` rows, to open or close if `lands`, and otherwise to go back. The slab
+    /// has made `step` cuts since `start`.
     Settling {
-        ease: Ease,
-        offset: f32,
+        moved: i32,
+        lands: bool,
+        start: Micros,
+        step: u32,
     },
 }
 
-/// How far the panel has come down over the faces: 0 closed, the height open.
+/// Whether the panel is open, and the slab opening or closing it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sheet {
     height: i32,
+    /// Whether it is open at rest, or was before the slab set out.
     open: bool,
     motion: Motion,
 }
@@ -41,25 +48,33 @@ impl Sheet {
         }
     }
 
-    #[must_use]
-    pub const fn height(&self) -> i32 {
-        self.height
-    }
-
-    /// The panel's bottom edge, in rows from the top of the panel.
+    /// How much of the height the panel has taken, by the slab's leading edge: 0 closed, all of
+    /// it open.
     #[must_use]
     pub fn offset(&self) -> i32 {
-        match self.motion {
-            Motion::Rest => {
-                if self.open {
-                    self.height
-                } else {
-                    0
-                }
-            }
-            Motion::Dragging { offset, .. } => offset,
-            Motion::Settling { offset, .. } => libm::roundf(offset) as i32,
+        let reached = self.slab().map_or(0, Slab::reached);
+        if self.open {
+            self.height - reached
+        } else {
+            reached
         }
+    }
+
+    /// The slab, while one crosses: from what shows at rest to what is to come.
+    #[must_use]
+    pub fn slab(&self) -> Option<Slab> {
+        let slab = match self.motion {
+            Motion::Rest => None,
+            Motion::Dragging { moved } => Slab::following(moved),
+            Motion::Settling {
+                moved,
+                lands: true,
+                step,
+                ..
+            } => Some(Slab::landing(self.open, moved, step)),
+            Motion::Settling { moved, step, .. } => Slab::returning(moved, step),
+        };
+        slab.map(Slab::upright)
     }
 
     #[must_use]
@@ -67,9 +82,10 @@ impl Sheet {
         !matches!(self.motion, Motion::Rest)
     }
 
+    /// Whether it closes, or began to: what shows at rest is the panel.
     #[must_use]
-    pub const fn is_dragging(&self) -> bool {
-        matches!(self.motion, Motion::Dragging { .. })
+    pub const fn was_open(&self) -> bool {
+        self.open
     }
 
     /// Open and at rest.
@@ -86,63 +102,68 @@ impl Sheet {
 
     /// Completes a settle in progress at once.
     pub fn finish(&mut self) {
-        if let Motion::Settling { ease, .. } = self.motion {
-            self.open = ease.to() == self.height;
+        if let Motion::Settling { lands, .. } = self.motion {
+            self.open ^= lands;
             self.motion = Motion::Rest;
         }
     }
 
-    /// Starts following a drag from where the panel is now.
+    /// Starts following a drag.
     pub fn grab(&mut self, drag: &Drag) {
         self.finish();
-        let from = self.offset();
         self.motion = Motion::Dragging {
-            from,
-            offset: self.follow(from, drag),
+            moved: self.follow(drag),
         };
     }
 
     pub fn drag(&mut self, drag: &Drag) {
-        if let Motion::Dragging { from, .. } = self.motion {
+        if let Motion::Dragging { .. } = self.motion {
             self.motion = Motion::Dragging {
-                from,
-                offset: self.follow(from, drag),
+                moved: self.follow(drag),
             };
         }
     }
 
-    fn follow(&self, from: i32, drag: &Drag) -> i32 {
-        (from + drag.offset().y).clamp(0, self.height)
-    }
-
-    /// Lets go: completes the open or close the drag was making if it went far or fast
-    /// enough, and otherwise returns to where it started.
-    pub fn release(&mut self, drag: &Drag, now: Micros) {
-        let Motion::Dragging { from, offset } = self.motion else {
-            return;
-        };
-        let threshold = self.height / COMMIT_FRACTION;
-        let velocity = drag.velocity.1;
-        let opening = from == 0;
-        let target = if opening {
-            offset >= threshold || velocity >= FLICK_VELOCITY
+    /// How far a drag moves the slab, which has only the one way to go.
+    fn follow(&self, drag: &Drag) -> i32 {
+        let moved = drag.offset().y;
+        if self.open {
+            moved.clamp(-self.height, 0)
         } else {
-            !(self.height - offset >= threshold || velocity <= -FLICK_VELOCITY)
-        };
-        self.settle_to(target, offset as f32, now);
-    }
-
-    /// Lets go of a drag its gesture will not end, settling back to where it started.
-    pub fn cancel(&mut self, now: Micros) {
-        if let Motion::Dragging { from, offset } = self.motion {
-            self.settle_to(from == self.height, offset as f32, now);
+            moved.clamp(0, self.height)
         }
     }
 
-    /// Animates to open or closed from wherever the panel is.
+    /// Lets go: completes the open or close the drag was making if it went far or fast
+    /// enough, and otherwise goes back.
+    pub fn release(&mut self, drag: &Drag, now: Micros) {
+        let Motion::Dragging { moved } = self.motion else {
+            return;
+        };
+        let velocity = if self.open {
+            -drag.velocity.1
+        } else {
+            drag.velocity.1
+        };
+        let lands = moved.abs() >= self.height / COMMIT_FRACTION || velocity >= FLICK_VELOCITY;
+        self.settle(moved, lands, now);
+    }
+
+    /// Lets go of a drag its gesture will not end, going back to where it started.
+    pub fn cancel(&mut self, now: Micros) {
+        if let Motion::Dragging { moved } = self.motion {
+            self.settle(moved, false, now);
+        }
+    }
+
+    /// Opens or closes by a slab that crosses from the edge.
     pub fn go(&mut self, open: bool, now: Micros) {
         self.finish();
-        self.settle_to(open, self.offset() as f32, now);
+        let moved = match self.motion {
+            Motion::Dragging { moved } => moved,
+            _ => 0,
+        };
+        self.settle(moved, open != self.open, now);
     }
 
     /// Shows it open or closed at once.
@@ -151,28 +172,31 @@ impl Sheet {
         self.motion = Motion::Rest;
     }
 
-    fn settle_to(&mut self, open: bool, offset: f32, now: Micros) {
-        let target = if open { self.height } else { 0 };
-        self.open = open;
-        self.motion = if target as f32 == offset {
+    fn settle(&mut self, moved: i32, lands: bool, now: Micros) {
+        self.motion = if moved == 0 && !lands {
             Motion::Rest
         } else {
             Motion::Settling {
-                ease: Ease::new(offset, target, now),
-                offset,
+                moved,
+                lands,
+                start: now,
+                step: 0,
             }
         };
     }
 
-    /// Advances a settle to `now`. Call it before taking each frame's offset.
+    /// Advances a settle to `now`. Call it before taking each frame's slab.
     pub fn step(&mut self, now: Micros) {
-        let Motion::Settling { ease, .. } = self.motion else {
+        let Motion::Settling {
+            lands, start, step, ..
+        } = &mut self.motion
+        else {
             return;
         };
-        self.motion = match ease.at(now) {
-            (_, true) => Motion::Rest,
-            (offset, false) => Motion::Settling { ease, offset },
-        };
+        *step = motion::steps(*start, now);
+        if *step >= if *lands { LAND_STEPS } else { BACK_STEPS } {
+            self.finish();
+        }
     }
 }
 
@@ -225,6 +249,19 @@ mod tests {
         sheet.grab(&drag(-30, 0.0));
         sheet.release(&drag(-40, -900.0), 0);
         settle(&mut sheet);
+        assert!(sheet.is_closed());
+    }
+
+    #[test]
+    fn it_closes_upwards_and_lands_after_a_fixed_time() {
+        let mut sheet = Sheet::new(HEIGHT);
+        sheet.set(true);
+        sheet.go(false, 0);
+        assert_eq!(sheet.slab(), Some(Slab::landing(true, 0, 0).upright()));
+        let land = Micros::from(LAND_STEPS) * motion::STEP;
+        sheet.step(land - 1);
+        assert!(sheet.is_moving() && sheet.was_open());
+        sheet.step(land);
         assert!(sheet.is_closed());
     }
 

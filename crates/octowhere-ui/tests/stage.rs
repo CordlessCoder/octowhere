@@ -12,7 +12,7 @@ use octowhere_ui::{
         compass::CompassView,
         compass_screen::{Accents, CENTER as COMPASS_CENTER},
         gesture::{LIFT_GRACE, Micros, SILENT_LIFT},
-        motion::{STEP, build},
+        motion::{STEP, build, ring},
         screens::Screen,
         stage::{Input, Motion, Sensors, Stage, Touch, TouchGesture},
         startup::{Outcome, Part},
@@ -86,6 +86,13 @@ fn a_tap_on_the_compass_does_nothing() {
     assert_eq!(driver.stage.screen(), Screen::Compass);
 }
 
+/// All that `driver` shows.
+fn shown(driver: &Driver) -> Box<FB> {
+    let mut fb = FB::boxed();
+    driver.stage.draw(&mut *fb);
+    fb
+}
+
 fn accents(driver: &Driver) -> Accents {
     let mut fb = FB::boxed();
     driver.stage.draw(&mut *fb);
@@ -93,22 +100,20 @@ fn accents(driver: &Driver) -> Accents {
 }
 
 #[test]
-fn the_compass_accents_build_after_the_page_settles() {
+fn the_compass_builds_in_as_its_ring_closes_into_the_dial() {
     let mut driver = Driver::on(Screen::Compass);
     driver.motion(heading(470));
-    assert_eq!(accents(&driver).icon_rows, 0);
-    assert_eq!(accents(&driver).texture, 0);
+    let first = accents(&driver);
+    assert_eq!(first.closing, Some(0));
+    assert_eq!(
+        Accents {
+            closing: None,
+            ..first
+        },
+        Accents::FULL
+    );
     assert!(driver.stage.is_animating());
-    driver.wait(40_000);
-    assert_eq!(accents(&driver).texture, 1);
-    driver.wait(60_000);
-    assert_eq!(accents(&driver).texture, 2);
-    driver.wait(50_000);
-    assert_eq!(accents(&driver).texture, 3);
-    let early = accents(&driver);
-    assert!(early.icon_rows > 0 && early.icon_rows < 5, "{early:?}");
-    assert_eq!(early.dial, 0);
-    driver.wait(300_000);
+    driver.wait(u64::from(ring::CLOSED) * STEP);
     assert_eq!(accents(&driver), Accents::FULL);
     assert!(!driver.stage.is_changing());
 }
@@ -555,14 +560,6 @@ fn clock_accents(driver: &Driver) -> ClockAccents {
     }
 }
 
-/// The panel's accents, with the scatter's breath taken as full.
-fn panel_accents(driver: &Driver) -> PanelAccents {
-    PanelAccents {
-        breath: u8::MAX,
-        ..driver.stage.panel_accents()
-    }
-}
-
 #[test]
 fn the_resting_scatter_breathes_only_while_awake_and_redraws_only_its_marks() {
     let dublin = zone("Europe/Dublin", ZoneMode::Automatic);
@@ -632,9 +629,7 @@ fn the_resting_scatter_steps_at_each_change_of_its_breath() {
     breathes_paced("clock", &mut clock, |stage| {
         Some(stage.clock_accents().breath)
     });
-    breathes_paced("panel", &mut panel, |stage| {
-        Some(stage.panel_accents().breath)
-    });
+    breathes_paced("panel", &mut panel, |_| None);
     breathes_paced("drawer", &mut drawer, |_| None);
 }
 
@@ -1026,7 +1021,7 @@ fn the_time_types_in_again_when_a_fix_or_zone_replaces_it_and_not_on_a_tick() {
 // The settings panel.
 
 use octowhere_ui::ui::{
-    panel::{self, Accents as PanelAccents},
+    panel,
     screens::{Battery, Gnss, PeripheralState},
     second::Page,
     stage::{Store, Update},
@@ -1109,7 +1104,6 @@ fn a_downward_drag_on_either_face_opens_the_panel() {
     for screen in Screen::ALL {
         let driver = open_panel(screen);
         assert_eq!(driver.stage.panel_offset(), HEIGHT, "from {screen:?}");
-        assert_eq!(panel_accents(&driver), PanelAccents::FULL);
     }
 }
 
@@ -1127,44 +1121,28 @@ fn a_short_or_mostly_sideways_drag_leaves_the_panel_shut() {
 }
 
 #[test]
-fn the_panel_arrives_with_its_accents_hidden_and_builds_them_once_open() {
-    let mut driver = driver_on(Screen::Clock);
-    for y in [80, 150, 250] {
+fn the_panel_stands_still_and_whole_behind_the_slab() {
+    let mut driver = open_panel(Screen::Clock);
+    let whole = shown(&driver);
+    driver.stage.show(Screen::Clock);
+    driver.settle();
+    for y in [80, 150, 380] {
         driver.touch(Some(Point::new(233, y)));
     }
-    assert_eq!(panel_accents(&driver), PanelAccents::HIDDEN);
-    for _ in 0..3 {
-        driver.touch(None);
+    let offset = driver.stage.panel_offset();
+    assert_eq!(offset, 300);
+    let crossing = shown(&driver);
+    // Above the slab and its notches the panel is as it stands open, and below it the clock's
+    // band has not moved.
+    for y in 0..offset - 200 {
+        for x in 0..466 {
+            let point = Point::new(x, y);
+            assert_eq!(crossing.pixel(point), whole.pixel(point), "{point}");
+        }
     }
-    while driver.stage.panel_offset() < HEIGHT {
-        driver.wait(0);
-    }
-    driver.wait(100_000);
-    let early = panel_accents(&driver);
-    assert!(
-        early.title > 0 && early.hint == 0 && early.rows[5] == 0,
-        "{early:?}"
-    );
-    driver.wait(400_000);
-    assert_eq!(panel_accents(&driver), PanelAccents::FULL);
-}
-
-#[test]
-fn a_drag_that_springs_back_open_does_not_replay_the_panel_entry() {
-    let mut driver = open_panel(Screen::Clock);
-    driver.swipe(Point::new(233, 420), Point::new(233, 360), 150_000);
-    assert!(driver.stage.panel_offset() < HEIGHT);
-    while driver.stage.panel_offset() < HEIGHT {
-        driver.wait(0);
-    }
-    // The offset rounds to the top before the settle ends, so watch past that.
-    for _ in 0..30 {
-        assert_eq!(
-            panel_accents(&driver),
-            PanelAccents::FULL,
-            "the entry replayed"
-        );
-        driver.wait(0);
+    assert_eq!(crossing.pixel(Point::new(20, 310)), Some(chrome::LIME));
+    for y in (offset - 60..offset - 40).step_by(5) {
+        assert_eq!(crossing.pixel(Point::new(15, y)), Some(chrome::VIOLET));
     }
 }
 
@@ -2045,9 +2023,9 @@ fn a_wake_from_off_runs_the_entry_and_the_climb_once_the_panel_is_on() {
     while driver.now() < woken + rest::PANEL_WAKE - script::FRAME {
         updates.push(driver.step(Input::default()));
         assert_eq!(
-            accents(&driver),
-            Accents::HIDDEN,
-            "the entry started on a dark panel"
+            accents(&driver).closing,
+            Some(0),
+            "the ring closed on a dark panel"
         );
     }
     while driver.stage.is_changing() {

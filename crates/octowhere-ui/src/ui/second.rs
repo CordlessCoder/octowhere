@@ -253,7 +253,7 @@ pub fn draw_heading<D: CoverageTarget<Color = Color>>(
     font: &FontdueRenderer<'static, Color>,
     target: &mut D,
 ) -> Result<(), D::Error> {
-    panel::draw_scatter(&panel::Accents::FULL, target)?;
+    panel::draw_scatter(target)?;
     let style = style(font, chrome::WHITE, 27, crate::chrome::DISPLAY);
     let pen = Point::new(
         text::pen_x_for_ink_centre(&style, title, CENTER.x as f32),
@@ -1324,6 +1324,11 @@ impl Rail {
 const HANDLE: i32 = 64;
 const RAIL_LEFT: i32 = 62;
 const RAIL_RIGHT: i32 = 404;
+/// The rows CLEAR's slide takes.
+pub const CLEAR_ROWS: Rectangle = Rectangle::new(
+    Point::new(RAIL_LEFT, 226),
+    Size::new((RAIL_RIGHT - RAIL_LEFT) as u32, HANDLE as u32),
+);
 const CLEAR_RAIL: Rail = Rail {
     handle: Rectangle::new(Point::new(RAIL_LEFT, 226), Size::new_equal(HANDLE as u32)),
     travel: RAIL_RIGHT - HANDLE - RAIL_LEFT,
