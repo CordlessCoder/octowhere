@@ -271,9 +271,8 @@ until the feature set is complete, because profiling an incomplete firmware pric
   will PR, are in [`POWER-INVESTIGATION.md`](POWER-INVESTIGATION.md), and the session is ready in
   [`docs/power-measuring.md`](../docs/power-measuring.md). The `light-sleep` and `rest-clock` features
   are there to measure and off by default.
-- Try esp-hal 1.3.0 and esp-rtos 0.5.0, which mend light sleep on this chip
-  (`POWER-INVESTIGATION.md`, "What the next esp-hal changes"). They need Rust 1.100, whose Xtensa
-  toolchain did not link the firmware on 2026-12-24.
+- Run `try/esp-hal-1.3` on a board, before light sleep is measured on 1.2.2. It mends light sleep's
+  high floor and its deadlock (`POWER-INVESTIGATION.md`, "What esp-hal 1.3.0 changes").
 - Close what the 2026-10-03 security review of the mesh left open. It found seven defects,
   confirmed by host tests, and the fixes since are in the history from `0999a8a` to `6750e8d`.
   The three left after those were staged in `crates/octowhere-sim/tests/security.rs`, each

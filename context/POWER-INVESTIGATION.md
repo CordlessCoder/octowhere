@@ -158,20 +158,40 @@ From the sources and the firmware; none tried on a board.
 Continuous receive and light sleep fit together: the radio receives on its own crystal, and DIO0
 wakes the ESP32 for each packet.
 
-### What the next esp-hal changes
+### What esp-hal 1.3.0 changes
 
-esp-hal 1.3.0 and esp-rtos 0.5.0 came out on 2026-12-07. By their changelogs, on the ESP32-S3:
+esp-hal 1.3.0 and esp-rtos 0.5.0 came out on 2026-12-07. Tried on 2026-12-25 on a branch,
+`try/esp-hal-1.3`: the firmware builds, links and passes its checks on them, with the Xtensa toolchain
+at 1.100.0.0. Not run on a board. Against the list above, from their changelogs and sources:
 
-- the PLL is no longer forced on in light sleep, the CPU sleeps from the crystal, and the sleep runs
-  at a lower voltage;
-- the SAR ADC no longer stays powered in sleep after the random source has used it;
-- the other core is parked by a request it answers, and the hook checks that both are idle after
-  that, which looks like the deadlock above.
+| Problem | On 1.3.0 |
+| --- | --- |
+| The display's DMA writes hold no wake lock | The same. `rest.rs` stays needed |
+| Async SPI without DMA holds none | The same |
+| High sleep floor | Mended: the CPU sleeps from the crystal, the PLL is no longer forced on, the RC oscillator goes off and the voltage is lower |
+| The random source keeps the SAR ADC powered | Mended in sleep. It stays on while awake |
+| Deadlock when parking the other core | Mended: the other core is asked to park, and does so where it holds no lock that masks interrupts. Idleness is checked again after that |
+| Timekeeping on the RC slow clock | The same: calibrated at boot, not before a light sleep |
+| PSRAM through a sleep | No handling for the S3 that I found, still unverified |
+| USB link and logs | The same |
+| A sleep that never ends | The same: the watchdog pauses |
+| Wake cadence, DIO0 polled every 1 ms | The firmware's own |
 
-The SPI drivers still take no lock (read in 1.3.0's sources), so `rest.rs` stays needed. Both crates
-ask for Rust 1.100, and its Xtensa toolchain, 1.100.0.0, failed to link this firmware on 2026-12-24.
-1.3.0's changelog says it fixes linking on the ESP32-S3 with 1.99, which may be the same fault. Not
-tried. Trying it comes before any work on making light sleep safe on 1.2.2.
+It can also power the CPU down in light sleep (`Sleep::enable_cpu_powerdown`), for memory that keeps
+its state, and leave USB-Serial-JTAG and UART0 off from the start (`ESP_HAL_CONFIG_KEEP_*_ENABLED`).
+
+What the upgrade needs: the settings store on esp-hal's own flash driver, as esp-storage is
+deprecated; the display's DMA bursts set on the driver; no software interrupts passed to esp-rtos;
+and `allocator_ext` for `allocator_api`. What it risks:
+
+- **Memory.** Core 0's stack goes from 80,204 bytes to 75,244, 3 KB of it to the stacks on which
+  the new scheduler switches tasks. The deepest use painted so far was 72,076 (AGENTS.md, "Memory"),
+  before some of it moved to the heap, so measure it again first. The heap loses 8 KB of its 192.
+- **Settings and the group's keys** go through a new flash driver. The layout is unchanged. Try it
+  first on a board whose group can be paired again.
+- **The panel's flushes, both cores' scheduling and the PSRAM's start** all run on changed code,
+  so the benches that time drawing need another run.
+- It is a few weeks old, with no fix release yet.
 
 ## Medium access revisited
 
