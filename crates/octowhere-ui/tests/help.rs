@@ -258,6 +258,27 @@ fn a_call_leads_to_its_caller_and_to_an_answer() {
     assert_eq!(driver.stage.member(), Some(2));
 }
 
+/// A caller whose position is not known is not looked for on the member face, which would show
+/// somebody else, but can still be answered.
+#[test]
+fn a_caller_without_a_position_is_not_looked_for() {
+    let mut driver = grouped();
+    let now = driver.now();
+    mesh(&mut driver).call(3, true, 0, now);
+    driver.wait(SECOND);
+    driver.tap(Point::new(233, 360));
+    driver.wait(SECOND);
+    let screen = driver.stage.screen();
+    driver.tap(Point::new(160, 391));
+    driver.settle();
+    assert!(driver.stage.drawer().is_some());
+    assert_eq!(driver.stage.screen(), screen);
+    driver.tap(Point::new(306, 391));
+    driver.wait(300_000);
+    let child = driver.stage.drawer().and_then(|drawer| drawer.child());
+    assert!(matches!(child, Some(Child::Phrases(Thread::Member(3, _)))));
+}
+
 #[test]
 fn a_call_ends_when_its_caller_says_so_and_only_then_can_be_dismissed() {
     let mut driver = grouped();

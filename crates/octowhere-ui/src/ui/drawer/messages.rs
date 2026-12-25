@@ -22,6 +22,7 @@ use crate::{
                 TEXT_MAX, Text, Thread,
             },
         },
+        members,
         text::{self, style, wrap},
     },
 };
@@ -756,7 +757,7 @@ fn findable(message: &MessageView, mail: &Mail) -> Option<[u8; 8]> {
         return None;
     }
     let member = mail.member_with(message.peer)?;
-    member.coordinates.is_some().then_some(member.device)
+    members::placeable(member).then_some(member.device)
 }
 
 /// The sender the member face can show whose message `point` falls on.

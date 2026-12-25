@@ -173,10 +173,10 @@ pub fn look(event: &Event, context: &Context) -> Look {
                     CallState::Open => whereabouts(caller(call.id, call.device, context), context),
                     _ => format(format_args!("{name} {line}")),
                 },
-                hint: if call.state == CallState::Open {
-                    "SEE WHERE"
-                } else {
-                    "VIEW EVENT"
+                hint: match call.state {
+                    CallState::Open if findable(&call, &context.mail()) => "SEE WHERE",
+                    CallState::Open => "VIEW CALL",
+                    _ => "VIEW EVENT",
                 },
             }
         }
@@ -312,7 +312,18 @@ fn whereabouts(member: Option<&MemberView>, context: &Context) -> Line {
     }
 }
 
-/// The member with `kind`'s caller's device, to find and to answer, while the call is open.
+/// Whether the member face can show whoever made `call`, which is still open. Without a position
+/// it would show somebody else.
+#[must_use]
+pub fn findable(call: &crate::ui::events::Call, mail: &super::Mail) -> bool {
+    answerable(call, mail)
+        && mail
+            .group
+            .and_then(|group| group.member(call.id))
+            .is_some_and(members::placeable)
+}
+
+/// Whether whoever made `call`, which is still open, can be written to.
 #[must_use]
 pub fn answerable(call: &crate::ui::events::Call, mail: &super::Mail) -> bool {
     call.state == CallState::Open && mail.reaches(Thread::Member(call.id, call.device))
@@ -814,7 +825,8 @@ pub fn detail(list: &mut List, event: &Event, context: &Context) {
                 parts::button(list, FOOTER, "DISMISS", true);
             } else {
                 let there = answerable(&call, &context.mail());
-                parts::button(list, PAIR[0], "SHOW WHERE", there);
+                let placed = findable(&call, &context.mail());
+                parts::button(list, PAIR[0], "SHOW WHERE", placed);
                 parts::action(list, PAIR[1], "ANSWER", there && context.mesh.radio);
             }
         }
