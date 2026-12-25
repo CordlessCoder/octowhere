@@ -2064,9 +2064,12 @@ fn ending(end: End, role: Role, transferred: bool) -> Ending {
             chrome::ORANGE,
             ["YOU DECLINED THE CODE", "NOT PAIRED"],
         ),
-        // The other user's report of a mismatch is a rejection here: this device saw no
-        // difference itself.
-        End::Peer(Reason::Declined | Reason::Mismatch) => declined(),
+        End::Peer(Reason::Declined) => declined(),
+        End::Peer(Reason::Mismatch) => fault(
+            "CODES DIFFER",
+            chrome::RED,
+            ["OTHER USER REPORTED A MISMATCH", "DO NOT PAIR THESE CODES"],
+        ),
         End::Mismatch => fault(
             "CODES DIFFER",
             chrome::RED,

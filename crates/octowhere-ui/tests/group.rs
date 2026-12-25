@@ -335,7 +335,7 @@ fn stop_reports_a_mismatch_or_declines() {
 }
 
 #[test]
-fn the_other_users_rejection_ends_it_here() {
+fn the_other_users_mismatch_ends_it_here_and_is_named() {
     let mut driver = hub(Some(8));
     driver.mesh.as_mut().unwrap().peer = PeerUser::ReportsMismatch;
     tap(&mut driver, 307, 353);
@@ -350,6 +350,9 @@ fn the_other_users_rejection_ends_it_here() {
         phase(&driver),
         Some(Phase::Ended(End::Peer(Reason::Mismatch)))
     );
+    driver.wait(500_000);
+    assert!(shows(&driver, "CODES DIFFER"), "{:?}", shown(&driver));
+    assert!(!shows(&driver, "PEER DECLINED"), "{:?}", shown(&driver));
 }
 
 #[test]
