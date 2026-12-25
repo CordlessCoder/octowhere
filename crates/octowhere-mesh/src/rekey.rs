@@ -89,11 +89,16 @@ impl OnKey {
     pub fn decode(body: &[u8]) -> Option<Self> {
         let body: &[u8; ON_KEY_LEN] = body.get(..ON_KEY_LEN)?.try_into().ok()?;
         Some(Self {
-            id: body[0],
+            id: id(body[0])?,
             generation: u16::from_be_bytes([body[1], body[2]]),
             signature: body[3..].try_into().ok()?,
         })
     }
+}
+
+/// Reads a member's id.
+fn id(byte: u8) -> Option<u8> {
+    (byte < IDS).then_some(byte)
 }
 
 /// A new group key, as a key message carries it.
@@ -953,7 +958,7 @@ impl Rekey {
         };
         let mut rekey = Self::default();
         if take(1)?[0] == 1 {
-            let remover = take(1)?[0];
+            let remover = id(take(1)?[0])?;
             let own_switch = u32::from_be_bytes(take(4)?.try_into().ok()?);
             rekey.pending = Some(Pending {
                 new: NewKey::decode(take(KEY_LEN)?)?,
@@ -985,13 +990,14 @@ impl Rekey {
         }
         let removing = take(4)?;
         if removing[0] == 1 {
-            rekey.removing = Some((u16::from_be_bytes([removing[1], removing[2]]), removing[3]));
+            let generation = u16::from_be_bytes([removing[1], removing[2]]);
+            rekey.removing = Some((generation, id(removing[3])?));
         }
         let mut last = None;
         if take(1)?[0] == 1 {
             let generation = u16::from_be_bytes(take(2)?.try_into().ok()?);
             let removed = Removed {
-                id: take(1)?[0],
+                id: id(take(1)?[0])?,
                 fingerprint: take(8)?.try_into().ok()?,
                 record: None,
             };
@@ -1006,7 +1012,7 @@ impl Rekey {
                 switched: u32::from_be_bytes(take(4)?.try_into().ok()?),
                 until: u32::from_be_bytes(take(4)?.try_into().ok()?),
                 changed: Ids::from_bits(u32::from_be_bytes(take(4)?.try_into().ok()?)),
-                removed: take(1)?[0],
+                removed: id(take(1)?[0])?,
                 theirs: take(1)?[0] == 1,
             });
         }
@@ -1021,7 +1027,7 @@ impl Rekey {
                 let generation = u16::from_be_bytes(take(2)?.try_into().ok()?);
                 *took = Some(Took {
                     generation,
-                    remover: take(1)?[0],
+                    remover: id(take(1)?[0])?,
                     follows: None,
                     removed: None,
                 });
@@ -1076,7 +1082,7 @@ impl Rekey {
             };
             took.removed = match take(1)?[0] {
                 1 => {
-                    let id = take(1)?[0];
+                    let id = id(take(1)?[0])?;
                     let fingerprint: [u8; 8] = take(8)?.try_into().ok()?;
                     let record = took
                         .removed
@@ -2416,5 +2422,47 @@ mod tests {
         let mut out = [0; STORED_MAX];
         let len = rekey.encode(&mut out);
         assert_eq!(Rekey::decode(&out[..len]).unwrap().remover_of(4), Some(1));
+    }
+
+    #[test]
+    fn a_word_from_an_id_no_member_has_does_not_read() {
+        let me = crate::members::tests::key(1);
+        let mut body = [0; ON_KEY_LEN];
+        for id in 0..=u8::MAX {
+            OnKey::new(id, 1, &Key::new([5; 32]), &me).encode(&mut body);
+            assert_eq!(OnKey::decode(&body).is_some(), id < IDS, "id {id}");
+        }
+    }
+
+    /// Damaged in one byte, stored removals either do not read or name only ids there are.
+    #[test]
+    fn stored_removals_name_only_ids_there_are() {
+        let mut g = group(0, &[(0, 1), (1, 2), (2, 3), (3, 4)]);
+        let mut rekey = Rekey::default();
+        rekey.learned(&g, 1, new(7, 4, 10, 3, 4), 5);
+        rekey.switch(&mut g).unwrap();
+        rekey.learned(&g, 2, new(8, 5, 30, 1, 2).after(7), 12);
+        let mut out = [0; STORED_MAX];
+        let len = rekey.encode(&mut out);
+        for at in 0..len {
+            for value in [IDS, 0x80, u8::MAX] {
+                let mut damaged = out;
+                damaged[at] = value;
+                let Some(read) = Rekey::decode(&damaged[..len]) else {
+                    continue;
+                };
+                let ids = [
+                    read.pending().map(|pending| pending.remover),
+                    read.removing(),
+                    read.undo_removed(),
+                    read.remover_of(4),
+                    read.declinable().map(|declinable| declinable.removed),
+                ];
+                assert!(
+                    ids.into_iter().flatten().all(|id| id < IDS),
+                    "byte {at} set to {value}: {ids:?}"
+                );
+            }
+        }
     }
 }
