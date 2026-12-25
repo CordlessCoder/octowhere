@@ -72,12 +72,43 @@ pub enum Kind {
     Battery {
         percent: u8,
     },
+    /// This device crashed and restarted by itself.
+    Restarted(Crash),
     /// Another member removed this device: who, and when this device was told.
     Removed {
         by: u8,
         name: Name,
         at: i64,
     },
+}
+
+/// The crash that ended the run before this one.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Crash {
+    pub cause: Cause,
+    /// How long the device had run, in seconds.
+    pub ran: u32,
+    /// How many crashes there have been, this one included.
+    pub count: u32,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Cause {
+    /// A panic on this core.
+    Panic(u8),
+    /// The watchdog ran out, and what stopped first, where that is known.
+    Hang(Option<Stopped>),
+}
+
+/// What can stop in a hang.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Stopped {
+    /// Something never ran at all.
+    StartUp,
+    Frames,
+    Display,
+    Sensors,
+    Radio,
 }
 
 /// A member's call for help: who made it, the newest message that did, when it was sent, and
@@ -162,6 +193,7 @@ impl Event {
             | Kind::Member { .. }
             | Kind::Help(_)
             | Kind::Battery { .. }
+            | Kind::Restarted(_)
             | Kind::Removed { .. } => None,
         }
     }
@@ -241,7 +273,8 @@ impl Sources {
             Kind::Messages { .. }
             | Kind::Delivery { .. }
             | Kind::Member { .. }
-            | Kind::Battery { .. } => false,
+            | Kind::Battery { .. }
+            | Kind::Restarted(_) => false,
         }
     }
 }
@@ -503,6 +536,13 @@ impl Events {
             event.at = now;
         }
         material.then_some(id)
+    }
+
+    /// Adds the crash this device restarted from, for the user to be told.
+    pub fn restarted(&mut self, crash: Crash, now: Micros) -> Option<Id> {
+        let told = self.add(Kind::Restarted(crash), true, now);
+        self.trim();
+        told
     }
 
     /// Follows the battery. Returns an event the user should be told of: a level passed on the
@@ -1045,6 +1085,23 @@ mod tests {
         let next = events.gnss(&health(true, 0), 70).unwrap();
         assert_ne!(next, id);
         assert_eq!(events.len(), 2);
+    }
+
+    #[test]
+    fn a_restart_after_a_crash_is_history_from_the_start() {
+        let mut events = Events::default();
+        let crash = Crash {
+            cause: Cause::Panic(0),
+            ran: 7_990,
+            count: 1,
+        };
+        let id = events.restarted(crash, 5).expect("told");
+        let event = events.get(id).unwrap();
+        assert_eq!(event.kind, Kind::Restarted(crash));
+        assert!(event.unread);
+        assert_eq!(event.protected(), None);
+        assert_eq!(events.dismiss(id), Ok(()));
+        assert_eq!(events.len(), 0);
     }
 
     #[test]

@@ -461,6 +461,11 @@ Changed since (user stories, 2026-12-24; [`DECISIONS.md`](design/DECISIONS.md) 3
   charged 5 % past it.
 - **A private message whose fate comes late** is an event: that it reached its recipient's device
   after two minutes or more, or that it was dropped without word of that.
+- **A restart after a crash** ([`DECISIONS.md`](design/DECISIONS.md) 49) is told of once, on the
+  start that followed it, after the clock has built up. It is history from the start, so it can be
+  dismissed. Its detail gives the cause, how long the device had run and how many crashes there
+  have been. A hang names what stopped first, and says HANG alone where everything stopped within a
+  second, which does not tell.
 
 ## Messages as built
 

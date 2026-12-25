@@ -33,8 +33,9 @@ until the feature set is complete, because profiling an incomplete firmware pric
   addresses; that the fourth crash within 5 minutes of the last waits 10 s, dark, and the reset
   button ends the wait; that powering off logs no crash at the next start; and, with the normal
   build, that a day's use, a first start on erased settings, a pairing and a long sleep of the
-  screen cause no restart. Stack overflow has no test there. Nothing on the screens says that the
-  device restarted after a crash; an entry in the Events drawer would need a design.
+  screen cause no restart. Stack overflow has no test there. The start after each crash
+  should also tell of it in a notice and in the Events drawer (`DECISIONS.md` 49), with the cause the
+  log gives.
 
 - Simulate several boards on the host, the next step (owner, 2026-10-03). The plan is the
   owner's doc "Simulating several boards"

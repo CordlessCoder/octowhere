@@ -300,3 +300,9 @@ Recorded 2026-09-26. These override the hand-off where they differ.
     member's call for help, since someone may be hurt. These are the agent's own choices, which the
     owner has not reviewed: it rings at MEDIUM then, and the SOUND screen says `HELP CALLS STILL RING`
     beside OFF. The design has not seen it, and it has not run on a board.
+49. **A restart after a crash is an event** (owner, 2026-12-25). The device says so in a notice over
+    the clock, once the start-up is over and the clock has built up, and the event stays in the
+    drawer until dismissed. It is `ORANGE`, since the crash is over and `RED` is for a fault under
+    way, and makes no sound, since the start-up has just made its own. The owner chose this from
+    renders, over an entry in white with no notice. The design has not seen it, and it has not run on a
+    board.

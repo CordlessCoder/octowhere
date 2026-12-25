@@ -207,6 +207,10 @@ const SECTIONS: &[(&str, &[(&str, &str)])] = &[
             ("events-toast-recovering-clock", "TOAST / RECOVERING"),
             ("events-toast-woke", "TOAST / WOKE"),
             ("events-aod-unread", "ALWAYS ON / UNREAD"),
+            ("events-toast-restarted", "TOAST / RESTARTED"),
+            ("events-drawer-restarted", "EVENTS / RESTARTED"),
+            ("events-detail-restarted-panic", "DEVICE / PANIC"),
+            ("events-detail-restarted-hang", "DEVICE / HANG"),
         ],
     ),
     (

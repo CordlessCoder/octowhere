@@ -253,6 +253,7 @@ async fn async_main(spawner: Spawner) {
     let mut store = unsafe { Store::new(esp_storage::FlashStorage::new(peripherals.FLASH), seed) };
     let saved = store.load();
     let last_crash = recovery::keep(&mut store, crash);
+    let restarted_from = last_crash.as_ref().and_then(recovery::Last::told);
     // The ADC's noise makes the RNG truly random, which the mesh's keys and nonces need. It
     // stays on.
     static TRNG_SOURCE: StaticCell<esp_hal::rng::TrngSource<'static>> = StaticCell::new();
@@ -315,6 +316,9 @@ async fn async_main(spawner: Spawner) {
         ..PeripheralState::default()
     });
     stage.use_raster(raster);
+    if let Some(crash) = restarted_from {
+        stage.restarted_from(crash);
+    }
     stage.use_messages(psram_messages());
     mesh::lend_messages(psram_messages());
     let parts = Parts {

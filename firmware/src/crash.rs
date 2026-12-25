@@ -72,6 +72,16 @@ impl Part {
     }
 }
 
+/// What stopped in a hang.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Stopped {
+    /// A part was never heard from.
+    StartUp,
+    Part(Part),
+    /// A radio operation did not end.
+    Radio,
+}
+
 /// How the last run ended, as far as the reset's reason tells.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Ended {
@@ -270,6 +280,29 @@ impl Record {
         Some(self.words[RADIO]).filter(|&at| at != 0)
     }
 
+    /// What stopped first in a hang. `None` where everything stopped at once, which does not tell.
+    pub fn stopped(&self) -> Option<Stopped> {
+        let end = self.uptime_ms();
+        let mut first = (end, None);
+        for part in Part::ALL {
+            let Some(at) = self.heard(part) else {
+                return Some(Stopped::StartUp);
+            };
+            if at < first.0 {
+                first = (at, Some(Stopped::Part(part)));
+            }
+        }
+        if let Some(at) = self.radio()
+            && end.saturating_sub(at) >= RADIO_STUCK_MS
+            && at < first.0
+        {
+            first = (at, Some(Stopped::Radio));
+        }
+        first
+            .1
+            .filter(|_| end.saturating_sub(first.0) >= TOGETHER_MS)
+    }
+
     /// The return addresses, innermost first.
     pub fn trace(&self) -> &[u32] {
         &self.words[TRACE_AT..][..(self.words[TRACE_LEN] as usize).min(TRACE)]
@@ -338,6 +371,10 @@ pub struct Pulse {
     heard: u32,
     radio_since: Option<u32>,
 }
+
+/// Parts last heard from within this of each other stopped together: at rest they report about
+/// four times a second.
+const TOGETHER_MS: u32 = 1_000;
 
 /// A radio operation waits for the I2C bus and sends for half a second at the most.
 const RADIO_STUCK_MS: u32 = 10_000;

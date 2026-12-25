@@ -199,7 +199,8 @@ seconds after the last of them stops.
 
 Either leaves a record in memory that a restart does not clear, and the next start stores it in
 flash. The log shows the last crash a few seconds into every start: what it was, when, and the
-addresses it came from. A device that keeps crashing waits longer between restarts, up to five
+addresses it came from. The start after a crash also shows a notice, and an entry in Events gives
+the cause and how many crashes there have been. A device that keeps crashing waits longer between restarts, up to five
 minutes, until it has run for five or someone resets it. [`crash.rs`](../firmware/src/crash.rs) has
 the rules, and [`recovery.rs`](../firmware/src/recovery.rs) the board's side.
 

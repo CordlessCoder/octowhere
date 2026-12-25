@@ -12,7 +12,7 @@ use super::{
 use crate::{
     chrome::{self, Color},
     ui::{
-        events::{CallState, Event, FAULT_RESETS, Gnss, Kind},
+        events::{CallState, Cause, Event, FAULT_RESETS, Gnss, Kind, Stopped},
         gesture::Micros,
         group::{
             layout::{Align, Face, Line, List, format, rect, upper},
@@ -120,6 +120,19 @@ pub fn look(event: &Event, context: &Context) -> Look {
                 format(format_args!("Charge this device soon.")),
             ],
             toast: format(format_args!("Charge this device soon.")),
+            hint: "VIEW EVENT",
+        },
+        Kind::Restarted(_) => Look {
+            state: "AFTER A CRASH",
+            state_color: chrome::ORANGE,
+            title: format(format_args!("RESTARTED")),
+            color: chrome::ORANGE,
+            symbol: Symbol::Alert,
+            lines: [
+                format(format_args!("The device crashed and")),
+                format(format_args!("started again by itself.")),
+            ],
+            toast: format(format_args!("The device crashed and restarted.")),
             hint: "VIEW EVENT",
         },
         Kind::Help(call) => {
@@ -657,7 +670,8 @@ pub fn dismiss_button(event: &Event) -> Option<Rectangle> {
         | Kind::Messages { .. }
         | Kind::Delivery { .. }
         | Kind::Member { .. }
-        | Kind::Battery { .. } => Some(FOOTER),
+        | Kind::Battery { .. }
+        | Kind::Restarted(_) => Some(FOOTER),
         Kind::Help(call) => (call.state != CallState::Open).then_some(FOOTER),
         Kind::Removal(_) | Kind::Removed { .. } => None,
     }
@@ -675,6 +689,7 @@ pub fn detail(list: &mut List, event: &Event, context: &Context) {
         Kind::Gnss(Gnss::Fault { .. }) => ("GNSS", "EVENT / ACTIVE"),
         Kind::Gnss(Gnss::Responding) => ("GNSS", "EVENT / RESOLVED"),
         Kind::Battery { .. } => ("BATTERY", "EVENT / LOW"),
+        Kind::Restarted(_) => ("DEVICE", "EVENT / AFTER A CRASH"),
         Kind::Help(call) => (
             "HELP",
             match call.state {
@@ -810,6 +825,45 @@ pub fn detail(list: &mut List, event: &Event, context: &Context) {
         | Kind::Member { .. }
         | Kind::Battery { .. } => {
             parts::prose(list, &[&look.lines[0], &look.lines[1]], 199);
+            parts::button(list, FOOTER, "DISMISS", true);
+        }
+        Kind::Restarted(crash) => {
+            let cause = match crash.cause {
+                Cause::Panic(core) => format(format_args!("PANIC / CORE {core}")),
+                Cause::Hang(None) => format(format_args!("HANG")),
+                Cause::Hang(Some(stopped)) => format(format_args!(
+                    "HANG / {}",
+                    match stopped {
+                        Stopped::StartUp => "START-UP",
+                        Stopped::Frames => "FRAMES",
+                        Stopped::Display => "DISPLAY",
+                        Stopped::Sensors => "SENSORS",
+                        Stopped::Radio => "RADIO",
+                    }
+                )),
+            };
+            let minutes = crash.ran / 60;
+            let ran = match minutes {
+                0 => format(format_args!("UNDER 1 MIN")),
+                1..60 => format(format_args!("{minutes} MIN")),
+                _ => format(format_args!("{} H {:02} MIN", minutes / 60, minutes % 60)),
+            };
+            parts::prose(
+                list,
+                &[
+                    "Some messages may be missing.",
+                    "Members in reach send them back.",
+                ],
+                199,
+            );
+            parts::figures(
+                list,
+                &[
+                    ("CAUSE", &cause),
+                    ("HAD RUN FOR", &ran),
+                    ("CRASHES SO FAR", &format(format_args!("{}", crash.count))),
+                ],
+            );
             parts::button(list, FOOTER, "DISMISS", true);
         }
         // Drawn by their own screens above.

@@ -1,4 +1,6 @@
-use crate::crash::{Cause, Ended, MESSAGE, Memory, Part, Pulse, Record, TRACE, hold_seconds};
+use crate::crash::{
+    Cause, Ended, MESSAGE, Memory, Part, Pulse, Record, Stopped, TRACE, hold_seconds,
+};
 
 const BUILD: u32 = 0x1234_5678;
 const MINUTE: u32 = 60_000;
@@ -93,6 +95,50 @@ fn the_watchdog_leaves_when_each_part_was_last_heard() {
     assert_eq!(record.heard(Part::Display), None);
     assert_eq!(record.heard(Part::Sensors), Some(9_000));
     assert_eq!(record.radio(), Some(2_000));
+}
+
+/// What stopped, when the frames, the display and the sensors were last heard at `parts`.
+fn stopped(parts: [u32; 3], radio: Option<u32>) -> Option<Stopped> {
+    let memory = Memory::new();
+    memory.start(Ended::Outside, BUILD);
+    for (part, at) in Part::ALL.into_iter().zip(parts) {
+        memory.heard(part, at);
+    }
+    memory.radio(radio);
+    let (record, _) = memory.start(Ended::Watchdog, BUILD);
+    record.unwrap().stopped()
+}
+
+#[test]
+fn a_hang_names_what_stopped_first() {
+    // The frames wait for the display, so they stop just after it.
+    assert_eq!(
+        stopped([60_005, 60_000, 74_800], None),
+        Some(Stopped::Part(Part::Display))
+    );
+    assert_eq!(
+        stopped([74_900, 74_910, 60_000], Some(74_000)),
+        Some(Stopped::Part(Part::Sensors))
+    );
+    assert_eq!(
+        stopped([84_900, 84_910, 84_700], Some(60_000)),
+        Some(Stopped::Radio)
+    );
+    // The sensors wait for a radio that holds the bus.
+    assert_eq!(
+        stopped([84_900, 84_910, 60_200], Some(60_000)),
+        Some(Stopped::Radio)
+    );
+}
+
+#[test]
+fn a_hang_that_stopped_everything_at_once_names_nothing() {
+    assert_eq!(stopped([60_000, 60_005, 59_800], Some(59_900)), None);
+}
+
+#[test]
+fn a_hang_before_every_part_ran_was_in_the_start_up() {
+    assert_eq!(stopped([9_000, 9_005, 0], None), Some(Stopped::StartUp));
 }
 
 #[test]

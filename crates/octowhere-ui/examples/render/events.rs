@@ -6,6 +6,7 @@ use embedded_graphics::prelude::Point;
 use octowhere_ui::{
     chrome::FB,
     ui::{
+        events::{Cause, Crash, Stopped},
         rest::{AlwaysOn, Timeout},
         screens::{Gnss, GnssHealth, PeripheralState, Screen},
         stage::{Sensors, Stage},
@@ -76,6 +77,14 @@ fn history() -> Driver<'static> {
     driver.wait(180 * SECOND);
     health(&mut driver, true, 3, false);
     driver.wait(11 * SECOND);
+    driver
+}
+
+/// The clock once the start-up after `crash` is over.
+fn restarted(crash: Crash) -> Driver<'static> {
+    let mut driver = awake();
+    driver.stage.restarted_from(crash);
+    driver.wait(SECOND);
     driver
 }
 
@@ -159,6 +168,27 @@ pub fn frames() -> Vec<(String, Box<FB>)> {
     snap(&mut frames, "events-toast-woke", &resting);
     resting.wait(6 * SECOND);
     snap(&mut frames, "events-aod-unread", &resting);
+
+    let mut panicked = restarted(Crash {
+        cause: Cause::Panic(0),
+        ran: 7_990,
+        count: 1,
+    });
+    snap(&mut frames, "events-toast-restarted", &panicked);
+    panicked.wait(5 * SECOND);
+    open_drawer(&mut panicked);
+    snap(&mut frames, "events-drawer-restarted", &panicked);
+    tap(&mut panicked, 233, 170);
+    snap(&mut frames, "events-detail-restarted-panic", &panicked);
+
+    let mut hung = restarted(Crash {
+        cause: Cause::Hang(Some(Stopped::StartUp)),
+        ran: 9,
+        count: 12,
+    });
+    open_drawer(&mut hung);
+    tap(&mut hung, 233, 170);
+    snap(&mut frames, "events-detail-restarted-hang", &hung);
 
     frames
 }

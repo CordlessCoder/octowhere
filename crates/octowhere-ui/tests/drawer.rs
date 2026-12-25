@@ -9,11 +9,12 @@ use octowhere_ui::{
     chrome::FB,
     ui::{
         drawer::{Child, Root},
-        events::{Gnss, Kind},
+        events::{Cause, Crash, Gnss, Kind},
         rest::{self, AlwaysOn, Rest, Timeout},
         screens::{Gnss as Reading, GnssHealth, PeripheralState, Screen},
         second::Page,
         stage::{Input, Sensors, Stage, Update},
+        startup::{Outcome, Part},
     },
 };
 use octowhere_ui_script::Driver;
@@ -64,6 +65,41 @@ fn tap(driver: &mut Driver, x: i32, y: i32) {
 
 fn child(driver: &Driver) -> Option<Child> {
     driver.stage.drawer().and_then(|drawer| drawer.child())
+}
+
+#[test]
+fn a_restart_after_a_crash_is_told_of_once_the_clock_has_built() {
+    let crash = Crash {
+        cause: Cause::Panic(1),
+        ran: 7_990,
+        count: 2,
+    };
+    let mut driver = Driver::starting();
+    driver.stage.restarted_from(crash);
+    for part in Part::ALL {
+        driver.boot(part, Outcome::Answered);
+    }
+    while driver.stage.starting_up() {
+        assert_eq!(driver.stage.toast(), None);
+        driver.step(Input::default());
+    }
+    assert_eq!(driver.stage.toast(), None, "the clock builds first");
+    let mut sounds = 0;
+    let until = driver.now() + SECOND;
+    while driver.now() < until {
+        sounds += u32::from(driver.step(Input::default()).sound.is_some());
+    }
+    assert_eq!(sounds, 0, "the start-up has rung");
+    let id = driver.stage.toast().expect("the restart is told");
+    assert_eq!(
+        driver.stage.events().get(id).unwrap().kind,
+        Kind::Restarted(crash)
+    );
+    tap(&mut driver, 233, 360);
+    assert_eq!(child(&driver), Some(Child::Event(id)));
+    // DISMISS.
+    tap(&mut driver, 233, 426);
+    assert_eq!(driver.stage.events().len(), 0);
 }
 
 #[test]

@@ -675,6 +675,8 @@ A crash restarts the board (owner, 2026-12-25). `firmware/src/recovery.rs` has t
   count of every crash. Only the last is kept, and clearing the settings leaves it. `report_task`
   logs it 5 s into every start as `[CRASH]`, so opening a board's serial port is enough to read it.
   Its addresses belong to the build it names, the first four bytes of the ELF's SHA-256.
+- The start after a crash also tells the user, as an event (`Stage::restarted_from`,
+  `DECISIONS.md` 49). `Record::stopped` works out what a hang names there.
 - The first three crashes in a row restart at once. The fourth waits 10 s before starting, the
   fifth 60 s, and each after that 300 s, with the panel dark. A run of 5 minutes ends the row, and
   so does a reset by the power, the button or USB.

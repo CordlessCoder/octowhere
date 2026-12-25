@@ -531,7 +531,7 @@ nothing but their kind.
   comes back into range, or whose device restarts. It carries no position. The caller's position
   goes in its packets as ever, which keep room for it beside the call. Nothing sends a call ahead of older messages waiting.
 - **Storage.** Messages are held in PSRAM and lost at a restart, to begin with. A restarted
-  node gets the horizon's messages back from its neighbours, but not which it had read. The
+  node gets the horizon's messages back from its neighbours, and knows from flash which it had read. The
   store holds the newest 256; a node holding that many takes no message older than all of them,
   so every node keeps the same ones. The sequence number is kept in flash (see "Private
   messages").

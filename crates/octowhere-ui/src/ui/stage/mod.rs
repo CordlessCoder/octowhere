@@ -329,6 +329,8 @@ pub struct Stage {
     messages: Option<&'static mut MessagesView>,
     /// The messages changed since the events last followed them.
     messages_changed: bool,
+    /// The crash this device restarted from, until the user is told.
+    crash: Option<events::Crash>,
     /// A draft kept while the drawer is closed.
     kept_draft: Option<drawer::Draft>,
     /// The last sound, and when it rang.
@@ -447,6 +449,7 @@ impl Stage {
             true_heading: None,
             messages: None,
             messages_changed: false,
+            crash: None,
             kept_draft: None,
             rung: None,
             pairing_rung: 0,
@@ -527,6 +530,12 @@ impl Stage {
     pub fn use_messages(&mut self, messages: &'static mut MessagesView) {
         self.messages = Some(messages);
         self.messages_changed = true;
+    }
+
+    /// Tells the user that this device restarted from `crash`, once the start-up is over and the
+    /// clock has built up.
+    pub fn restarted_from(&mut self, crash: events::Crash) {
+        self.crash = Some(crash);
     }
 
     /// Lets `write` change the messages where the stage keeps them; it returns whether it did.
@@ -934,6 +943,14 @@ impl Stage {
                 self.ring_event(id, now, &mut update);
                 self.announce(id, now, &mut update);
             }
+        }
+        if self.startup.is_none()
+            && self.cut.is_none()
+            && let Some(crash) = self.crash.take()
+            && let Some(id) = self.events.restarted(crash, now)
+        {
+            self.ring_event(id, now, &mut update);
+            self.announce(id, now, &mut update);
         }
         let messages_changed = core::mem::take(&mut self.messages_changed);
         if messages_changed && let Some(messages) = self.messages.as_deref() {

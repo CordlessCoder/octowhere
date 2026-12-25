@@ -53,6 +53,8 @@ not start.
       `StuckSensors` and `StuckRadio` restart within 25 s. The last needs B in the group.
 - [ ] Each next start logs the right cause, core and time, and addresses that `addr2line` finds with
       this ELF.
+- [ ] Each next start shows the orange RESTARTED notice once the clock is up. Its entry in Events
+      names the same cause as the log, and a normal start shows neither.
 - [ ] Four crashes in a row: the fourth start waits 10 s, dark, and the reset button ends the wait.
 - [ ] After a crash B is still in the group and has its settings.
 - [ ] Powering off logs no crash at the next start.

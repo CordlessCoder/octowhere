@@ -23,10 +23,12 @@ use esp_hal::{
     time::{Duration, Instant},
 };
 use octowhere::{
-    crash::{self, Cause, MESSAGE, Memory, Part, Pulse, Record},
+    crash::{self, Cause, MESSAGE, Memory, Part, Pulse, Record, Stopped},
     settings::Store,
     tz,
 };
+
+use octowhere_ui::ui::events;
 
 use crate::PSRAM_HEAP;
 
@@ -189,6 +191,28 @@ pub fn keep(
         count,
         fresh: true,
     })
+}
+
+impl Last {
+    /// What the screens tell of it, if it ended the run before this one.
+    pub fn told(&self) -> Option<events::Crash> {
+        self.fresh.then(|| events::Crash {
+            cause: match self.record.cause() {
+                Cause::Panic(core) => events::Cause::Panic(core),
+                Cause::Hang => {
+                    events::Cause::Hang(self.record.stopped().map(|first| match first {
+                        Stopped::StartUp => events::Stopped::StartUp,
+                        Stopped::Part(Part::Frames) => events::Stopped::Frames,
+                        Stopped::Part(Part::Display) => events::Stopped::Display,
+                        Stopped::Part(Part::Sensors) => events::Stopped::Sensors,
+                        Stopped::Radio => events::Stopped::Radio,
+                    }))
+                }
+            },
+            ran: self.record.uptime_ms() / 1_000,
+            count: self.count,
+        })
+    }
 }
 
 /// Logs the last crash at every start, for a log read long after it.

@@ -34,7 +34,8 @@ impl Stage {
     }
 
     /// Rings for event `id`, as [`announce`](Self::announce) shows it. A receiver being reset, or
-    /// answering again, is not worth a sound, nor is a message in the conversation on the screen.
+    /// answering again, is not worth a sound, nor is a message in the conversation on the screen,
+    /// nor a restart, which the start-up has just sounded.
     pub(super) fn ring_event(&mut self, id: events::Id, now: Micros, update: &mut Update) {
         if self.startup.is_some() || self.power_off.is_some() {
             return;
@@ -53,7 +54,10 @@ impl Stage {
                 Thread::Group => Cue::GroupMessage,
                 Thread::Member(..) => Cue::PrivateMessage,
             },
-            Some(Kind::Gnss(_) | Kind::Messages { .. } | Kind::Delivery { .. }) | None => return,
+            Some(
+                Kind::Gnss(_) | Kind::Messages { .. } | Kind::Delivery { .. } | Kind::Restarted(_),
+            )
+            | None => return,
         };
         self.ring(cue, now, update);
     }
