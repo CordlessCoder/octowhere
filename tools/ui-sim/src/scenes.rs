@@ -201,6 +201,12 @@ pub const SCENES: &[Scene] = &[
         captioned: true,
     },
     Scene {
+        name: "onward",
+        about: "the start-up, each face going to the always-on face, a conversation and a pairing opened a tap at a time, the code landing, and a slide let go short",
+        run: onward,
+        captioned: true,
+    },
+    Scene {
         name: "tour",
         about: "every screen and state, slowly: the start-up, the clock, the battery, the compass, settings, the always-on face and a demonstrated failure",
         run: tour,
@@ -1423,6 +1429,59 @@ fn wake(driver: &mut Driver) {
     }
 }
 
+/// The start-up's cuts, the way to rest, and what opens from a tap below the first screen.
+fn onward(driver: &mut Driver) {
+    boot(driver, &ANSWERING);
+    say("START-UP. EACH PART THAT ANSWERS LIGHTS ITS ROW.");
+    driver.wait(ms(5_900));
+
+    grouped_resting(driver, false, AlwaysOn::Dim);
+    driver.wait(ms(900));
+    say("TO REST, THE BAND BREAKS UP INTO THE ALWAYS-ON FACE.");
+    for _ in 0..2 {
+        wake_again(driver);
+        page_right(driver, ms(250));
+        driver.wait(ms(900));
+    }
+    wake_again(driver);
+
+    grouped_resting(driver, true, AlwaysOn::Dim);
+    driver.wait(ms(900));
+    say("IN EVENTS AND MESSAGES, A TAP TAKES THE PANEL TOO.");
+    driver.swipe(Point::new(233, 430), Point::new(233, 120), ms(250));
+    driver.wait(ms(800));
+    page_left(driver, ms(250));
+    driver.wait(ms(800));
+    for y in [165, 260] {
+        slow_tap(driver, 233, y);
+        driver.wait(ms(1_000));
+        slow_tap(driver, 233, 25);
+        driver.wait(ms(900));
+    }
+    driver.swipe(Point::new(233, 60), Point::new(233, 400), ms(250));
+    driver.wait(ms(1_000));
+
+    say("SO DO THE GROUP'S SCREENS.");
+    drop_settings(driver, ms(250));
+    driver.wait(ms(700));
+    page_left(driver, ms(250));
+    driver.wait(ms(700));
+    for (x, y) in [(233, 190), (307, 353), (156, 353)] {
+        slow_tap(driver, x, y);
+        driver.wait(ms(800));
+    }
+    say("A LIGHT RUNS WHILE IT SEARCHES.");
+    slow_tap(driver, 233, 353);
+    driver.wait(ms(4_000));
+    say("THE CODE TO COMPARE LANDS.");
+    slow_tap(driver, 233, 230);
+    until(driver, |phase| matches!(phase, Phase::Compare { .. }));
+    driver.wait(ms(2_000));
+    say("A SLIDE LET GO SHORT SNAPS BACK IN CUTS.");
+    driver.swipe(Point::new(149, 353), Point::new(260, 353), ms(400));
+    driver.wait(ms(1_200));
+}
+
 /// Drags the settings down over the face.
 fn drop_settings(driver: &mut Driver, over: Micros) {
     driver.swipe(Point::new(233, 80), Point::new(233, 420), over);
@@ -1482,7 +1541,7 @@ fn removal(driver: &mut Driver) {
     driver.wait(ms(800));
     slow_tap(driver, 233, 353);
     driver.wait(ms(1_200));
-    say("A SLIDE SHORT OF THE END EASES BACK AND ASKS NOTHING.");
+    say("A SLIDE SHORT OF THE END SNAPS BACK AND ASKS NOTHING.");
     driver.swipe(Point::new(110, 372), Point::new(230, 372), ms(500));
     driver.wait(ms(800));
     say("TO THE END, IT STARTS THE GROUP CHANGE AND COUNTS DOWN TO THE SWITCH.");
