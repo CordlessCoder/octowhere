@@ -288,6 +288,39 @@ fn a_call_ends_when_its_caller_says_so_and_only_then_can_be_dismissed() {
     assert!(matches!(kind, Some(Kind::Help(call)) if call.state == CallState::Lapsed));
 }
 
+/// A call can come before its caller's record. Learning whose device called neither tells of it
+/// again nor ends it.
+#[test]
+fn a_call_whose_caller_is_known_only_later_stays_one_event() {
+    let mut driver = grouped();
+    let now = driver.now();
+    let group = mesh(&mut driver).view().group.unwrap();
+    let member = *group.member(2).unwrap();
+    let message = mesh(&mut driver).call(2, true, 0, now);
+    let peer = |driver: &mut Driver, device, name| {
+        mesh(driver).change_messages(|messages| {
+            messages.get_mut(message).unwrap().set_peer(device, name);
+        });
+    };
+    peer(&mut driver, [0; 8], member.name);
+    driver.wait(SECOND);
+    let id = driver.stage.toast().expect("a notice");
+    let told = driver.stage.events().get(id).unwrap().at;
+    peer(&mut driver, member.device, member.name);
+    driver.wait(SECOND);
+    let calls = (driver.stage.events().ordered()).filter(|event| event.calls());
+    assert_eq!(calls.count(), 1);
+    let event = driver.stage.events().get(id).unwrap();
+    assert_eq!(event.at, told);
+    assert!(matches!(event.kind, Kind::Help(call)
+        if call.state == CallState::Open && call.device == member.device));
+    let now = driver.now();
+    mesh(&mut driver).call(2, false, 0, now);
+    driver.wait(SECOND);
+    let kind = driver.stage.events().get(id).map(|event| event.kind);
+    assert!(matches!(kind, Some(Kind::Help(call)) if call.state == CallState::Over));
+}
+
 /// The caller sees an answer as it comes: the page gives way to its notice.
 #[test]
 fn an_answer_shows_over_an_open_call_and_waits_behind_the_slide_that_calls() {

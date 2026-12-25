@@ -92,6 +92,14 @@ pub struct Call {
     pub state: CallState,
 }
 
+impl Call {
+    /// Whether `message` is from this call's caller. The message that made the call is, though
+    /// the caller's device may not have been known when it came.
+    fn is_of(&self, message: &MessageView) -> bool {
+        message.id == self.message || (message.from, message.peer) == (self.id, self.device)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum CallState {
     Open,
@@ -605,8 +613,7 @@ impl Events {
             let (id, Kind::Help(call)) = (self.list[i].id, self.list[i].kind) else {
                 continue;
             };
-            let same =
-                |message: &&MessageView| (message.from, message.peer) == (call.id, call.device);
+            let same = |message: &&MessageView| call.is_of(message);
             if call.state != CallState::Open || messages.calls().any(|open| same(&open)) {
                 continue;
             }
@@ -634,13 +641,14 @@ impl Events {
                 state: CallState::Open,
             };
             let held = self.list.iter().find_map(|event| match event.kind {
-                Kind::Help(held) if (held.id, held.device) == (call.id, call.device) => {
-                    Some(event.id)
-                }
+                Kind::Help(held) if held.is_of(open) => Some((event.id, held.message)),
                 _ => None,
             });
             let news = match held {
-                Some(id) => self.change(id, Kind::Help(call), true, now),
+                // The same call, whose caller's device may only be known now, is no news.
+                Some((id, message)) => {
+                    self.change(id, Kind::Help(call), message != call.message, now)
+                }
                 // Past the bound the orange arc and the conversation still tell of it.
                 None if self.list.iter().filter(|event| event.calls()).count() < CALLS => {
                     self.add(Kind::Help(call), true, now)
