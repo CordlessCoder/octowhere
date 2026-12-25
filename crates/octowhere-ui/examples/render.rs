@@ -227,21 +227,14 @@ fn main() {
     }
     frames.push(("clock-swiping".into(), swiping));
 
-    // Partway through the entry fades: the ring is in, the icon arriving, the dial not yet.
+    // On waking, the calibration's ring closing into the dial.
     let mut entering = stage_at(Screen::Compass, calibrated, 150_000);
     entering.step(Input {
         now: 150_001,
         ..Input::default()
     });
     frames.push(("compass-entering".into(), entering));
-    // Halfway through the dial's sweep.
-    let mut sweeping = stage_at(Screen::Compass, calibrated, 275_000);
-    sweeping.step(Input {
-        now: 275_001,
-        ..Input::default()
-    });
-    frames.push(("compass-sweeping".into(), sweeping));
-    // Dragged a third of the way to the next page, where the accents have nearly faded.
+    // Dragged a third of the way to the next page.
     let mut swiping = stage(Screen::Compass, calibrated);
     for (step, x) in [400, 340, 280, 245].into_iter().enumerate() {
         swiping.step(Input {
@@ -397,6 +390,7 @@ fn settings_frames() -> Vec<(String, Stage)> {
     let mut confirmed = start();
     confirmed.key(Key::Long);
     confirmed.swipe(Point::new(90, 258), Point::new(420, 258), 300_000);
+    confirmed.wait(100_000);
     frames.push(("power-off-confirmed".into(), confirmed.stage));
     let chooser = |steps: i32| {
         let mut driver = open();

@@ -76,7 +76,6 @@ const SECTIONS: &[(&str, &[(&str, &str)])] = &[
             ("compass-interference-350", "INTERFERENCE / 350"),
             ("compass-no-data", "NO DATA"),
             ("compass-entering", "ENTERING"),
-            ("compass-sweeping", "ENTERING / SWEEP"),
             ("compass-swiping", "SWIPING"),
         ],
     ),
@@ -85,7 +84,7 @@ const SECTIONS: &[(&str, &[(&str, &str)])] = &[
         &[
             ("panel-pulling", "PULLING DOWN"),
             ("panel-rest", "OVERVIEW / 1"),
-            ("panel-scrolling", "OVERVIEW / SCROLLING"),
+            ("panel-scrolling", "OVERVIEW / CHANGING PAGE"),
             ("panel-end", "OVERVIEW / 2"),
             ("picker-offset", "ZONE / OFFSET"),
             ("picker-zone", "ZONE / PICKER"),
