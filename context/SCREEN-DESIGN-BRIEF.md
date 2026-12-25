@@ -800,12 +800,17 @@ frame skips a picture rather than stretching the sequence.
   pass. The band is whole at 133, the icon shows from 167, and the small text fills in until 333.
   Without a zone the digits turn to dashes as the band closes, since the clock face withholds the
   time the always-on face shows in UTC.
-- **To the always-on face.** The same steps the other way, over whatever showed: the band whole
-  about the minutes, then columns, spread blocks, the blocks alone, and the always-on face from
-  167 ms. Its digits stand still from the first cut. The level stays until the last, then drops to
-  the always-on face's, and the screen counts as resting from the first, so a wake goes ahead at
-  once. A clock that is stopped or cannot be read
-  goes in one cut.
+- **To the always-on face.** Each screen leaves by its own shapes, its way in played backwards. The
+  clock's band is whole about the minutes, then columns, spread blocks and the blocks alone, until
+  167 ms, and its digits stand still from the first cut. The compass's dial runs out to long ticks
+  and then to its ring, the slab breaks up as the digits come as outlines, and its blocks are lit
+  in the slab's colour until 133; one still calibrating starts at the slab, since its ring is not
+  whole. The members' ring closes over them and leaves the always-on face outside it, until 200.
+  The settings go up behind their `VIOLET` slab and the drawer down behind its `WHITE` one, in the
+  five cuts of a page change. The level stays until the last cut, then drops to the always-on
+  face's, and the screen counts as resting from the first, so a wake goes ahead at once. From a
+  clock that is stopped or cannot be read, a compass with a fault, the help page and the power-off
+  confirmation it is one cut.
 - **The other faces on waking.** The members open from the middle (`ui/motion/scan.rs`): a ring of
   `PURPLE` blocks grows to the glass's edge in 200 ms, with the face inside it from 100. The
   compass's ring stands whole and closes into the dial, as after a calibration; one still
@@ -851,8 +856,8 @@ contact goes to it, except on the pairing's tick, where the first tap only shows
 redraw the panel in full at each cut; the board's frame time for that has not been measured.
 
 The `ui-sim` scene `motion` plays them (`--record motion <out>`), and `wake` each face waking from
-the always-on face and from dark, and `onward` the start-up, the way to rest and what opens below
-the first screens.
+the always-on face and from dark, `to-rest` each screen going to the always-on face, and `onward`
+the start-up and what opens below the first screens.
 
 ## Start-up as built
 
@@ -1072,7 +1077,7 @@ show it with a 15 s timeout. Where the build differs from the spec or interprets
   panel gets its display-off and sleep commands. A touch in the dim, or as it darkens, fades back up
   over 250 ms. A wake from the always-on face or dark comes up at full level at once, since the
   face builds in (owner, 2026-12-25); it faded too before. On the way to the
-  always-on face, where the spec has one cut, the clock's band breaks up into it ("Motion in cuts,
+  always-on face, where the spec has one cut, each screen leaves in its own shapes ("Motion in cuts,
   as built").
 - **The dim** lasts 5 s from its start, fade included, then the always-on face or the fade to
   off.
