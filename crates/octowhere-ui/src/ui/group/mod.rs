@@ -70,6 +70,8 @@ const COUNT_SLAB: Rectangle = rect(94, 259, 372, 335);
 const PROGRESS_SLAB: Rectangle = rect(94, 282, 372, 360);
 const BAR: Rectangle = rect(106, 345, 360, 353);
 const COVER: &str = "COVER RETURNS TO CLOCK";
+/// Under a finished pairing, the first moment there is a group to call.
+const HELP: &str = "HOLD POWER KEY TO CALL FOR HELP";
 /// A packet this recent from a member makes it a direct neighbour: seven rounds.
 const NEIGHBOUR: i64 = octowhere_mesh::table::NEIGHBOUR_ROUNDS * octowhere_mesh::schedule::ROUND_US;
 
@@ -2609,7 +2611,7 @@ fn finished(
                 ],
             );
             finished_actions(list, another);
-            footer(list, COVER);
+            footer(list, HELP);
         }
         Done::Joined {
             id,
@@ -2626,7 +2628,7 @@ fn finished(
                 ],
             );
             action(list, "VIEW GROUP", ACTION);
-            footer(list, COVER);
+            footer(list, HELP);
         }
         Done::Added { id, returning } => {
             let word = if returning { "RESTORED" } else { "ADDED" };
@@ -2669,7 +2671,7 @@ fn member_done(
         chrome::GRAY,
     );
     finished_actions(list, another);
-    footer(list, COVER);
+    footer(list, HELP);
 }
 
 /// The time left before `until`, as minutes and seconds, changing as it ticks.

@@ -136,6 +136,11 @@ fn a_member_added_offers_another_while_the_group_has_room() {
     });
     driver.wait(1_000_000);
     assert!(shows(&driver, "ADD ANOTHER"), "{:?}", shown(&driver));
+    assert!(
+        shows(&driver, "HOLD POWER KEY TO CALL FOR HELP"),
+        "{:?}",
+        shown(&driver)
+    );
     tap(&mut driver, 233, 328);
     assert_eq!(view(&driver).sessions, 2);
     assert_eq!(phase(&driver), Some(Phase::Searching));
