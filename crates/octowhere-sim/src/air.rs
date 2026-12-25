@@ -177,6 +177,31 @@ mod tests {
     }
 
     #[test]
+    fn a_packet_taken_says_who_heard_it() {
+        let mut air = Paced::new(3, true, crate::UTC0_S, 100);
+        air.set_reach(0, 2, Reach::None);
+        air.sim.record(true);
+        for n in 0..3 {
+            air.sense(n, Some(position(n)), true);
+        }
+        let mut heard = Vec::new();
+        for _ in 0..60 {
+            air.sim.run_for(1);
+            let taken = air.sim.take_recorded();
+            heard.extend(
+                taken
+                    .iter()
+                    .filter(|sent| sent.sender == 0)
+                    .map(|sent| sent.heard),
+            );
+        }
+        assert!(heard.contains(&0b010), "{heard:?}");
+        assert!(heard.iter().all(|heard| heard & 0b101 == 0), "{heard:?}");
+        let last = air.sim.take_recorded();
+        assert!(last.is_empty(), "each is taken once: {last:?}");
+    }
+
+    #[test]
     fn a_click_steps_a_link_round() {
         let air = Paced::new(2, true, crate::UTC0_S, 100);
         let mut reach = air.reach(0, 1);

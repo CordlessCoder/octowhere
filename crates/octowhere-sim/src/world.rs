@@ -113,6 +113,8 @@ pub struct Transmission {
     pub start: Micros,
     pub end: Micros,
     pub bytes: Vec<u8>,
+    /// The nodes that heard it whole, a bit each by number, once it has ended.
+    pub heard: u32,
 }
 
 pub struct World {
@@ -241,6 +243,7 @@ impl World {
             start: now,
             end,
             bytes: bytes.to_vec(),
+            heard: 0,
         };
         if let Some(recorded) = self.recorded.borrow_mut().as_mut() {
             recorded.push(sent.clone());
@@ -257,6 +260,7 @@ impl World {
             return;
         };
         let links = self.links.borrow();
+        let mut heard = 0;
         let mut nodes = self.nodes.borrow_mut();
         nodes[node].radio.mode = Mode::Standby;
         for (to, receiver) in nodes.iter_mut().enumerate() {
@@ -283,6 +287,7 @@ impl World {
             if drowned || self.rng.borrow_mut().unit() < link.loss {
                 continue;
             }
+            heard |= 1 << to;
             let mut payload = [0; RECEIVED_MAX];
             payload[..sent.bytes.len()].copy_from_slice(&sent.bytes);
             radio.received = Some((
@@ -297,6 +302,11 @@ impl World {
             if let Some(waker) = radio.waker.take() {
                 waker.wake();
             }
+        }
+        if let Some(recorded) = self.recorded.borrow_mut().as_mut()
+            && let Some(kept) = recorded.iter_mut().rfind(|kept| kept.sender == node)
+        {
+            kept.heard = heard;
         }
     }
 }

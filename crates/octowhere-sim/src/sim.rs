@@ -195,6 +195,21 @@ impl Sim {
         self.world.recorded.borrow().clone().unwrap_or_default()
     }
 
+    /// Takes the recorded packets that have ended, oldest first, so that an open-ended run holds
+    /// few of them.
+    pub fn take_recorded(&self) -> Vec<Transmission> {
+        let now = self.world.now();
+        let mut recorded = self.world.recorded.borrow_mut();
+        let Some(recorded) = recorded.as_mut() else {
+            return Vec::new();
+        };
+        let (ended, sending) = std::mem::take(recorded)
+            .into_iter()
+            .partition(|sent| sent.end < now);
+        *recorded = sending;
+        ended
+    }
+
     fn random(&mut self) -> SplitMix {
         self.starts += 1;
         SplitMix::new(self.seed ^ self.starts.wrapping_mul(0x5851_F42D_4C95_7F2D))
