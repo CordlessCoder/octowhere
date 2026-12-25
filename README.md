@@ -12,8 +12,11 @@ the mesh protocol and its cryptography, the user interface and its renderer, the
 simulators it is developed on.
 
 **[Try it in your browser](https://cordlesscoder.github.io/octowhere/).** The simulator runs the
-device's own drawing and mesh code, compiled to WebAssembly. Run several devices in it and pair
-them over a simulated radio. Every reading in it is synthetic.
+device's own drawing and mesh code, compiled to WebAssembly. It can show you around:
+[take the tour](https://cordlesscoder.github.io/octowhere/#tour),
+[pair two devices](https://cordlesscoder.github.io/octowhere/#pair),
+[send a message past its sender's range](https://cordlesscoder.github.io/octowhere/#relay) or
+[call for help](https://cordlesscoder.github.io/octowhere/#help). Every reading in it is synthetic.
 
 ## What it does
 
