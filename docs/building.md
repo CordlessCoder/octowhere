@@ -39,7 +39,13 @@ cargo run --release -p ui-sim -- --record messages out.gif
 ```sh
 tools/ui-web/build.sh
 python3 -m http.server -d tools/ui-web/dist   # then open http://localhost:8000
+node tools/ui-web/check.mjs                   # plays every scene, and fails if one gets stuck
 ```
+
+A link can start one of its scenes, as
+[`#pair`](https://cordlesscoder.github.io/octowhere/#pair) does. The others are `#tour`, `#relay`,
+`#help`, `#walk`, `#faults` and `#motion`, from
+[`scenes.js`](../tools/ui-web/www/scenes.js).
 
 **As pictures.** This writes every screen in every state to PNG files:
 

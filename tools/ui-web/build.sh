@@ -31,6 +31,8 @@ fi
     printf '";\n'
 } >dist/octowhere-ui.wasm.js
 cp -r www/. dist/
+# What a link to the page shows, where links are shown with a picture.
+cp ../../docs/images/screens.png dist/
 revision=$(git describe --always --dirty --abbrev=7 2>/dev/null || echo unknown)
 sed -i "s|__REVISION__|$revision|" dist/index.html
 # The loading screen's progress counts the module's bytes as they arrive, decompressed.

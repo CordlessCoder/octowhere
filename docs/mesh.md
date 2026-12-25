@@ -6,6 +6,9 @@ rule, and the reason for each.
 
 ![Four screens: a pairing's code, the inbox, a request to remove a member, and a crowded member face](images/mesh-screens.png)
 
+You can watch it work in the [browser simulator](https://cordlesscoder.github.io/octowhere/#relay),
+where three devices run the real code and a message goes past its sender's range.
+
 - [What it has to do](#what-it-has-to-do)
 - [Sharing what you know](#sharing-what-you-know)
 - [Sharing the channel](#sharing-the-channel)

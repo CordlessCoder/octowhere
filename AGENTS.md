@@ -148,7 +148,11 @@ initialization or peripheral mappings.
   `octowhere-sim`'s air, with the link matrix and the air's speed editable while they run;
   one device alone keeps the scripted mesh (`octowhere_ui_script::sim`). The web simulator's
   `build.sh` writes the static site to `dist/`, `deploy.sh` copies it to a server over SSH,
-  and `.github/workflows/ui-web.yml` publishes it to GitHub Pages. `tools/design-compare.py`
+  and `.github/workflows/ui-web.yml` publishes it to GitHub Pages. In its `www/`, `sim.js` runs
+  the page, `map.js` draws the devices on the air with their packets, and `scenes.js` holds the
+  scenes that touch the real screens by their coordinates. A change that moves what a scene taps
+  breaks it: `check.mjs` plays them all without a browser, and the workflow runs it before it
+  publishes. `tools/design-compare.py`
   puts screens beside the design's renders. `tools/` also holds the bench scripts.
 - `README.md` and the guides in `docs/`, which [`docs/README.md`](docs/README.md) lists, are for
   people new to the project: the architecture, the mesh, the hardware, what is verified and how
@@ -241,6 +245,7 @@ cargo nextest run -p octowhere-node --locked --features phantom
 cargo nextest run -p octowhere-tz --locked --no-default-features
 cargo clippy -p octowhere-tz --all-targets --locked --no-default-features -- -D warnings
 cargo clippy -p ui-web --target wasm32-unknown-unknown --locked -- -D warnings
+tools/ui-web/build.sh && node tools/ui-web/check.mjs
 cargo nextest run -p sx127xlora --locked --features sync
 cargo nextest run -p sx127xlora --locked --features sync,half_duplex
 cargo clippy -p sx127xlora --all-targets --locked --features sync -- -D warnings
@@ -273,6 +278,9 @@ driver's register tests (`crates/sx127x-lora/tests/driver_sync.rs`) build only w
 blocking `sync` feature, which no member asks for, so only the last three lines check them;
 the second runs them in the FIFO layout the firmware uses. A plain `cargo build` in
 `tools/ui-web` builds the page's module for WebAssembly, from its own `.cargo/config.toml`.
+
+The web simulator's scenes need Node 22 or later. `node tools/ui-web/check.mjs --pictures <directory>
+<scene>` also writes the panel at each caption, which shows where a scene went wrong.
 
 `.github/workflows/checks.yml` runs all of these on each push to master and each pull request,
 and lints the firmware under each of its features. It pins the `esp` toolchain at 1.98.1.0:

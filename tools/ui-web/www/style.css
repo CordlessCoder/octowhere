@@ -1,5 +1,5 @@
 /* Archivo and Martian Mono, under the SIL Open Font License (fonts/*-OFL.txt), cut to the
-   characters the page uses. The device's own fonts are not licensed for a web page. */
+   characters the page uses. */
 @font-face {
   font-family: "Archivo";
   src: url("fonts/Archivo.woff2") format("woff2");
@@ -57,9 +57,10 @@ button, input, select { font: inherit; color: inherit; }
   max-width: 1240px;
   margin: 0 auto;
   padding: 28px 24px 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: end;
+  justify-items: start;
   gap: 8px 18px;
 }
 
@@ -82,7 +83,7 @@ button, input, select { font: inherit; color: inherit; }
 }
 
 .intro {
-  flex: 1 0 100%;
+  grid-column: 1 / -1;
   margin: 6px 0 0;
   max-width: 68ch;
   color: var(--gray);
@@ -498,8 +499,11 @@ input[type="range"]:disabled { cursor: not-allowed; opacity: 0.3; }
 
 select {
   appearance: none;
-  background: transparent
-    linear-gradient(45deg, transparent 50%, var(--gray) 50%) no-repeat calc(100% - 18px) 50% / 6px 6px;
+  background-color: transparent;
+  background-image: linear-gradient(45deg, transparent 50%, var(--gray) 50%), linear-gradient(-45deg, transparent 50%, var(--gray) 50%);
+  background-position: calc(100% - 20px) 50%, calc(100% - 14px) 50%;
+  background-size: 6px 6px;
+  background-repeat: no-repeat;
   border: 1px solid var(--rule);
   border-radius: 0;
   padding: 8px 36px 8px 12px;
@@ -558,7 +562,7 @@ select option { background: var(--ground); }
 }
 
 .finger[hidden] { display: none; }
-.finger.waiting { opacity: 0.8; }
+.finger.waiting { opacity: 1; box-shadow: 0 0 0 2px var(--black), inset 0 0 0 2px var(--black); }
 .finger.down { opacity: 1; background: rgb(255 255 255 / 0.45); transition: none; }
 
 /* --- Map ------------------------------------------------------------------------------------ */
@@ -641,6 +645,17 @@ select option { background: var(--ground); }
 }
 
 .log .warn { color: var(--orange); }
+
+/* --- About ---------------------------------------------------------------------------------- */
+
+.about { max-width: 1240px; margin: 0 auto; padding: 8px 24px 28px; }
+.about h2 { margin: 0 0 14px; font: 800 22px/1 var(--sans); font-stretch: 125%; letter-spacing: 0.02em; }
+.about-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px 32px; }
+.about h3 { margin: 0 0 4px; font-size: 15px; font-weight: 700; }
+.about p { margin: 0; color: var(--gray); }
+.about-links { display: flex; flex-wrap: wrap; gap: 6px 22px; padding-top: 18px; }
+.about-links a { color: var(--white); }
+body:has(main.several) :is(.about, footer) { max-width: 1560px; }
 
 /* --- Footer -------------------------------------------------------------------------------- */
 
@@ -742,6 +757,8 @@ footer p { max-width: 100ch; margin: 0; padding-top: 14px; border-top: 1px solid
   .several .unit:not(.selected) .unit-label { display: block; width: auto; padding: 0; border: 0; }
   .several .unit:not(.selected) .unit-number { font-size: 14px; }
 
+  .about { padding: 16px 12px 24px; }
+  .about-links a { padding: 8px 0; }
   footer { padding: 0 12px 24px; }
 }
 

@@ -4,7 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Octowhere Simulator</title>
-<meta name="description" content="The octowhere firmware's screens, running in the browser from the firmware's own drawing code.">
+<meta name="description" content="Octowhere shows a group of friends where everyone is, over its own encrypted radio mesh. Its firmware's screens and mesh code, running in your browser.">
+<meta name="theme-color" content="#1e1f24">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Octowhere Simulator">
+<meta property="og:description" content="A handheld that shows a group of friends where everyone is, over its own encrypted radio mesh. Try its firmware in your browser.">
+<meta property="og:url" content="https://cordlesscoder.github.io/octowhere/">
+<meta property="og:image" content="https://cordlesscoder.github.io/octowhere/screens.png">
+<meta property="og:image:alt" content="Five of the device's screens">
+<meta name="twitter:card" content="summary_large_image">
+<!-- The firmware's GNSS glyph, on its 5 by 5 grid. -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h9v9H0z' fill='%23c0fe04'/%3E%3Cpath d='M4 2h1v1H4zM3 3h1v1H3zM5 3h1v1H5zM2 4h1v1H2zM4 4h1v1H4zM6 4h1v1H6zM3 5h1v1H3zM5 5h1v1H5zM4 6h1v1H4z'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 <script defer src="map.js"></script>
 <script defer src="scenes.js"></script>
@@ -376,6 +386,36 @@
     </details>
   </section>
 </main>
+
+<section class="about" aria-labelledby="about-title">
+  <h2 id="about-title">WHAT IS REAL HERE</h2>
+  <div class="about-parts">
+    <section>
+      <h3>The firmware's own</h3>
+      <p>The screens, their motion, touch and gestures, the sounds, and with several devices the
+        mesh node with its pairing and encryption. The same Rust crates build for the ESP32-S3 and
+        for this page.</p>
+    </section>
+    <section>
+      <h3>Simulated</h3>
+      <p>The air between the radios, where packets take their real time, collide and get lost. The
+        compass, the satellites, the clock and the battery, which the controls set. With one
+        device, the other members too.</p>
+    </section>
+    <section>
+      <h3>Not here</h3>
+      <p>The drivers and the board. The page says nothing about how fast the device draws, how
+        far its radio reaches or how long its battery lasts.</p>
+    </section>
+  </div>
+  <p class="about-links">
+    <a href="https://github.com/CordlessCoder/octowhere">Source</a>
+    <a href="https://github.com/CordlessCoder/octowhere/blob/master/docs/architecture.md">Architecture</a>
+    <a href="https://github.com/CordlessCoder/octowhere/blob/master/docs/mesh.md">The mesh</a>
+    <a href="https://github.com/CordlessCoder/octowhere/blob/master/docs/hardware.md">Hardware</a>
+    <a href="https://github.com/CordlessCoder/octowhere/blob/master/docs/verification.md">What is verified</a>
+  </p>
+</section>
 
 <footer>
   <p>Built from <a id="revision" href="https://github.com/CordlessCoder/octowhere">__REVISION__</a>.

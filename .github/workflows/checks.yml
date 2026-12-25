@@ -47,6 +47,16 @@ jobs:
       - run: cargo clippy -p ui-web --target wasm32-unknown-unknown --locked -- -D warnings
       - run: cargo clippy -p sx127xlora --all-targets --locked --features sync -- -D warnings
 
+  scenes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the toolchain the host side asks for
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: tools/ui-web/build.sh
+      - run: node tools/ui-web/check.mjs
+
   firmware:
     runs-on: ubuntu-latest
     defaults:

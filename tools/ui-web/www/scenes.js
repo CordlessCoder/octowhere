@@ -211,7 +211,7 @@ const SCENES = [
   {
     id: "pair",
     title: "Pair two devices",
-    about: "Two strangers become a group, on the firmware's own cryptography. 40 s.",
+    about: "Two strangers become a group, on the firmware's own cryptography. 25 s.",
     *play(d) {
       d.start(2, { grouped: false });
       d.say("Two devices, in no group. On the first, GROUP, then ADD.");
@@ -250,7 +250,7 @@ const SCENES = [
   {
     id: "relay",
     title: "Send a message past your range",
-    about: "Three devices in a line. The ends cannot hear each other. 40 s.",
+    about: "Three devices in a line. The ends cannot hear each other. 20 s.",
     *play(d) {
       d.start(3);
       d.page.range(1_300);

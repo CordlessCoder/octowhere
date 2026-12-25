@@ -11,6 +11,7 @@ on:
       - "rust-toolchain.toml"
       - "crates/**"
       - "assets/**"
+      - "docs/images/screens.png"
       - "tools/ui-web/**"
       - ".github/workflows/ui-web.yml"
   workflow_dispatch:
@@ -38,6 +39,8 @@ jobs:
           echo "$RUNNER_TEMP/binaryen-version_133/bin" >> "$GITHUB_PATH"
       - name: Build
         run: tools/ui-web/build.sh
+      - name: Play every scene
+        run: node tools/ui-web/check.mjs
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
