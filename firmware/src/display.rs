@@ -16,13 +16,14 @@ use esp_hal::{
 use octowhere::{
     board,
     chrome::{self, Dirty, FB},
+    crash::Part,
     drivers::{Display, framebuffer::Flush as _, qspi_bus::QspiBus},
     settings,
     util::{Swap, SwapThread},
 };
 use static_cell::{ConstStaticCell, StaticCell};
 
-use crate::PSRAM_HEAP;
+use crate::{PSRAM_HEAP, recovery};
 
 /// The panel's pins and the peripherals its bus takes.
 pub struct Panel {
@@ -105,6 +106,7 @@ async fn second_core(panel: Panel, mut swap: Frames) {
     let mut sent_shift = Point::zero();
     loop {
         settings::hold_display_core_if_asked();
+        recovery::heard(Part::Display);
         // The buffer core 1 starts with holds nothing until the frame loop draws it.
         if !swap.get().drawn {
             swap.swap().await;

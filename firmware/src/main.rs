@@ -55,7 +55,6 @@ use octowhere::{
 use static_cell::StaticCell;
 
 use esp_alloc as _;
-use esp_backtrace as _;
 
 #[cfg(feature = "fontdue-target-bench")]
 mod bench;
@@ -66,6 +65,7 @@ mod gnss;
 mod lora;
 mod mesh;
 mod motion;
+mod recovery;
 mod saves;
 mod sensors;
 mod sound;
@@ -235,6 +235,7 @@ async fn async_main(spawner: Spawner) {
             esp_alloc::MemoryCapability::External.into(),
         ));
     }
+    let crash = recovery::start();
     let timg0 = TimerGroup::new(peripherals.TIMG0);
 
     esp_rtos::start(timg0.timer0, peripherals.FROM_CPU_INTR0);
@@ -244,12 +245,14 @@ async fn async_main(spawner: Spawner) {
         bench::run_fontdue_target_benchmark(chrome::FONTS[0]).await;
     }
 
+    recovery::arm(peripherals.RTC_TIMER);
     // Settings load before the display core starts, since a flash read holds it.
     // SAFETY: the display core has not started, and `settings_task` holds it for every write.
     // The seed only spreads wear across pages, so the RNG need not be at full entropy.
     let seed = esp_hal::rng::Rng::new().random();
     let mut store = unsafe { Store::new(esp_storage::FlashStorage::new(peripherals.FLASH), seed) };
     let saved = store.load();
+    let last_crash = recovery::keep(&mut store, crash);
     // The ADC's noise makes the RNG truly random, which the mesh's keys and nonces need. It
     // stays on.
     static TRNG_SOURCE: StaticCell<esp_hal::rng::TrngSource<'static>> = StaticCell::new();
@@ -269,6 +272,9 @@ async fn async_main(spawner: Spawner) {
         saved.volume.map(|volume| volume.label()),
     );
     spawner.spawn(settings_task(store).unwrap());
+    if let Some(last_crash) = last_crash {
+        spawner.spawn(recovery::report_task(last_crash).unwrap());
+    }
     #[cfg(feature = "pair-inject")]
     spawner.spawn(mesh::inject::task().unwrap());
     // The board has no pull-up of its own on GPIO0 past reset.

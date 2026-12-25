@@ -35,6 +35,8 @@ use octowhere_ui::{
     },
 };
 
+use crate::crash;
+
 /// The partition's label in `partitions.csv`.
 const PARTITION: &str = "storage";
 const PAGE_SIZE: u32 = ekv::config::PAGE_SIZE as u32;
@@ -47,6 +49,8 @@ const KEY_BRIGHTNESS: &[u8] = b"brightness";
 /// The compass's calibration, as `StoredCalibration::encode` gives it. It is the board's and no
 /// setting, so clearing the settings leaves it.
 const KEY_COMPASS: &[u8] = b"compass";
+/// The last crash, as `Record::encode` writes it. Clearing the settings leaves it.
+const KEY_CRASH: &[u8] = b"crash";
 const KEY_MANUAL_ZONE: &[u8] = b"manual_zone";
 /// The volume, as `Volume::byte` gives it.
 const KEY_SOUND: &[u8] = b"sound";
@@ -495,6 +499,37 @@ impl Store {
                 kept,
                 notes,
             }
+        })
+    }
+
+    /// The last crash stored, and how many there have been. Call it after [`Store::load`], which
+    /// mounts the database.
+    pub fn load_crash(&mut self) -> Option<(crash::Record, u32)> {
+        let database = self.database.as_ref()?;
+        embassy_futures::block_on(async {
+            let mut buffer = [0; crash::STORED_LEN];
+            let transaction = database.read_transaction().await;
+            match transaction.read(KEY_CRASH, &mut buffer).await {
+                Ok(length) => crash::Record::decode(&buffer[..length]),
+                Err(ReadError::KeyNotFound) => None,
+                Err(_) => {
+                    warn!("[SETTINGS] {=[u8]:a} unreadable", KEY_CRASH);
+                    None
+                }
+            }
+        })
+    }
+
+    /// Stores a crash in place of the last, `count` being how many there have been, and says
+    /// whether it reached the flash.
+    pub fn save_crash(&mut self, record: &crash::Record, count: u32) -> bool {
+        let Some(database) = &self.database else {
+            return false;
+        };
+        embassy_futures::block_on(async {
+            let mut transaction = database.write_transaction().await;
+            let written = transaction.write(KEY_CRASH, &record.encode(count)).await;
+            written.is_ok() && transaction.commit().await.is_ok()
         })
     }
 

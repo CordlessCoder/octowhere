@@ -9,6 +9,7 @@ use embassy_sync::{
 use embassy_time::{Duration, Instant, Timer, with_timeout};
 use lc76g::GnssState;
 use octowhere::{
+    crash::Part,
     peripherals::{
         power::{Axp2101Power, PowerKey},
         rtc::{DateTime as RtcDateTime, Pcf85063aRtc},
@@ -25,7 +26,7 @@ use crate::gnss::{GPS_TIME, GpsTime, update_health};
 use crate::{
     SharedI2cDevice,
     gnss::{GNSS_PARKED, GNSS_STATE},
-    mesh, saves, sound,
+    mesh, recovery, saves, sound,
     zone::{ZONE_FIX, ZONE_STATE},
 };
 
@@ -283,6 +284,7 @@ pub async fn sensor_task(task: SensorTask) {
         };
         if let Some(utc) = utc.filter(|_| !stopped) {
             mesh::RTC_TIME.lock(|time| time.set(Some((utc, Instant::now()))));
+            recovery::note_utc(utc);
         }
 
         if let Some(fix) = state.gnss.fix {
@@ -323,6 +325,7 @@ pub async fn sensor_task(task: SensorTask) {
         state.zone = ZONE_STATE.lock(Cell::get);
 
         SENSOR_STATE.signal(state);
+        recovery::heard(Part::Sensors);
     }
 }
 

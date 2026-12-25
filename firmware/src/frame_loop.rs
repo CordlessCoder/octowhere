@@ -9,6 +9,7 @@ use embassy_time::{Duration, Instant, Timer};
 use embedded_graphics::prelude::*;
 use octowhere::{
     chrome::{self, Dirty},
+    crash::Part,
     peripherals::{
         power::PowerKey,
         touch::{Gesture, TouchData},
@@ -35,7 +36,7 @@ use crate::{
     gnss::{GNSS_HEALTH, POWER_OFF},
     mesh,
     motion::{COMPASS_ACTIVE, COMPASS_RECALIBRATE, MOTION_STATE},
-    saves,
+    recovery, saves,
     sensors::{KEY_PRESSES, SENSOR_STATE, SensorSnapshot},
     sound,
     touch::{TOUCH_POLL, TOUCH_WAKE_GESTURES, TouchRead, take_touch_read},
@@ -426,6 +427,8 @@ pub async fn frame_loop(mut stage: Stage, mut fb_st: Frames) {
             );
         }
 
+        // Before the swap, which core 1 can hold up: it answers for itself.
+        recovery::heard(Part::Frames);
         let start = Instant::now();
         fb_st.swap().await;
         prev_swap_draw = start.elapsed();

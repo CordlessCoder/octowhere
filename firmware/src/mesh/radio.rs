@@ -12,7 +12,10 @@ use sx127xlora::{
 use octowhere_node::{Radio, Received, Sent};
 
 use super::time::{local, until};
-use crate::lora::{HeldPath, LoraPath, SensorLora};
+use crate::{
+    lora::{HeldPath, LoraPath, SensorLora},
+    recovery::RadioOperation,
+};
 
 /// The longest a transmission can take, with margin for `DIO0`.
 const SEND_TIMEOUT_US: i64 = 500_000;
@@ -130,6 +133,7 @@ impl Modem {
 
 impl Radio for BoardRadio {
     async fn tune(&mut self, frequency: u32, sync_word: u8, power: u8) -> bool {
+        let _operation = RadioOperation::start();
         let lora = &mut self.modem.lora;
         let _ = lora.set_device_mode(DeviceMode::STDBY).await;
         let tuned = lora.set_frequency(frequency).await.is_ok()
@@ -147,6 +151,7 @@ impl Radio for BoardRadio {
     /// Puts the radio in standby with its antenna on the receive path and `DIO0` on RxDone,
     /// whatever was interrupted.
     async fn idle_receive(&mut self) {
+        let _operation = RadioOperation::start();
         let modem = &mut self.modem;
         modem.receiving = false;
         let _ = modem.lora.set_device_mode(DeviceMode::STDBY).await;
@@ -156,16 +161,19 @@ impl Radio for BoardRadio {
     }
 
     async fn standby(&mut self) {
+        let _operation = RadioOperation::start();
         self.modem.receiving = false;
         let _ = self.modem.lora.set_device_mode(DeviceMode::STDBY).await;
     }
 
     async fn sleep(&mut self) {
+        let _operation = RadioOperation::start();
         self.modem.receiving = false;
         let _ = self.modem.lora.set_device_mode(DeviceMode::SLEEP).await;
     }
 
     async fn start_receiving(&mut self) -> bool {
+        let _operation = RadioOperation::start();
         let modem = &mut self.modem;
         if !modem.receiving {
             modem.receiving = modem.lora.rx(None).await.is_ok();
@@ -180,6 +188,7 @@ impl Radio for BoardRadio {
 
     /// Reads the packet `DIO0` reported, and when its RxDone was seen.
     async fn read_packet(&mut self) -> Option<(Received, i64)> {
+        let _operation = RadioOperation::start();
         let modem = &mut self.modem;
         let done = local();
         let packet = modem.lora.rx_packet().await;
@@ -219,6 +228,7 @@ impl Radio for BoardRadio {
     }
 
     async fn transmit(&mut self, packet: &[u8]) -> Option<bool> {
+        let _operation = RadioOperation::start();
         let mut held = self.path.lock().await;
         let started = self.modem.start(packet, &mut held).await;
         drop(held);
@@ -235,6 +245,7 @@ impl Radio for BoardRadio {
     /// transmit is an I2C write, and a GNSS read can hold the bus for about 12 ms, long enough
     /// for another node's packet to start unseen.
     async fn transmit_if_clear(&mut self, packet: &[u8]) -> Sent {
+        let _operation = RadioOperation::start();
         let mut held = self.path.lock().await;
         match self.modem.is_clear().await {
             Ok(true) => {}

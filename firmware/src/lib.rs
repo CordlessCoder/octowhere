@@ -6,6 +6,7 @@
 extern crate alloc;
 
 pub mod board;
+pub mod crash;
 pub mod drivers;
 pub mod gnss_time;
 pub mod settings;

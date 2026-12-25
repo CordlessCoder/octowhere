@@ -20,3 +20,5 @@ DEFMT_LOG = "info"
 # These should be tuned carefully as they have a +- 15% perf impact on drawing and SPI flush.
 ESP_HAL_CONFIG_DATA_CACHE_SIZE="64KB"
 ESP_HAL_CONFIG_DATA_CACHE_LINE_SIZE="64B"
+# A panic's own calls take the first few, and polls nest deep.
+ESP_BACKTRACE_CONFIG_BACKTRACE_FRAMES="16"

@@ -16,7 +16,7 @@ esp-println = { version = "0.18.0", default-features = false, features = [
     "jtag-serial",
     "critical-section",
 ] }
-esp-backtrace = { version = "0.20.0", features = ["esp32s3", "panic-handler", "defmt"] }
+esp-backtrace = { version = "0.20.0", features = ["esp32s3", "defmt"] }
 esp-bootloader-esp-idf = { version = "0.6.0", features = ["embedded-storage", "esp32s3"] }
 defmt = "1.1.1"
 
