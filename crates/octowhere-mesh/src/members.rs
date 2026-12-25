@@ -734,7 +734,7 @@ impl Group {
     pub fn rename(&mut self, name: Name, now: Option<u32>, me: &Identity) {
         let mut record = *self.me();
         record.name = name;
-        record.changed = stamp(now).max(record.changed + 1);
+        record.changed = stamp(now).max(record.changed.saturating_add(1));
         record.sign(self.own, me);
         self.set(self.own, Some(Slot::Member(record)));
     }
@@ -744,7 +744,10 @@ impl Group {
     #[must_use]
     pub fn leaving(&self, now: Option<u32>, me: &Identity) -> Gone {
         let record = self.me();
-        let mut gone = Gone::unsigned(record.public, stamp(now).max(record.changed + 1));
+        let mut gone = Gone::unsigned(
+            record.public,
+            stamp(now).max(record.changed.saturating_add(1)),
+        );
         gone.sign(self.own, me);
         gone
     }
@@ -761,7 +764,7 @@ impl Group {
             id,
             Some(Slot::Gone(Gone::unsigned(
                 member.public,
-                at.max(member.changed + 1),
+                at.max(member.changed.saturating_add(1)),
             ))),
         );
         Some(id)
@@ -881,7 +884,7 @@ impl Group {
         let outcome = match moving {
             Some(to) => {
                 let mut me = *self.me();
-                me.changed = stamp(now).max(me.changed + 1);
+                me.changed = stamp(now).max(me.changed.saturating_add(1));
                 self.set(to, Some(Slot::Member(me)));
                 self.own = to;
                 self.unsigned_own = true;
@@ -1721,6 +1724,17 @@ pub(crate) mod tests {
         assert_ne!(a.digest(), b.digest());
         b.merge_gone(1, left(1, 2, 200), None);
         assert_eq!(a.digest(), b.digest());
+    }
+
+    /// Before it knows the time, a node takes a record whatever its date.
+    #[test]
+    fn a_member_with_the_last_date_there_is_can_be_removed() {
+        let mut g = group(0, &[(0, 1)]);
+        let record = signed(1, 2, u32::MAX);
+        assert_eq!(g.merge(1, record, None), Merged::Changed { vacated: None });
+        assert_eq!(g.remove(&fingerprint(&record.public), 200), Some(1));
+        assert_eq!(g.merge(1, record, None), Merged::Unchanged);
+        assert!(g.gone(1).is_some(), "its old record does not bring it back");
     }
 
     #[test]
