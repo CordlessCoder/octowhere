@@ -66,6 +66,7 @@ mod lora;
 mod mesh;
 mod motion;
 mod recovery;
+mod rest;
 mod saves;
 mod sensors;
 mod sound;
@@ -80,6 +81,7 @@ use crate::{
     gnss::{GNSS_SETTLE, GnssTask, answer_gnss, gnss_task, restart_gnss},
     lora::{LoraPath, RadioTask, radio_task, reset_lora, start_lora},
     motion::{MOTION_STATE, MotionTask, motion_task},
+    rest::{Awake, Rest},
     saves::settings_task,
     sensors::{SensorSnapshot, SensorTask, sensor_task},
     sound::{Speaker, sound_task},
@@ -238,7 +240,16 @@ async fn async_main(spawner: Spawner) {
     let crash = recovery::start();
     let timg0 = TimerGroup::new(peripherals.TIMG0);
 
+    // Before the scheduler starts, since its idle hook could sleep from then on.
+    let rest = Rest::new(Awake::hold());
+    #[cfg(not(feature = "light-sleep"))]
     esp_rtos::start(timg0.timer0, peripherals.FROM_CPU_INTR0);
+    #[cfg(feature = "light-sleep")]
+    esp_rtos::start_with_idle_hook(
+        timg0.timer0,
+        peripherals.FROM_CPU_INTR0,
+        esp_rtos::sleep::configure(peripherals.LPWR).light_sleep_hook,
+    );
 
     #[cfg(feature = "fontdue-target-bench")]
     {
@@ -363,7 +374,7 @@ async fn async_main(spawner: Spawner) {
         })
         .unwrap(),
     );
-    frame_loop(stage, fb_st).await;
+    frame_loop(stage, fb_st, rest).await;
 }
 
 /// The mesh's identity and group as stored, making the identity on first boot.

@@ -23,7 +23,7 @@ use octowhere::{
 };
 use static_cell::{ConstStaticCell, StaticCell};
 
-use crate::{PSRAM_HEAP, recovery};
+use crate::{PSRAM_HEAP, recovery, rest::Awake};
 
 /// The panel's pins and the peripherals its bus takes.
 pub struct Panel {
@@ -55,6 +55,8 @@ pub static DISPLAY_UP: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 // move some Futures into their own tasks.
 #[embassy_executor::task]
 async fn second_core(panel: Panel, mut swap: Frames) {
+    // The panel's writes hold no lock of their own.
+    let mut awake = Awake::hold();
     info!("[DISPLAY] core_started");
     let spi_config = spi::master::Config::default()
         .with_frequency(Rate::from_mhz(80))
@@ -213,7 +215,10 @@ async fn second_core(panel: Panel, mut swap: Frames) {
         );
 
         let before_swap = start.elapsed();
+        // The panel shows its own copy of the frame, so nothing here needs the chip until the next.
+        awake.release();
         swap.swap().await;
+        awake = Awake::hold();
         prev_swap_spi = start.elapsed() - before_swap;
     }
 }

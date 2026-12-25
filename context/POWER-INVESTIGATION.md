@@ -1,7 +1,8 @@
 # Power, sleep and medium access
 
-Findings of 2026-10-04, from datasheets and from reading esp-hal's and esp-rtos's sources. Nothing
-here is measured. It waits for the owner's PPK2, and feeds two decisions:
+Findings of 2026-10-04, from datasheets and from reading esp-hal's and esp-rtos's sources, checked
+against the firmware and corrected on 2026-12-25. Nothing here is measured, and light sleep has not
+run on a board. It waits for the owner's PPK2, and feeds two decisions:
 
 - whether the mesh keeps its slots or moves to contention (CSMA/CA);
 - whether the firmware light-sleeps while the screen is dark.
@@ -45,6 +46,15 @@ Datasheet figures; none measured on the board.
 - Continuous receive takes 52% of the budget with the LNA boost on, 47% without.
 - The ESP32 in WAITI alone, at 33 mA, empties 1,000 mAh in about 30 h. The two-day budget is not
   reachable without light sleep, whatever the radio does.
+- The GNSS module may be the largest draw of all. Tracking at full power it takes 36 mA, nearly
+  twice the whole budget, and what ALP takes on ours is unknown. A budget of 20.8 mA with light sleep
+  and continuous receive leaves about 8 mA for it and everything else.
+- Transmitting is small: a 92 ms packet every 45 s at 90 mA is 0.2 mA on average.
+- Two parts draw something nobody has looked at. The microphones' ES7210 is never configured, so it
+  stays as it powers up. The random source keeps the SAR ADC and the 8 MHz oscillator on for good
+  (`TrngSource` in `main.rs`), and forces the ADC's supply on, which light sleep does not undo.
+- At rest the PMIC is read about nine times every 250 ms, some 2 ms of bus time. Fewer reads would
+  save little.
 - An OLED's draw follows the lit pixels and their brightness, and the screens are mostly black.
   The panel may draw less than the drawing does.
 - The AXP2101 measures only voltages (VBAT, VBUS, VSYS, TS, die temperature), so the board cannot
@@ -74,23 +84,29 @@ Sources: esp-hal 1.2.2 and esp-rtos 0.4.0, the versions `firmware/Cargo.lock` pi
 waits there when nothing is ready. WAITI stops the core's clock; the PLL and the 240 MHz clock tree
 keep running. It is embassy-stm32's default WFE (Sleep mode), not its low-power executor (Stop).
 
+### A slower clock
+
+The build-time clock (`CpuClock`) can be 80, 160 or 240 MHz. At run time esp-hal's experimental
+`clock::ll` divides the same PLL, which leaves the peripherals' 80 MHz clock, the PSRAM's timing, the
+timers and the ROM's delays right. ESP-IDF does the same between 80 and 240 MHz with octal PSRAM. One
+difference: going down, esp-hal lowers the core regulator's drive just before the clock, IDF just
+after. `rest-clock` uses it while the screen rests; drawing at 80 MHz was not considered.
+
 ### Automatic light sleep
 
-esp-rtos has it, marked experimental, on the S3 (its metadata sets `sleep.light_sleep`) and on
-both cores since esp-hal #5825. Enabling it replaces the `start` call:
+The `light-sleep` feature turns it on (2026-12-25), and `firmware/src/rest.rs` keeps the chip awake
+whenever the screen does not rest and through the transfers below that hold no lock. It needs no
+change to esp-hal.
 
-```rust
-let sleep = esp_rtos::sleep::configure(peripherals.LPWR);
-esp_rtos::start_with_idle_hook(timg0.timer0, peripherals.FROM_CPU_INTR0, sleep.light_sleep_hook);
-```
+esp-rtos has it, marked experimental, on the S3 (its metadata sets `sleep.light_sleep`) and on both
+cores since esp-hal #5825. Whenever no task is ready, the hook (esp-rtos `src/sleep.rs`)
+light-sleeps if no `WakeLock` is held, both cores are idle, and the next timer is at least
+`ESP_RTOS_CONFIG_LIGHT_SLEEP_MIN_US` (default 1,000 µs) away. It parks the other core, sleeps until
+that timer or a pin a driver listens on, restores the time and re-arms the timer.
 
-Nothing else in the firmware takes `LPWR`. Whenever no task is ready, the hook (esp-rtos
-`src/sleep.rs`) light-sleeps if no `WakeLock` is held, both cores are idle, and the next timer is
-at least `ESP_RTOS_CONFIG_LIGHT_SLEEP_MIN_US` (default 1,000 µs) away. It parks the other core,
-sleeps until that timer or a pin a driver listens on, restores the time and re-arms the timer.
-
-esp-hal drivers that take a `WakeLock`: async I2C transfers, DMA receive futures, ADC conversions,
-UART, TWAI, RSA, SPI slave, and the USB-Serial-JTAG driver for its whole life.
+esp-hal drivers that take a `WakeLock`: async I2C transfers, a DMA receive or transmit while its
+future is awaited, ADC conversions, UART, TWAI, RSA, SPI slave, and the USB-Serial-JTAG driver for its
+whole life.
 
 ### What would bite us
 
@@ -101,24 +117,33 @@ From the sources and the firmware; none tried on a board.
   progress. A write alone waits on the SPI's done interrupt with no lock. The display's flushes
   are such writes, awaited with `wait_for_done()` on core 1. With both cores idle and the next
   timer over 1 ms away, the hook could sleep mid-flush. The owner will PR a fix to esp-hal; until
-  then, hold a `WakeLock` while the panel is on. Under esp-hal's AI policy the owner writes that
-  code; agents research and review.
+  then core 1 holds a lock from taking a frame until it asks for the next. Under esp-hal's AI policy
+  the owner writes that code; agents research and review.
+- **Async SPI without DMA holds none either.** The radio's bus is one, so `lora.rs` holds a lock
+  through each transaction.
+- **The sound's DMA runs on between awaits**, so `sound.rs` holds one while anything plays.
+- **The sleep floor may be high.** ESP-IDF moves the CPU to the crystal and switches the PLL off
+  before it sleeps. esp-hal 1.2.2's default configuration forces the PLL on instead, and the hook
+  takes no other. So the 240 µA above may be out of reach on this version.
+- **A sleep that never ends is not caught.** `Rwdt::enable` pauses the watchdog in light sleep. It
+  cannot fire because the chip slept, and it cannot help if the chip does not wake.
 - **Timekeeping.** Time slept is counted by the RTC timer on the slow clock (esp-hal
   `src/rtc_cntl/sleep/mod.rs:209`). esp-hal defaults to the internal ~136 kHz RC oscillator
   (`src/soc/xtal32k.rs:39`), calibrated once. The board cannot fit a 32 kHz crystal: its pins,
   GPIO15 and GPIO16, are the I2C bus's SDA and the radio's SCLK. Once most time is slept, the
-  local timer runs at the RC oscillator's accuracy, not the 40 MHz crystal's. The slot timing and
-  `gnss_time` both assume the crystal. The datasheet gives no figure for the RC's drift. Contention
-  needs time only to seconds.
+  local timer runs at the RC oscillator's accuracy, not the 40 MHz crystal's. `gnss_time` assumes the
+  crystal. The datasheet gives no figure for the RC's drift. Contention needs time only to seconds,
+  and the clock face reads the RTC.
 - **Deadlock.** The hook's FIXME: parking the other core wherever it stands can deadlock if that
   core holds a cross-core lock the sleep path takes. Upstream accepts the risk for now.
 - **PSRAM.** The default light-sleep config keeps VDD_SDIO, the flash and PSRAM supply, powered
-  (`vddsdio_pd_en` false). The S3's sleep path has no PSRAM handling that I found. Whether the
-  framebuffers and the message store survive is unverified.
+  (`vddsdio_pd_en` false). The S3's sleep path has no PSRAM handling that I found, where ESP-IDF pulls
+  up the PSRAM's chip select and suspends the cache. Whether the framebuffers and the message store
+  survive is unverified.
 - **USB link.** esp-hal's USB-Serial-JTAG driver holds a wake lock for its life, so upstream does
   not expect that link to work through light sleep. The defmt log (esp-println, `jtag-serial`) and
   probe-rs injection bypass that driver, take no lock, and may drop. Bench and inject builds
-  probably keep the WAITI hook.
+  keep the WAITI hook.
 - **Wake cadence.** At rest the frame loop wakes on every sensor snapshot (250 ms), every motion
   snapshot (250 ms, 20 ms while the compass or member face shows) and a 250 ms timeout, and each
   wake hands core 1 a frame. GNSS reads cluster around each second. How much of the time is left
@@ -127,9 +152,26 @@ From the sources and the firmware; none tried on a board.
   (esp-hal `src/gpio/mod.rs`, `listen`'s docs). A pin waiting for an edge on a line already at its
   level ends every sleep at once. DIO0 (rising), touch INT (falling) and BOOT (falling) idle at
   the other level. Core 1 waits on TE only when it has something to flush.
+- **A radio whose DIO0 is not followed** has its flags polled every 1 ms (`mesh/radio.rs`), which
+  leaves no gap long enough to sleep in.
 
 Continuous receive and light sleep fit together: the radio receives on its own crystal, and DIO0
 wakes the ESP32 for each packet.
+
+### What the next esp-hal changes
+
+esp-hal 1.3.0 and esp-rtos 0.5.0 came out on 2026-12-07. By their changelogs, on the ESP32-S3:
+
+- the PLL is no longer forced on in light sleep, the CPU sleeps from the crystal, and the sleep runs
+  at a lower voltage;
+- the SAR ADC no longer stays powered in sleep after the random source has used it;
+- the other core is parked by a request it answers, and the hook checks that both are idle after
+  that, which looks like the deadlock above.
+
+The SPI drivers still take no lock (read in 1.3.0's sources), so `rest.rs` stays needed. Both crates
+ask for Rust 1.100, and its Xtensa toolchain, 1.100.0.0, failed to link this firmware on 2026-12-24.
+1.3.0's changelog says it fixes linking on the ESP32-S3 with 1.99, which may be the same fault. Not
+tried. Trying it comes before any work on making light sleep safe on 1.2.2.
 
 ## Medium access revisited
 
@@ -204,27 +246,20 @@ preamble to at least T.
 
 ## Measuring with the PPK2
 
-- **Hookup:** no battery is fitted, so all the board's current comes in on VBUS. The PPK2 as an
-  ammeter in series with VBUS, through a USB breakout, keeps the USB JTAG for logs and injection
-  and reads the 5 V side, the PMIC's losses included. As a source on the battery connector, with
-  USB unplugged and charging off, it reads what a cell would supply, but then the firmware must
-  step through the states itself.
-- **Bench branch:** `bench/power`, on a committed revision, built in a worktree. Features: the
-  light-sleep hook with a `WakeLock` while the panel is on; the radio held asleep; the GNSS held in
-  reset (`bench/gnss-stuck` has the hold). `lora-link-rx` is continuous receive already.
-- **States:** a settled face, a continuous swipe loop (touch-inject), the always-on face, the
-  screen dark. Each with the radio asleep and receiving, and with and without the light-sleep
-  hook. The GNSS running and held in reset, with a fix and without; ALP needs about 12.5 minutes
-  of almanac to settle.
-- **Also:** the AB's current in ALP (the difference against reset); the panel's draw by content,
-  black against lit; one CAD with its ESP32 wake, for LPL; the RC slow clock's drift against the
-  crystal over temperature, with GNSS seconds as the reference, for slots under light sleep.
+[`docs/power-measuring.md`](../docs/power-measuring.md) is the plan: the hookup, the runs, and what
+each reading decides. It measures at the battery connector, since that is what a cell supplies and
+what the budget is in. The test build is `bench/power` (AGENTS.md, "Measurement code"), which steps
+through the parts by itself, as nothing can be logged with USB unplugged.
 
-What the numbers decide:
+Two measurements it does not make:
+
+- one CAD with its ESP32 wake, for low-power listening;
+- the RC slow clock's drift against the crystal over temperature, with GNSS seconds as the reference.
+
+What the numbers decide for the mesh:
 
 - If light sleep brings the dark screen down to a few mA, continuous receive is the largest draw.
   Contention then means LPL, or the budget moves.
 - If the device stays in WAITI, or wakes too often to sleep much, continuous receive adds about 20%
   to the draw that never stops. CSMA/CA with continuous receive then wins on latency, and the
   two-day budget moves.
-- Light sleep's RC timekeeping weighs against slots either way.

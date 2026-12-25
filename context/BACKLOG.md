@@ -262,8 +262,13 @@ until the feature set is complete, because profiling an incomplete firmware pric
     standby needs a pulse over 3 ms, which the first one is.
 - Measure what the device draws once the owner's PPK2 is to hand (owner, 2026-10-04). It says
   whether continuous receive fits the budget, now that the mesh contends for the channel, and
-  whether the firmware light-sleeps with the screen dark. The findings, the esp-hal wake-lock gap the owner
-  will PR, and the plan are in [`POWER-INVESTIGATION.md`](POWER-INVESTIGATION.md).
+  whether light sleep is worth finishing. The findings, with the esp-hal wake-lock gap the owner
+  will PR, are in [`POWER-INVESTIGATION.md`](POWER-INVESTIGATION.md), and the session is ready in
+  [`docs/power-measuring.md`](../docs/power-measuring.md). The `light-sleep` and `rest-clock` features
+  are there to measure and off by default.
+- Try esp-hal 1.3.0 and esp-rtos 0.5.0, which mend light sleep on this chip
+  (`POWER-INVESTIGATION.md`, "What the next esp-hal changes"). They need Rust 1.100, whose Xtensa
+  toolchain did not link the firmware on 2026-12-24.
 - Close what the 2026-10-03 security review of the mesh left open. It found seven defects,
   confirmed by host tests, and the fixes since are in the history from `0999a8a` to `6750e8d`.
   The three left after those were staged in `crates/octowhere-sim/tests/security.rs`, each

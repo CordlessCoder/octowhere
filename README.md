@@ -142,7 +142,8 @@ have screens, and have run between two boards. These things are still open, and
 
 - **Range has not been measured**, so the choice of spreading factor waits for a range test.
 - **Power draw has not been measured.** The target is two days on a battery of about 1,000 mAh,
-  which the datasheets say needs light sleep that the firmware does not have yet.
+  which the datasheets say needs light sleep. The firmware has that only as an untested option.
+  [Measuring it](docs/power-measuring.md) takes one session with a power analyser.
 - **The latest radio changes have not run on a board.** The channel, the receiver's gain boost, the
   pace of position updates and packet version 3 have been tested in the simulator or against the
   datasheet only.

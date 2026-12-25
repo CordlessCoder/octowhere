@@ -83,7 +83,8 @@ jobs:
           for features in \
             timing-log,damage-debug,gnss-raw-log,gnss-full-power,sound-demo \
             rtc-inject,fix-inject,pair-inject,touch-inject \
-            fontdue-target-bench lora-link-tx lora-link-rx
+            fontdue-target-bench lora-link-tx lora-link-rx light-sleep rest-clock \
+            light-sleep,rest-clock
           do
             cargo clippy --release --locked --features "$features" -- -D warnings
           done

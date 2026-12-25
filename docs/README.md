@@ -12,6 +12,7 @@ Start with the [project's README](../README.md) for what octowhere is.
 | [Verification](verification.md) | Judge what is tested, measured, simulated only, or unknown |
 | [Building](building.md) | Build, flash, test and simulate |
 | [First run on two boards](board-checklist.md) | Check on real boards what has only run on a PC |
+| [Measuring the power draw](power-measuring.md) | Find where the battery's charge goes, with a power analyser |
 
 ## Reference
 
@@ -24,7 +25,7 @@ Start with the [project's README](../README.md) for what octowhere is.
 | [Screen design brief](../context/SCREEN-DESIGN-BRIEF.md) | How each screen behaves, and what drawing costs |
 | [Design decisions](../context/design/DECISIONS.md) | What was settled about how the screens look |
 | [Driver comparison](../context/driver-comparison-2026-10-06.md) | Why the drivers are our own rather than crates.io's |
-| [Power investigation](../context/POWER-INVESTIGATION.md) | What the parts should draw, and the plan to measure it |
+| [Power investigation](../context/POWER-INVESTIGATION.md) | What the parts should draw, and what light sleep needs |
 | [Backlog](../context/BACKLOG.md) | Open work |
 
 [`AGENTS.md`](../AGENTS.md) is the detailed working reference for changing the code. It is written
