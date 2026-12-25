@@ -355,6 +355,19 @@ fn the_caller_sees_who_has_the_call_and_how_old_their_positions_are() {
     assert!(shows(&driver, "NO OWN FIX") && !old(&driver));
 }
 
+/// A removed device can still call, but is not told that everyone gets it.
+#[test]
+fn a_removed_device_is_told_that_its_call_may_not_arrive() {
+    let mut driver = grouped();
+    let now = driver.now();
+    mesh(&mut driver).removed_by(2, now);
+    driver.key(Key::Long);
+    driver.wait(200_000);
+    assert!(shows(&driver, "Others may not get your call."));
+    assert!(!shows(&driver, "Tells all 3 other members,"));
+    assert_eq!(asked(&slide_to_call(&mut driver)), [Request::Help]);
+}
+
 #[test]
 fn a_call_ends_when_its_caller_says_so_and_only_then_can_be_dismissed() {
     let mut driver = grouped();

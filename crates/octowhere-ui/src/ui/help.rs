@@ -293,6 +293,16 @@ impl Help {
             ));
             return;
         }
+        if context.mesh.removals.removed_by.is_some() {
+            // Those who took up the group's new key do not hear this device any more.
+            for (content, top) in [
+                ("You were removed from the group.", 292),
+                ("Others may not get your call.", 318),
+            ] {
+                list.text(centred(content, top, Face::Sans, 18, chrome::ORANGE));
+            }
+            return;
+        }
         let others = context.others().count();
         let told = if others == 1 {
             format(format_args!("Tells the other member,"))
