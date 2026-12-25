@@ -973,7 +973,7 @@ interpreted them:
 
 Built 2026-12-25 from the user stories' proposal ([`DECISIONS.md`](design/DECISIONS.md) 46; the
 design has not seen it), in `crates/octowhere-ui/src/ui/help.rs`. The `render` example draws its
-states as `help-*`.
+states as `help-*`, two of which `context/screen-captures/` keeps.
 
 - **A long press** of the power key opens the page from any face or settings screen, over what
   shows, and cancels back to it as the power-off confirmation does. From a resting screen a call
