@@ -383,6 +383,8 @@ enum Screen {
     Pairing(Session),
     /// Before a new pairing ends a founding's wait.
     EndWait,
+    /// Before a finished compass calibration is forgotten.
+    Recalibrate,
 }
 
 /// Where the group screens go after a step.
@@ -399,6 +401,8 @@ pub enum Exit {
     Find([u8; 8]),
     /// Back to the face they opened from.
     Face,
+    /// CALIBRATE: the compass's calibration starts again.
+    Recalibrate,
 }
 
 /// The group screens, opened from the panel.
@@ -423,6 +427,16 @@ impl Flow {
     #[must_use]
     pub fn typing(&self) -> bool {
         matches!(self.screen, Screen::Name { .. })
+    }
+
+    /// The question the panel's COMPASS asks before a finished calibration is forgotten. It is not
+    /// the group's, but is laid out as its questions are.
+    #[must_use]
+    pub fn recalibrate() -> Self {
+        Self {
+            screen: Screen::Recalibrate,
+            from_face: false,
+        }
     }
 
     /// The group's members, as an event's VIEW MEMBERS opens them.
@@ -512,7 +526,11 @@ impl Flow {
     #[must_use]
     pub fn level(&self) -> u8 {
         match self.screen {
-            Screen::Hub | Screen::EndWait | Screen::LeaveDone | Screen::LeaveFailed => 0,
+            Screen::Hub
+            | Screen::EndWait
+            | Screen::Recalibrate
+            | Screen::LeaveDone
+            | Screen::LeaveFailed => 0,
             Screen::Members(_) | Screen::PairOptions => 1,
             Screen::Member { .. } | Screen::Entry(_) | Screen::JoinWarning => 2,
             Screen::RemoveConfirm { .. }
@@ -640,6 +658,15 @@ impl Flow {
                 } else {
                     tapped(ACTION).then_some(Screen::PairOptions)
                 }
+            }
+            Screen::Recalibrate => {
+                if tapped(NAV_HIT) {
+                    return Exit::Panel;
+                }
+                if tapped(ACTION) {
+                    return Exit::Recalibrate;
+                }
+                None
             }
             Screen::Member { id, from } => {
                 let (id, from) = (*id, *from);
@@ -1124,6 +1151,19 @@ impl Flow {
             }
             Screen::RemoveUnavailable { id, why, gone } => {
                 remove_unavailable(l, *id, *why, *gone, mesh, font);
+            }
+            Screen::Recalibrate => {
+                head(l, "COMPASS", "CALIBRATED", Some("BACK"), DONE, chrome::GRAY);
+                big(l, "START AGAIN?", chrome::ORANGE);
+                copy(
+                    l,
+                    &[
+                        "THIS FORGETS THE CALIBRATION",
+                        "YOU TURN THE DEVICE ALL WAYS AGAIN",
+                    ],
+                );
+                action(l, "CALIBRATE", ACTION);
+                footer(l, COVER);
             }
             Screen::Leave { .. } => {
                 head(

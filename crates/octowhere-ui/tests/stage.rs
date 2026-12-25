@@ -1221,12 +1221,45 @@ fn the_second_page_rows_open_only_after_the_page_settles() {
 #[test]
 fn the_compass_cell_restarts_calibration_and_closes_to_the_compass() {
     let mut driver = open_panel(Screen::Clock);
+    let mut calibrating = heading(470);
+    calibrating.compass.calibration_percent = 40;
+    driver.motion(calibrating);
+    driver.wait(50_000);
     let updates = tap_cell(&mut driver, panel::Cell::Compass);
     assert!(updates.iter().any(|update| update.recalibrate));
+    assert!(driver.stage.page().is_none());
     driver.settle();
     assert_eq!(driver.stage.panel_offset(), 0);
     assert_eq!(driver.stage.screen(), Screen::Compass);
     assert_eq!(driver.stage.peripherals().compass.heading_decidegrees, None);
+}
+
+/// Calibrating again takes turning the device every way, so one stray tap must not start it.
+#[test]
+fn the_compass_cell_asks_before_it_forgets_a_calibration() {
+    let mut driver = open_panel(Screen::Clock);
+    driver.motion(heading(470));
+    driver.wait(50_000);
+    let asked = |updates: &[Update]| updates.iter().any(|update| update.recalibrate);
+    let updates = tap_cell(&mut driver, panel::Cell::Compass);
+    assert!(!asked(&updates));
+    assert!(matches!(driver.stage.page(), Some(Page::Group(_))));
+
+    // BACK keeps it.
+    let updates = tap(&mut driver, 132, 115);
+    assert!(!asked(&updates));
+    assert!(driver.stage.page().is_none());
+    let compass = driver.stage.peripherals().compass;
+    assert_eq!(compass.calibration_percent, 100);
+    driver.settle();
+
+    tap_cell(&mut driver, panel::Cell::Compass);
+    let updates = tap(&mut driver, 233, 353);
+    assert!(asked(&updates));
+    driver.settle();
+    assert_eq!(driver.stage.panel_offset(), 0);
+    assert!(driver.stage.page().is_none());
+    assert_eq!(driver.stage.screen(), Screen::Compass);
 }
 
 /// The roll of a tap recorded on the panel (`docs/logs/touch/finger-hold-lift-2026-09-24.log`):

@@ -1083,13 +1083,13 @@ impl Stage {
         } else if self.drawer.is_some() {
             self.route_drawer(&event, now, &mut effects);
         } else {
-            self.route_event(&event, now, &mut effects, &mut update);
+            self.route_event(&event, now, &mut effects);
         }
         self.flood_from(&effects, now);
         if let Some((Page::Group(flow), _)) = &mut self.page {
             let (exit, moving) = flow.step(&self.mesh, now, &mut effects.mesh);
             self.fading |= moving;
-            self.group_exit(exit, now);
+            self.group_exit(exit, now, &mut effects);
         }
         self.land_code(now);
 

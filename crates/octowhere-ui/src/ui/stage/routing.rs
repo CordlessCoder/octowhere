@@ -67,10 +67,15 @@ impl Stage {
 
     /// Follows where the group screens go: back to the panel, or to a removal's request in the
     /// drawer.
-    pub(super) fn group_exit(&mut self, exit: group::Exit, now: Micros) {
+    pub(super) fn group_exit(&mut self, exit: group::Exit, now: Micros, effects: &mut Effects) {
         match exit {
             group::Exit::Stay => {}
             group::Exit::Panel => self.back_to_panel(now),
+            group::Exit::Recalibrate => {
+                self.page = None;
+                self.sheet.set(true);
+                self.recalibrate(now, effects);
+            }
             group::Exit::Write(to) => {
                 self.page = None;
                 self.sheet.set(false);
@@ -121,13 +126,7 @@ impl Stage {
 
     /// Sends a gesture to what it acts on: the pager or the panel's travel on the faces, the
     /// grid on the open panel, or the screen the panel opened.
-    pub(super) fn route_event(
-        &mut self,
-        event: &GestureEvent,
-        now: Micros,
-        effects: &mut Effects,
-        update: &mut Update,
-    ) {
+    pub(super) fn route_event(&mut self, event: &GestureEvent, now: Micros, effects: &mut Effects) {
         if let Some((Page::Group(flow), _)) = &mut self.page {
             let level = flow.level();
             let exit = flow.handle(
@@ -141,7 +140,7 @@ impl Stage {
             if let (GestureEvent::Tap(point), true) = (*event, flow.level() > level) {
                 self.flood_tap(point, wipe::SETTINGS, now);
             }
-            self.group_exit(exit, now);
+            self.group_exit(exit, now, effects);
             return;
         }
         if let Some((page, _)) = &mut self.page {
@@ -200,7 +199,7 @@ impl Stage {
             },
             GestureEvent::Tap(point) => {
                 if self.sheet.is_open() {
-                    self.tap_panel(point, now, update);
+                    self.tap_panel(point, now, effects);
                 } else if self.sheet.is_closed()
                     && self.screen == Screen::Members
                     && !self.pager.is_moving()
@@ -249,7 +248,7 @@ impl Stage {
         }
     }
 
-    pub(super) fn tap_panel(&mut self, point: Point, now: Micros, update: &mut Update) {
+    pub(super) fn tap_panel(&mut self, point: Point, now: Micros, effects: &mut Effects) {
         let scroll = self.panel_scroll();
         let Some(cell) = panel::cell_at(point, scroll) else {
             return;
@@ -269,20 +268,28 @@ impl Stage {
             Cell::Group => Page::Group(Flow::group()),
             Cell::Name => Page::Group(Flow::name(&self.mesh)),
             Cell::Device => Page::Device(second::Device::default()),
+            Cell::Compass if self.peripherals.compass.calibration_percent >= 100 => {
+                Page::Group(Flow::recalibrate())
+            }
             Cell::Compass => {
-                update.recalibrate = true;
-                // The motion task resets the calibration on its next sample; the panel and the
-                // compass show it from now.
-                let compass = &mut self.peripherals.compass;
-                compass.calibration_percent = 0;
-                compass.heading_decidegrees = None;
-                self.face(Screen::Compass);
-                self.arrive(Screen::Compass, now);
-                self.sheet.go(false, now);
+                self.recalibrate(now, effects);
                 return;
             }
         };
         self.open_page(page, From::Row(cell.bounds(scroll)), now);
+    }
+
+    /// Starts the compass's calibration again, and closes the panel to the compass, which shows it.
+    fn recalibrate(&mut self, now: Micros, effects: &mut Effects) {
+        effects.recalibrate = true;
+        // The motion task resets the calibration on its next sample; the panel and the compass
+        // show it from now.
+        let compass = &mut self.peripherals.compass;
+        compass.calibration_percent = 0;
+        compass.heading_decidegrees = None;
+        self.face(Screen::Compass);
+        self.arrive(Screen::Compass, now);
+        self.sheet.go(false, now);
     }
 
     /// Takes what a screen asked for into the update, and shows a stored setting at once.
@@ -290,6 +297,7 @@ impl Stage {
         if effects.mesh.is_some() {
             update.mesh = effects.mesh;
         }
+        update.recalibrate |= effects.recalibrate;
         if let Some(level) = effects.brightness {
             self.level = level;
             update.brightness = Some(level);
