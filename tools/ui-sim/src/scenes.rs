@@ -195,6 +195,12 @@ pub const SCENES: &[Scene] = &[
         captioned: true,
     },
     Scene {
+        name: "wake",
+        about: "each face waking: from the always-on face, which the clock's digits stay put through, and from dark",
+        run: wake,
+        captioned: true,
+    },
+    Scene {
         name: "tour",
         about: "every screen and state, slowly: the start-up, the clock, the battery, the compass, settings, the always-on face and a demonstrated failure",
         run: tour,
@@ -1123,9 +1129,15 @@ fn in_group(driver: &mut Driver, conversations: bool) {
 
 /// [`in_group`], without the wait for the unread messages' toast to end.
 fn grouped(driver: &mut Driver, conversations: bool) {
+    grouped_resting(driver, conversations, AlwaysOn::Off);
+}
+
+/// The same, with the screen resting as `always_on` has it.
+fn grouped_resting(driver: &mut Driver, conversations: bool, always_on: AlwaysOn) {
     driver.stage = Stage::new(PeripheralState {
         firmware: "0.1.0",
         timeout: Timeout::Never,
+        always_on,
         ..PeripheralState::default()
     });
     driver.stage.use_messages(Box::leak(MessagesView::boxed()));
@@ -1369,6 +1381,34 @@ fn motion(driver: &mut Driver) {
     driver.wait(ms(900));
     driver.swipe(Point::new(113, 258), Point::new(400, 258), ms(500));
     driver.wait(ms(1_500));
+}
+
+/// Each face waking, from the always-on face and then from dark.
+fn wake(driver: &mut Driver) {
+    for (always_on, clock, others) in [
+        (
+            AlwaysOn::Dim,
+            "FROM THE ALWAYS-ON FACE, THE DIGITS STAY AND THE BAND CLOSES ABOUT THEM.",
+            "THE MEMBERS AND THE COMPASS TAKE ITS PLACE.",
+        ),
+        (
+            AlwaysOn::Off,
+            "FROM DARK, THE CLOCK BUILDS IN AT FULL LEVEL.",
+            "SO DO THE MEMBERS AND THE COMPASS.",
+        ),
+    ] {
+        grouped_resting(driver, false, always_on);
+        driver.wait(ms(900));
+        say(clock);
+        wake_again(driver);
+        wake_again(driver);
+        say(others);
+        for _ in 0..2 {
+            page_right(driver, ms(250));
+            driver.wait(ms(900));
+            wake_again(driver);
+        }
+    }
 }
 
 /// Drags the settings down over the face.
