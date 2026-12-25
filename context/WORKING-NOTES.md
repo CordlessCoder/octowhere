@@ -94,8 +94,9 @@ look is in [`design/`](design/README.md).
 - Core 0's stack is what DRAM statics leave (AGENTS.md, "Memory"). Keep large per-frame
   structures small, and keep big buffers on the heap rather than passing through the frame
   loop's stack.
-- esp-backtrace's defmt path drops formatted panic messages; an exception shows only its
-  location. esp-rtos keeps a guard word at offset 60 of the core-1 stack, so skip it when
+- The firmware's own panic handler logs a panic's whole message, which esp-backtrace's defmt path
+  dropped. A board that crashed is found running again: look for `[CRASH]` 5 s into its log.
+  esp-rtos keeps a guard word at offset 60 of the core-1 stack, so skip it when
   watermarking.
 - A bench that loops one screen works well: a feature that replays it, per-part totals logged
   per frame, and a `uv` script over the defmt log (median per part, skipped frames found from

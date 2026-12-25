@@ -91,6 +91,10 @@ result can be repeated. `AGENTS.md` [lists them](../AGENTS.md#measurement-code).
   board. How loud and clear the speaker is, whether the amplifier clicks as it switches, whether
   the codec takes the bus's 400 kHz (Waveshare's examples use 100), and what the sound costs in
   power are all unknown. The `sound-demo` feature plays each sound from the BOOT key.
+- **Restarting after a crash**, written on 25 December 2026. What it keeps and when it restarts are
+  tested on the host. The panic handler, the watchdog and the memory the record waits in have never
+  run on a board, and nor has the watchdog against a day's normal use, where a false alarm would
+  restart a working device. The `crash-test` feature sets off each kind of crash.
 - **The motion of the same date.** The slabs between screens, the faces building in, the notices, the
   floods, the finished pairing, the calibration's ring, the start-up's new cuts, the way to the
   always-on face and power off have run only on the host. They are timed for 30 pictures a

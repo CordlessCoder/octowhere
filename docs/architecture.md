@@ -190,6 +190,19 @@ is what hands core 1 its next frame.
 Messages are not stored in flash. They live in PSRAM, and a device that restarts gets the last
 day's back from its neighbours.
 
+## Crashes
+
+A crash restarts the device by itself. A panic does so at once. A hang is caught by the chip's
+watchdog, which is fed only while both cores, the frame loop and the task that reads the sensors
+keep reporting, and while no radio operation has gone on too long. It restarts the device 15
+seconds after the last of them stops.
+
+Either leaves a record in memory that a restart does not clear, and the next start stores it in
+flash. The log shows the last crash a few seconds into every start: what it was, when, and the
+addresses it came from. A device that keeps crashing waits longer between restarts, up to five
+minutes, until it has run for five or someone resets it. [`crash.rs`](../firmware/src/crash.rs) has
+the rules, and [`recovery.rs`](../firmware/src/recovery.rs) the board's side.
+
 ## Start-up
 
 The panel is lit about 0.8 s after the chip's timer starts

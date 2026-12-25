@@ -118,6 +118,11 @@ These features are all off by default. Some let a script act on a running board 
 | `timing-log`, `damage-debug` | Timing frames, and showing what each one redraws |
 | `sound-demo` | Hearing the sounds: each short press of the BOOT key plays the next |
 | `gnss-raw-log`, `gnss-full-power` | Looking into satellite reception |
+| `crash-test` | Crashing or hanging it, to see it restart: short presses of the BOOT key pick, a long one runs |
+
+A board that crashed restarts by itself, and logs its last crash as `[CRASH]` five seconds into every
+start. The addresses in it make sense only with the ELF of the build it names, which is the start of
+that file's `sha256sum`.
 
 Read [the working notes](../context/WORKING-NOTES.md) before using a board for the first time. They
 hold the traps, such as an `espflash` option that leaves the board stuck in download mode.

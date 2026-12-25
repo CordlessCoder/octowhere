@@ -110,7 +110,10 @@ initialization or peripheral mappings.
   module with the signals others reach it by: `display`, core 1 and the panel; `frame_loop`,
   which feeds the stage and hands on what it draws; `sensors`, the PMIC and RTC, and powering
   off; `gnss`; `motion`, the IMU and magnetometer; `touch`; `zone`; `boot_key`; `lora`, the
-  radio and its RF switch, which `mesh` runs the node on; and `saves`, the flash's writes.
+  radio and its RF switch, which `mesh` runs the node on; `saves`, the flash's writes; and
+  `recovery`, the panic handler and the watchdog ("Crashes").
+- `firmware/src/crash.rs` holds what is kept of the last crash, when the watchdog is fed, and how
+  long repeated crashes hold off a start. It has no board dependency, and `host-tests` tests it.
 - `firmware/src/board.rs` holds display geometry, the TCA9554 line indices, and the I2C
   addresses that external crates take. GPIO numbers are not there: they live at the binding
   sites in `main.rs`, where the pins are handed out, and `docs/hardware-notes.md` has the pin map.
@@ -125,7 +128,8 @@ initialization or peripheral mappings.
   when the GNSS module's bursts arrive. It has no board dependency, and `host-tests` tests it.
 - `firmware/src/settings.rs` keeps settings in flash across restarts, in an ekv database: the
   time zone mode, the manually chosen zone, the zone GNSS last placed the device in, the display's
-  brightness, the screen timeout, and whether the screen rests on the always-on face. The
+  brightness, the screen timeout, and whether the screen rests on the always-on face. The last
+  crash is there too. The
   mesh's state sits beside them: this device's Ed25519 seed, which its keys come from, and name, the end of its block of
   message sequence numbers, and its group's key and its generation, id, members and gone
   members, and removals, and the key messages kept for members that missed a switch. Clearing
@@ -313,7 +317,7 @@ panel will show, but they say nothing about draw time on the target. Commands ar
 of `examples/render.rs` and `tools/ui-sim/src/main.rs`. Keep the crate free of board
 dependencies: that is what lets the host build it, and its manifest enforces it.
 
-`host-tests` pulls the board-side modules it can test (`util`, `gnss_time` and
+`host-tests` pulls the board-side modules it can test (`util`, `gnss_time`, `crash` and
 `settings_queue`) in from `firmware/src/` by `#[path]` rather than copying them, so those must
 keep compiling for std on x86. Board-only drivers stay out of it. See [`host-tests/README.md`](host-tests/README.md).
 
@@ -629,6 +633,40 @@ The two cores exchange two PSRAM framebuffers through `util::Swap`, which is loc
 `unsafe impl Send/Sync`. A started `SwapThreadFuture` must be allowed to complete; dropping it
 poisons the thread and a later `get()` panics.
 
+## Crashes
+
+A crash restarts the board (owner, 2026-12-25). `firmware/src/recovery.rs` has the board's side and
+`firmware/src/crash.rs` the rest. None of it has run on a board.
+
+- A panic, which an exception and a stack overflow the guard catches also end in, writes its record,
+  logs as esp-backtrace did, and resets the chip. The record is in the RTC's fast memory, which
+  every reset leaves but a loss of power, and is written first, since logging can hang or panic. It
+  holds the core, the uptime, the RTC's time, the build, up to 16 return addresses and 448 bytes of
+  the message.
+- The RTC's watchdog resets the chip when it has not been fed for 15 s, or 30 s until the first
+  time. `recovery::heard` feeds it once each of three has reported since the last: the frame loop
+  before it hands a frame over, core 1 at each frame, and `sensor_task` at each pass, which needs
+  `BUS_EXECUTOR` and the I2C bus. All three report about four times a second or more, whatever the
+  screen does. A `RadioOperation` that lasts over 10 s stops the feeding too, so that a radio
+  waiting for ever does not leave the device looking well and out of the mesh. The record of a hang
+  has when each was last heard from, and the one that stopped first is where to look.
+- It does not see a task that waits for ever while those run on, such as the GNSS, motion or touch
+  task, or the node waiting for something other than its radio. A new long-running loop in one of
+  the three must keep reporting.
+- probe-rs switches the watchdog off as it connects, and it stays off until the next start. So a
+  board halted for a debugger, or driven by the `tools/*-inject.py` scripts, does not restart from a
+  hang, though it still does from a panic.
+- It takes 184 bytes of core 0's stack and 7.6 KB of the image.
+- Its stage resets the core and not the system: the system reset takes the RTC, and the record with
+  it.
+- The next start takes the record, before the display core runs, and stores it under `crash` with a
+  count of every crash. Only the last is kept, and clearing the settings leaves it. `report_task`
+  logs it 5 s into every start as `[CRASH]`, so opening a board's serial port is enough to read it.
+  Its addresses belong to the build it names, the first four bytes of the ELF's SHA-256.
+- The first three crashes in a row restart at once. The fourth waits 10 s before starting, the
+  fifth 60 s, and each after that 300 s, with the panel dark. A run of 5 minutes ends the row, and
+  so does a reset by the power, the button or USB.
+
 ## Rendering
 
 - Damage is `chrome::Dirty`, spans of columns per pair of rows at the panel's 2 × 2 write grain
@@ -850,6 +888,8 @@ All default off. None belongs in normal firmware behavior.
 - `gnss-raw-log` dumps raw NMEA; `gnss-full-power` skips the low-power GNSS configuration.
 - `sound-demo` plays the next of the device's sounds at each short press of the BOOT key, and logs
   its name, for judging them on the board's speaker.
+- `crash-test` crashes or hangs the board on purpose ("Crashes"). Each short press of the BOOT key
+  picks the next test and logs its name, and a long press runs it once the key is let go.
 - `rtc-inject` lets `tools/rtc-inject.py` set the RTC over the USB JTAG with probe-rs, either as
   though GNSS set it or as the RTC's own unconfirmed time, without a reset. After one, GNSS no
   longer sets the clock until the firmware restarts.

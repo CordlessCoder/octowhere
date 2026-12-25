@@ -24,6 +24,15 @@ until the feature set is complete, because profiling an incomplete firmware pric
   caller, and how long both take; a call from a dark screen with cold or gloved hands; whether a
   pocket can hold the key and slide; and a call made with a member off, once it is on again.
 
+- Restarting after a crash (2026-12-25, `AGENTS.md`, "Crashes") has run on the host only. To see on
+  a board, with a `crash-test` build: that each of its eight tests restarts the board, at once for a
+  panic and within 25 s for a hang, and that the next start logs the right cause, core, time and
+  addresses; that the fourth crash within 5 minutes of the last waits 10 s, dark, and the reset
+  button ends the wait; that powering off logs no crash at the next start; and, with the normal
+  build, that a day's use, a first start on erased settings, a pairing and a long sleep of the
+  screen cause no restart. Stack overflow has no test there. Nothing on the screens says that the
+  device restarted after a crash; an entry in the Events drawer would need a design.
+
 - Simulate several boards on the host, the next step (owner, 2026-10-03). The plan is the
   owner's doc "Simulating several boards"
   (https://claude.ai/code/artifact/a4ba14e7-4007-415c-ad9c-e42dd61cc83b); its essentials:
