@@ -1293,8 +1293,8 @@ checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
 name = "fontdue"
-version = "0.9.4"
-source = "git+https://github.com/CordlessCoder/fontdue?rev=a71751e3e94864c2608a481308fc906e6302dea2#a71751e3e94864c2608a481308fc906e6302dea2"
+version = "0.9.5"
+source = "git+https://github.com/CordlessCoder/fontdue?rev=b046a1b84093010ddc5d53a9af65b7ffa36887f6#b046a1b84093010ddc5d53a9af65b7ffa36887f6"
 dependencies = [
  "hashbrown",
  "ttf-parser",
@@ -1302,8 +1302,8 @@ dependencies = [
 
 [[package]]
 name = "fontdue-macros"
-version = "0.9.4"
-source = "git+https://github.com/CordlessCoder/fontdue?rev=a71751e3e94864c2608a481308fc906e6302dea2#a71751e3e94864c2608a481308fc906e6302dea2"
+version = "0.9.5"
+source = "git+https://github.com/CordlessCoder/fontdue?rev=b046a1b84093010ddc5d53a9af65b7ffa36887f6#b046a1b84093010ddc5d53a9af65b7ffa36887f6"
 dependencies = [
  "fontdue",
  "litrs",
@@ -2273,7 +2273,7 @@ dependencies = [
 [[package]]
 name = "tca9554"
 version = "0.2.0"
-source = "git+https://github.com/CordlessCoder/tca9554-rs?rev=d7b01d5#d7b01d591d89028fedbf22ff7983e70f9cb99b66"
+source = "git+https://github.com/CordlessCoder/tca9554-rs?rev=8c72024#8c7202421d2c022e6d4b9360591a71f008d2a30e"
 dependencies = [
  "embassy-sync 0.8.0",
  "embedded-hal-async",
