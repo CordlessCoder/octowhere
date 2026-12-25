@@ -75,7 +75,8 @@ initialization or peripheral mappings.
   open the firmware, `scatter`, the identity's halftone scatter, kept apart for other screens
   to use, `rest`, the screen timeout, the dim and the fades between levels, `shift`, the pixel
   shift's positions against burn-in and the column split the flush shares, `always_on`, the
-  face the screen rests on, `power_off`, the power key's confirmation, `group`, the group,
+  face the screen rests on, `help`, what holding the power key opens, to call the group for help,
+  `power_off`, the confirmation its POWER OFF opens, `group`, the group,
   name and pairing screens, drawn from a list of what each shows (`layout`), with the mesh's
   published state and the requests they make of it in `view`, from `octowhere-node`, `events`,
   what happened at run time (GNSS incidents,

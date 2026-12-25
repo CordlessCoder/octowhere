@@ -457,7 +457,8 @@ A message record carries:
 | body | rest | a kind byte and what it holds; to one member, sealed (see "Private messages"); a key message's seal is followed by its generation and its remover's signature (see "Signatures") |
 
 A message to one member is always private. The kinds are text, an acknowledgement, a new group
-key, and a removal.
+key, a removal, a call for help and its end. The last two go only to the whole group and hold
+nothing but their kind.
 
 - **Body.** Text is printable ASCII, the fonts' characters, up to 160 of them. A private message
   that long fills one packet with the sender's own entry and the records every packet carries.
@@ -514,11 +515,17 @@ key, and a removal.
   messages to send filled its packets with summaries instead, while every other node sent it
   summaries too: after almost nine minutes, 17 of 30 members held their key messages.
 - **Acknowledgement.** The destination of a private message answers with an acknowledgement,
-  itself a private message, which travels and is held the same way. Acknowledgements, key
-  messages and messages to the whole group are not acknowledged. A key message stays out of
+  itself a private message, which travels and is held the same way. Every member's device answers a
+  call for help so too, the one message to the whole group that is acknowledged. Acknowledgements,
+  key messages and all other messages to the whole group are not. A key message stays out of
   the inbox, so nothing would read its acknowledgement, and a member's signed word that it is on
   the new key is what ends the wait for it (owner, 2026-10-07). Acknowledged, they were half of
   a removal's messages.
+- **Calls for help** (owner, 2026-12-25). A member's call is open until a later message of its own
+  says that help is over, or until the horizon drops it. A later call stands for the ones before
+  it. A call is a message like any other: it floods, is held for 24 hours and reaches a member who
+  comes back into range, or whose device restarts. It carries no position. The caller's position
+  goes in its packets as ever, which keep room for it beside the call. Nothing sends a call ahead of older messages waiting.
 - **Storage.** Messages are held in PSRAM and lost at a restart, to begin with. A restarted
   node gets the horizon's messages back from its neighbours, but not which it had read. The
   store holds the newest 256; a node holding that many takes no message older than all of them,

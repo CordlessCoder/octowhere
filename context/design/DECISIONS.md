@@ -236,8 +236,9 @@ Recorded 2026-09-26. These override the hand-off where they differ.
 41. **What the device has to work with is on the DEVICE page** (built 2026-12-24) rather than on a
     page of its own as proposed: position, compass, radio and battery in words, ahead of the
     figures. The panel has no room for another cell.
-42. **Two proposals wait for the owner**: a call for help from the power key, and one member's
-    decline stopping a removal for everyone, which would change the rule of 2026-10-03.
+42. **Removals stay as they are** (owner, 2026-12-25). It was proposed that one member's decline
+    stop a removal for everyone. The rule of 2026-10-03 holds: each device decides for itself. The
+    other proposal left open then, a call for help from the power key, is entry 46.
 43. **Motion after Marathon's, in all five places proposed** (owner, 2026-12-24, from mock-ups on
     the real screens). The owner asked for motion that draws on Bungie's Marathon, whose style is
     taken without its artwork, since the repository is public. A slab carries a change of page, the
@@ -272,3 +273,13 @@ Recorded 2026-09-26. These override the hand-off where they differ.
     itself; that a touch in the dim keeps its fade, since nothing else moves there; and that the
     pixel shift no longer moves on a wake from the always-on face, which moves with each of its own
     redraws. Going to the always-on face is still one cut. It has not run on a board.
+46. **The power key calls for help** (owner, 2026-12-25, from the user stories' proposals; built the
+    same day). Holding it opens a page whose slide calls the whole group, and POWER OFF is a button
+    there that opens the confirmation as it was. `SCREEN-DESIGN-BRIEF.md`, "Help as built", has the
+    screens and `LORA-PROTOCOL.md`, "Messages", the two message kinds. It is `ORANGE`, since `RED` is
+    for faults. These are the agent's own choices, which the owner has not reviewed: each member's
+    device acknowledges a call, so that the caller sees who has it, at the cost of one more private
+    message a member; the notice of a call stays until touched, and comes back after the screen
+    rests; the caller calls it off by a slide of its own; a member's call ends only by their word or
+    after its 24 hours; and the sounds borrow others until their own are designed. The design has
+    not seen it, and it has not run on a board.

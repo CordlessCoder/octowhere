@@ -23,6 +23,8 @@ them over a simulated radio. Every reading in it is synthetic.
   position reaches members its owner's radio cannot.
 - **Carries messages** to the whole group or privately to one member. Every device keeps a message
   for 24 hours, so it still arrives when its recipient comes back into range.
+- **Calls for help.** Hold the power key and slide: every member's device rings and shows who called
+  and how far away they are, and the caller sees whose devices have it.
 - **Pairs on the screen.** Two devices exchange keys over the radio, and both people check that the
   same six-digit code shows on each.
 - **Removes a member** by moving the rest of the group to a new key. Any member can ask for it, and

@@ -133,6 +133,9 @@ A message to one member is sealed again under a key only those two share. The de
 it without being able to read it, though they can see who it is from and to. Its recipient
 acknowledges it, and the screen says *delivered* only once that arrives.
 
+A call for help is a message to the whole group that every member's device acknowledges, so the
+caller sees whose device has it. It stays open until the caller says that help is over.
+
 ## Agreeing on the time
 
 Positions, messages and key changes are all stamped with the time, to the second. A device with a

@@ -171,7 +171,7 @@ It draws the faces' stills, the member face's, the messages' and the removals' s
 (`members-*`, `messages-*`, `removal-*`), and `panel-rest`, `settings-always-on`, `panel-end`,
 `panel-scrolling`, `panel-pulling`, `panel-device`, `panel-device-end`, `settings-brightness`,
 `settings-timeout`, `settings-sound`, `settings-clear`, `picker-offset`,
-`picker-zone`, `power-off`, `power-off-sliding` and `power-off-confirmed`, and the start-up's `startup-selftest-*`, `startup-frame-*` and `startup-fault-*`;
+`picker-zone`, `help-*`, `power-off`, `power-off-sliding` and `power-off-confirmed`, and the start-up's `startup-selftest-*`, `startup-frame-*` and `startup-fault-*`;
 `examples/outline.rs` draws the outline samples, which `context/screen-captures/` keeps as
 `outline-display-40`, `outline-mono-bold-136` and `outline-mono-16`;
 `context/screen-captures/` keeps `startup-selftest`, `startup-selftest-failed`,
@@ -430,13 +430,13 @@ every text's ink. Where the build chose what the hand-off left open:
   The user is told of a new incident, its escalation to a fault and the module answering
   again: each marks the event unread, moves it to the top, and shows a toast. The second and
   third resets update the incident quietly.
-- **Order.** Running operations first, then the latest told-of change first.
+- **Order.** Calls for help first, then running operations, then the latest told-of change first.
 - **GNSS.** The GNSS task's own recovery drives it: RECOVERING when it finds the module stuck (8
   failed reads, or 10 s without NMEA) and resets it, at most once a minute; GNSS FAULT once
   three resets have each been followed by the module being found stuck again; RESPONDING when
   NMEA returns, fix or not. LAST RESPONSE and LAST FIX are the task's own times. A debugger
   halting the core for 10 s looks the same to the task, and starts an incident.
-- **Toasts.** One at a time, 5 s untouched. A newer one replaces it and keeps the rest the first
+- **Toasts.** One at a time, 5 s untouched, but a call for help's until touched ("Help as built"). A newer one replaces it and keeps the rest the first
   woke the screen from, to return to. One that comes while a finger is down waits for the lift.
   None shows during the start-up, the power-off, or while the drawer is open, whose list shows
   the event. Any touch off the toast ends it and keeps the screen awake; a tap on it opens its
@@ -969,7 +969,41 @@ interpreted them:
   Its chooser uses D3's violet GOOD choice and orange marked demonstration. A demonstration's
   radio starts as its GNSS decides, 1.3 s in, and fails 2 ms later.
 
+## Help as built
+
+Built 2026-12-25 from the user stories' proposal ([`DECISIONS.md`](design/DECISIONS.md) 46; the
+design has not seen it), in `crates/octowhere-ui/src/ui/help.rs`. The `render` example draws its
+states as `help-*`.
+
+- **A long press** of the power key opens the page from any face or settings screen, over what
+  shows, and cancels back to it as the power-off confirmation does. From a resting screen a call
+  takes the press and one slide.
+- **The slide** is where the power-off's is: `SLIDE TO CALL FOR HELP`, how many it tells, and
+  whether with a position. Without a fix it gives the last one's age, or `WITHOUT A POSITION.`, in
+  `ORANGE`. With no radio, no group or nobody else in it the page says so in place of the slide.
+- **FULL BRIGHTNESS** stores the highest level. **POWER OFF** opens the confirmation below.
+- **While this device's call is open** the page gives its age, how far it got, and the three members
+  most likely to come: those there was news of in the last five minutes first, the nearest first.
+  Each has its distance, when it was last heard, and `HAS YOUR CALL` once its device acknowledged
+  it. `REACHED 2 OF 4 DEVICES` counts devices, not people who read it. The key opens this page again
+  as long as the call is open.
+- **SLIDE WHEN HELP IS OVER** calls it off, and the page then says whether that has gone out.
+- **It closes by itself** after 10 s untouched, or after 60 s while a call is open. An event that
+  comes over an open call closes it to show its toast, since it may be the answer. Before a call the
+  toast waits until the page closes.
+- **A call the mesh did not take up** within 3 s reads `Not sent. Slide again.`
+- **A member's call** is an event, first in the list, with `SHOW WHERE`, which goes to the caller on
+  the member face, and `ANSWER`, which opens the phrases to them. It cannot be dismissed while open.
+  Its toast stays until touched, comes back over another toast's end and after the screen has
+  rested, and lets the screen time out as usual.
+- **While any call is open,** this device's too, the arc is `ORANGE` with `HELP` over it on the clock,
+  the compass and the always-on face. The member face has it in the line under its title, `HELP /`
+  and the caller's name, clear of the marks on its rim.
+- **A call whose message is gone** without word that it is over reads `NO LONGER HELD`.
+
 ## Power key as built
+
+Since 2026-12-25 the confirmation opens from POWER OFF on the help page, not from the key itself.
 
 The confirmation follows the power-off hand-off of 2026-09-29. Captures: `power-off.png`,
 `power-off-sliding.png`, `power-off-confirmed.png`, `power-off.mp4` (`--record power-off`) and
@@ -977,9 +1011,9 @@ The confirmation follows the power-off hand-off of 2026-09-29. Captures: `power-
 
 - **A short press** rests the screen at once, on the always-on face if ALWAYS ON is on and
   dark otherwise, without the dim. On a resting screen it wakes it, as a double tap would.
-- **A long press** cuts to the confirmation from any face or settings screen. On a resting
+- **A long press** cuts to the help page from any face or settings screen. On a resting
   screen it shows at full level at once, with no clock frame first. The screen
-  keeps what showed under it, and a cancel returns to it.
+  keeps what showed under it, and a cancel, of that page or of the confirmation, returns to it.
 - **The layout** is the settings cap titled `POWER OFF`, with the section `SYSTEM / POWER`, a
   `CANCEL` button and an orange power icon. Under it are the orange `SLIDE TO POWER OFF`, a
   60 × 64 px handle that travels 240 px to an orange-outlined target, two gray help lines, and
@@ -1167,15 +1201,20 @@ What rings, from the least to the most important. Of two at once the more import
 | Group message | one arrives, unless the group's conversation is open on a lit screen |
 | Private message | one arrives, unless its conversation is open on a lit screen |
 | Notice | another member asks for a removal, this device switches to one, its own included, or a member joins or leaves |
+| Help over | a member's call for help is called off |
 | Pairing failed | a pairing ends without a group, unless it was cancelled here |
 | Paired | a pairing ends well |
 | Warning | the GNSS receiver has not come back after three resets, this device was removed, or the battery fell to 20 % or 10 % |
+| Help called | this device's own slide calls for help |
 | Start-up fault | the fault screen shows |
+| Help | a member calls for help |
 | Power off | the slide confirms it |
 
 A sound follows its event, not the toast, which does not show over the drawer. Nothing rings for a
 touch, for a message recovered after a restart, for late word of one sent from here, for the receiver being reset or answering again, or
-for an event during the start-up and the power-off confirmation.
+for an event during the start-up and the power-off confirmation. The three for help play others'
+notes until their own are designed: Warning's for Help, Notice's for Help called, Paired's for Help
+over.
 
 ## Settings
 

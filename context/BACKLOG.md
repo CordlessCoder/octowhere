@@ -18,6 +18,11 @@ until the feature set is complete, because profiling an incomplete firmware pric
   it; whether power off's last pictures show before the panel goes dark; and on waking, whether the
   level and the first cut arrive together, and whether full level at once is too much in the dark.
 
+- Calling for help (2026-12-25, `SCREEN-DESIGN-BRIEF.md`, "Help as built") has run on the host only.
+  To see on boards: that a call reaches every other board, and each one's acknowledgement the
+  caller, and how long both take; a call from a dark screen with cold or gloved hands; whether a
+  pocket can hold the key and slide; and a call made with a member off, once it is on again.
+
 - Simulate several boards on the host, the next step (owner, 2026-10-03). The plan is the
   owner's doc "Simulating several boards"
   (https://claude.ai/code/artifact/a4ba14e7-4007-415c-ad9c-e42dd61cc83b); its essentials:
