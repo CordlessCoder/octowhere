@@ -294,7 +294,7 @@ impl Stage {
                 }
             }
             drawer::Exit::Find(device) => {
-                self.page = None;
+                self.leave_page(effects);
                 self.sheet.set(false);
                 self.find(device);
                 self.drawer_sheet.go(false, now);

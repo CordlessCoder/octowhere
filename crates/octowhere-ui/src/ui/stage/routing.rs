@@ -47,14 +47,22 @@ impl Stage {
     /// Closes the drawer and opens the group screens over the faces at `flow`.
     pub(super) fn open_group(&mut self, flow: Flow, now: Micros, effects: &mut Effects) {
         self.close_drawer();
-        if let Some((mut page, _)) = self.page.take() {
-            if let Page::Group(flow) = &mut page {
-                flow.interrupt(&self.mesh, &mut effects.mesh);
-            }
-            page.discard(effects);
-        }
+        self.leave_page(effects);
         self.sheet.set(true);
         self.page = Some((Page::Group(flow), now));
+    }
+
+    /// Takes away the page the panel opened, discarding an edit in progress and ending a pairing,
+    /// whose peer would wait on it. Returns whether there was one.
+    pub(super) fn leave_page(&mut self, effects: &mut Effects) -> bool {
+        let Some((mut page, _)) = self.page.take() else {
+            return false;
+        };
+        if let Page::Group(flow) = &mut page {
+            flow.interrupt(&self.mesh, &mut effects.mesh);
+        }
+        page.discard(effects);
+        true
     }
 
     /// Follows where the group screens go: back to the panel, or to a removal's request in the
@@ -342,11 +350,7 @@ impl Stage {
     /// Returns to the clock face from anywhere, discarding any edit in progress.
     pub(super) fn go_home(&mut self, now: Micros, effects: &mut Effects) {
         self.close_drawer();
-        if let Some((mut page, _)) = self.page.take() {
-            if let Page::Group(flow) = &mut page {
-                flow.interrupt(&self.mesh, &mut effects.mesh);
-            }
-            page.discard(effects);
+        if self.leave_page(effects) {
             self.sheet.set(true);
         }
         self.drop_drag(now);

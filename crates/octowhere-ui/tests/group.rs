@@ -9,7 +9,9 @@ use embedded_graphics::prelude::Point;
 use octowhere_ui::{
     chrome::{self, Clip, Dirty, FB},
     ui::{
-        group::view::{Done, End, MeshView, Phase, Position, Reason, Refusal, Refused, Role},
+        group::view::{
+            Done, End, MeshView, MessagesView, Phase, Position, Reason, Refusal, Refused, Role,
+        },
         rest::{Rest, Timeout},
         screens::{Gnss, GnssHealth, PeripheralState, Screen},
         stage::{Key, Sensors, Stage},
@@ -358,6 +360,25 @@ fn a_cover_cancels_a_pairing_and_returns_to_the_clock() {
     assert_eq!(phase(&driver), Some(Phase::Ended(End::Cancelled)));
     assert!(driver.stage.page().is_none());
     assert_eq!(driver.stage.screen(), Screen::Clock);
+}
+
+/// SHOW WHERE on a call that came over a pairing leaves the pairing, which must not go on unseen.
+#[test]
+fn finding_a_caller_cancels_a_pairing() {
+    let mut driver = adding_at_the_code();
+    let messages = Box::leak(MessagesView::boxed());
+    driver.stage.use_messages(messages);
+    let now = driver.now();
+    sim(&mut driver).call(1, true, 0, now);
+    driver.wait(500_000);
+    tap(&mut driver, 233, 360);
+    driver.settle();
+    assert!(driver.stage.drawer().is_some());
+    tap(&mut driver, 160, 391);
+    driver.settle();
+    assert_eq!(phase(&driver), Some(Phase::Ended(End::Cancelled)));
+    assert!(driver.stage.page().is_none());
+    assert_eq!(driver.stage.member(), Some(1));
 }
 
 #[test]
