@@ -161,7 +161,7 @@ wakes the ESP32 for each packet.
 ### What esp-hal 1.3.0 changes
 
 esp-hal 1.3.0 and esp-rtos 0.5.0 came out on 2026-12-07. Tried on 2026-12-25 on a branch,
-`try/esp-hal-1.3`: the firmware builds, links and passes its checks on them, with the Xtensa toolchain
+`esp-hal-1.3`: the firmware builds, links and passes its checks on them, with the Xtensa toolchain
 at 1.100.0.0. Not run on a board. Against the list above, from their changelogs and sources:
 
 | Problem | On 1.3.0 |
@@ -184,9 +184,8 @@ What the upgrade needs: the settings store on esp-hal's own flash driver, as esp
 deprecated; the display's DMA bursts set on the driver; no software interrupts passed to esp-rtos;
 and `allocator_ext` for `allocator_api`. What it risks:
 
-- **Memory.** Core 0's stack goes from 80,204 bytes to 75,244, 3 KB of it to the stacks on which
-  the new scheduler switches tasks. The deepest use painted so far was 72,076 (AGENTS.md, "Memory"),
-  before some of it moved to the heap, so measure it again first. The heap loses 8 KB of its 192.
+- **Memory.** Core 0's stack goes from 96,340 bytes to 91,308, 3 KB of it to the stacks on which
+  the new scheduler switches tasks.
 - **Settings and the group's keys** go through a new flash driver. The layout is unchanged. Try it
   first on a board whose group can be paired again.
 - **The panel's flushes, both cores' scheduling and the PSRAM's start** all run on changed code,
