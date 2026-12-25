@@ -137,16 +137,15 @@ pub enum NoHeading {
 }
 
 impl NoHeading {
-    fn text(self) -> Line {
+    /// What brings the heading back, or what it waits for.
+    fn remedy(self) -> Line {
         match self {
-            Self::Fault => line("NORTH UP / COMPASS FAULT"),
-            Self::Calibrating(percent) => {
-                format(format_args!("NORTH UP / TURN ALL WAYS {percent:03}%"))
-            }
-            Self::Tilted => line("NORTH UP / HOLD LEVEL"),
-            Self::Disturbed => line("NORTH UP / TRY AWAY FROM METAL"),
-            Self::NoPosition => line("NORTH UP / WAITING FOR FIX"),
-            Self::NoDate => line("NORTH UP / WAITING FOR TIME"),
+            Self::Fault => line("COMPASS FAULT"),
+            Self::Calibrating(percent) => format(format_args!("TURN ALL WAYS {percent:03}%")),
+            Self::Tilted => line("HOLD LEVEL"),
+            Self::Disturbed => line("TRY AWAY FROM METAL"),
+            Self::NoPosition => line("WAITING FOR FIX"),
+            Self::NoDate => line("WAITING FOR TIME"),
         }
     }
 
@@ -480,7 +479,7 @@ pub fn build(
             }
         }
         State::Ring(own) => {
-            header(list, &status, context);
+            placed_header(list, &status, context);
             ring(
                 list,
                 context,
@@ -590,10 +589,26 @@ fn header(list: &mut List, (status, color): &(Line, Color), context: &Context) {
             format(format_args!("{heading:03}° TRUE / FORWARD")),
             chrome::GRAY,
         ),
-        (None, Some(without)) => (without.text(), without.color()),
+        (None, Some(without)) => (
+            format(format_args!("NORTH UP / {}", without.remedy())),
+            without.color(),
+        ),
         (None, None) => (line("NORTH UP / NO HEADING"), chrome::ORANGE),
     };
     list.centred(&caption, 233, 156, Face::Mono, 12, color);
+}
+
+/// The header over members on the ring. Without a heading their places on it are not where they
+/// are from here, so what brings the heading back takes the title's place.
+fn placed_header(list: &mut List, status: &(Line, Color), context: &Context) {
+    let (None, Some(without)) = (context.heading, context.without) else {
+        header(list, status, context);
+        return;
+    };
+    let color = without.color();
+    list.centred(&without.remedy(), 233, 103, Face::Heavy, 20, color);
+    list.centred(&status.0, 233, 136, Face::Mono, 13, status.1);
+    list.centred("NO DIRECTION / NORTH UP", 233, 156, Face::Mono, 12, color);
 }
 
 /// The ring whole, the north mark and the header, as every state without nodes has them.
@@ -984,6 +999,8 @@ fn ring(
         };
         let color = if Some(id) == selected {
             chrome::LIME
+        } else if context.heading.is_none() {
+            chrome::GRAY
         } else {
             chrome::WHITE
         };

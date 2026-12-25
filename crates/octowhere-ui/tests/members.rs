@@ -184,16 +184,35 @@ fn the_heading_is_turned_to_true_north() {
                 disturbed: true,
                 ..compass(Some(470))
             },
-            "NORTH UP / TRY AWAY FROM METAL",
+            "TRY AWAY FROM METAL",
         ),
-        (compass(None), "NORTH UP / HOLD LEVEL"),
-        (uncalibrated, "NORTH UP / TURN ALL WAYS 054%"),
-        (CompassView::default(), "NORTH UP / COMPASS FAULT"),
+        (compass(None), "HOLD LEVEL"),
+        (uncalibrated, "TURN ALL WAYS 054%"),
+        (CompassView::default(), "COMPASS FAULT"),
     ] {
         driver.motion(Motion { compass });
         driver.wait(50_000);
         assert!(shows(&driver, why), "{why}");
+        assert!(shows(&driver, "NO DIRECTION / NORTH UP"), "{why}");
+        assert!(!shows(&driver, "MEMBERS"), "{why}");
     }
+    driver.motion(Motion {
+        compass: compass(Some(470)),
+    });
+    driver.wait(50_000);
+    assert!(shows(&driver, "MEMBERS"));
+}
+
+/// With nobody on the ring there is no direction to miss, so the title stays.
+#[test]
+fn without_a_heading_an_empty_ring_keeps_its_title() {
+    let mut driver = start(|now| Some(group(&[], now)));
+    driver.motion(Motion {
+        compass: compass(None),
+    });
+    driver.wait(50_000);
+    assert!(shows(&driver, "MEMBERS"));
+    assert!(shows(&driver, "NORTH UP / HOLD LEVEL"));
 }
 
 #[test]
