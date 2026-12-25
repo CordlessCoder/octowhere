@@ -9,9 +9,8 @@ use embedded_graphics::{
 use heapless::String;
 
 use super::{
-    clock_screen,
+    backdrop, clock_screen,
     icon::{self, Glyph, Tile},
-    scatter::{Changes, Field, Law, Look, Scatter, Tones},
     screens::PeripheralState,
     text::{self, style},
 };
@@ -36,50 +35,8 @@ const MARKERS_LEFT: i32 = 221;
 const MARKER_PITCH: i32 = 16;
 pub const HINT: &str = "DRAG UP TO CLOSE";
 const HINT_TOP: i32 = 406;
-/// The S1 prototype's halftone (`settings_study.py`): an 8 px grid inside radius 219, dense in
-/// two lobes beside the rows and sparse elsewhere, and none over the title or the hint. The
-/// density eases out of the lobes, and the panel's rows lie over it (owner, 2026-10-04). Its
-/// marks' purples brighten with the density.
-const SCATTER: Scatter = Scatter {
-    origin: Point::new(24, 24),
-    gap: None,
-    color: chrome::PURPLE,
-    tones: Some(Tones {
-        colors: &chrome::HALFTONE,
-        dense: LOBE,
-    }),
-    fields: &[Field {
-        center: Point::new(236, 236),
-        radius: 219.0,
-        seed: 0x53_31_4c,
-        law: Law::Lobes {
-            lobes: &[
-                Rectangle::new(Point::new(0, 91), Size::new(80, 127)),
-                Rectangle::new(Point::new(387, 245), Size::new(79, 125)),
-            ],
-            quiet: 0.09,
-            peak: LOBE,
-            reach: 56.0,
-        },
-    }],
-};
-/// The lobes' chance, at which marks take the brighter purples.
-const LOBE: f32 = 0.43;
-const SCATTER_LOOK: Look = Look {
-    facing: 0.0,
-    density: 1.0,
-};
-/// A mark is left out when it meets the title or the hint.
-const PANEL_CLEAR: [Rectangle; 2] = [
-    Rectangle::new(Point::new(109, 0), Size::new(254, 83)),
-    Rectangle::new(Point::new(118, 376), Size::new(236, 90)),
-];
-/// The screens the panel opens keep the rows' block clear too.
-const SCREEN_CLEAR: [Rectangle; 3] = [
-    PANEL_CLEAR[0],
-    PANEL_CLEAR[1],
-    Rectangle::new(Point::new(85, 88), Size::new(302, 283)),
-];
+/// How far in from the panel's sides the backdrop may reach, clear of the widest rows.
+const BACKDROP_REACH: i32 = 55;
 
 pub const ZONE: Glyph = [0b11011, 0b10001, 0b00100, 0b10001, 0b11011];
 pub const BRIGHTNESS: Glyph = [0b00001, 0b00011, 0b00111, 0b01111, 0b11111];
@@ -401,58 +358,13 @@ fn draw_rules<D: CoverageTarget<Color = Color>>(
     Ok(())
 }
 
-/// The scatter's looks at its `breath`, 255 at full.
-fn breathing_looks(breath: u8) -> [Look; 1] {
-    [Look {
-        density: SCATTER_LOOK.density * f32::from(breath) / 255.0,
-        ..SCATTER_LOOK
-    }]
-}
-
-/// The scatter the screens the panel opens draw, clear of their middle.
-pub fn draw_scatter<D: CoverageTarget<Color = Color>>(target: &mut D) -> Result<(), D::Error> {
-    SCATTER.draw_clear_of(&breathing_looks(u8::MAX), &SCREEN_CLEAR, target)
-}
-
-/// The scatter breathing at `breath`, clear of `clear`, as the 2026-10-04 screens draw it
-/// behind their text.
-pub fn draw_breathing_scatter<D: CoverageTarget<Color = Color>>(
-    breath: u8,
-    clear: &[Rectangle],
-    target: &mut D,
-) -> Result<(), D::Error> {
-    SCATTER.draw_clear_of(&breathing_looks(breath), clear, target)
-}
-
-/// Where the scatter's marks change with its breath.
-fn changes() -> &'static Changes {
-    static KEPT: embassy_sync::once_lock::OnceLock<Changes> =
-        embassy_sync::once_lock::OnceLock::new();
-    Changes::kept(&KEPT, &SCATTER, breathing_looks)
-}
-
-/// Marks the breathing scatter's marks that differ between two breaths and clearings.
-pub fn breathing_scatter_damage(
-    before: (u8, &[Rectangle]),
-    after: (u8, &[Rectangle]),
-    damage: &mut chrome::Dirty,
-) {
-    changes().damage(before, after, damage);
-}
-
-/// Marks the panel's marks that differ between two breaths.
-pub fn scatter_damage(before: u8, after: u8, damage: &mut chrome::Dirty) {
-    breathing_scatter_damage((before, &PANEL_CLEAR), (after, &PANEL_CLEAR), damage);
-}
-
 pub fn draw<D: CoverageTarget<Color = Color>>(
     peripherals: &PeripheralState,
     scroll: i32,
-    breath: u8,
     font: &FontdueRenderer<'static, Color>,
     target: &mut D,
 ) -> Result<(), D::Error> {
-    draw_breathing_scatter(breath, &PANEL_CLEAR, target)?;
+    backdrop::draw_barcode(BACKDROP_REACH, target)?;
     {
         let rows = &mut Window::new(
             &mut *target,
@@ -545,18 +457,5 @@ mod tests {
     #[test]
     fn a_level_shows_as_a_rounded_percentage() {
         assert_eq!([120, 26, 255, 128].map(percent), [47, 10, 100, 50]);
-    }
-
-    #[test]
-    fn the_scatter_damages_what_differs_between_two_breaths() {
-        // Lines of text as a list lays them out, before and after it scrolls a little.
-        let lines = |scroll: i32| -> [Rectangle; 9] {
-            core::array::from_fn(|line| {
-                let top = 60 + 41 * line as i32 - scroll;
-                Rectangle::new(Point::new(70 + 9 * line as i32, top), Size::new(320, 19))
-            })
-        };
-        let clears: [&[Rectangle]; 4] = [&PANEL_CLEAR, &lines(0), &lines(5), &lines(23)];
-        super::super::scatter::assert_changes_match(changes(), breathing_looks, &clears);
     }
 }

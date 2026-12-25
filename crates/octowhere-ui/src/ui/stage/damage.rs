@@ -54,9 +54,7 @@ impl Stage {
             },
             // It keeps its own damage.
             (None, Surface::Help) => None,
-            (None, Surface::Panel(page)) => {
-                Some(Drawn::Panel((self.peripherals, page, self.breath)))
-            }
+            (None, Surface::Panel(page)) => Some(Drawn::Panel((self.peripherals, page))),
             (None, Surface::Face(Screen::Compass)) => {
                 Some(Drawn::Compass(self.peripherals.compass, self.accents))
             }
@@ -145,18 +143,15 @@ impl Stage {
         }
     }
 
-    /// The open panel's damage: the scatter as it breathes, and a cell whose reading changed.
+    /// The open panel's damage: a cell whose reading changed.
     fn panel_damage(
         &mut self,
-        before: &(PeripheralState, usize, u8),
-        after: &(PeripheralState, usize, u8),
+        before: &(PeripheralState, usize),
+        after: &(PeripheralState, usize),
     ) {
         if before.1 != after.1 {
             self.changed.make_full();
             return;
-        }
-        if before.2 != after.2 {
-            panel::scatter_damage(before.2, after.2, &mut self.changed);
         }
         for cell in Cell::ALL {
             if cell.page() == after.1 as i32 && panel::cell_changed(cell, &before.0, &after.0) {

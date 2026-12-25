@@ -14,7 +14,7 @@ use embedded_graphics::{prelude::Point, primitives::Rectangle};
 
 use self::{
     keyboard::{Keyboard, Outcome},
-    layout::{Face, List, Text, Vertical, format, rect},
+    layout::{Backdrop, Face, List, Text, Vertical, format, rect},
     view::{
         Answer, At, Done, End, MemberView, MeshView, PairingView, Phase, Position, Reason,
         RecoveryPhase, RecoveryView, Refused, RemovalStage, RemovalView, Request, Role, Thread,
@@ -22,6 +22,7 @@ use self::{
     },
 };
 use super::{
+    backdrop::Pattern,
     drawer::{
         parts::{self, FOOTER, TOP_HIT},
         removals::{self, Show},
@@ -1155,6 +1156,7 @@ impl Flow {
                 remove_unavailable(l, *id, *why, *gone, mesh, font);
             }
             Screen::Recalibrate => {
+                l.set_backdrop(Backdrop::Beside(Pattern::Hazard));
                 head(l, "COMPASS", "CALIBRATED", Some("BACK"), DONE, chrome::GRAY);
                 big(l, "START AGAIN?", chrome::ORANGE);
                 copy(
@@ -1168,6 +1170,7 @@ impl Flow {
                 footer(l, COVER);
             }
             Screen::Leave { .. } => {
+                l.set_backdrop(Backdrop::Beside(Pattern::Hazard));
                 head(
                     l,
                     "LEAVE",
@@ -1188,6 +1191,7 @@ impl Flow {
             }
             Screen::LeaveSlide { slider, asked, .. } => {
                 let nav = asked.is_none().then_some("BACK");
+                l.set_backdrop(Backdrop::Beside(Pattern::Hazard));
                 head(l, "LEAVE", "GROUP / CONFIRM", nav, GROUP, chrome::ORANGE);
                 l.centred("LEAVE GROUP", CENTRE, 188, Face::Heavy, 30, chrome::ORANGE);
                 copy_at(
@@ -1253,6 +1257,7 @@ impl Flow {
             }
             Screen::Entry(role) => entry(l, *role, mesh),
             Screen::JoinWarning => {
+                l.set_backdrop(Backdrop::Beside(Pattern::Hazard));
                 head(l, "PAIRING", "JOIN", Some("BACK"), GROUP, chrome::ORANGE);
                 big(l, "LEAVE GROUP?", chrome::ORANGE);
                 copy(
@@ -1267,6 +1272,7 @@ impl Flow {
             }
             Screen::JoinSlide { slider, asked } => {
                 let nav = asked.is_none().then_some("BACK");
+                l.set_backdrop(Backdrop::Beside(Pattern::Hazard));
                 head(l, "PAIRING", "JOIN", nav, GROUP, chrome::ORANGE);
                 l.centred("LEAVE FIRST", CENTRE, 188, Face::Heavy, 30, chrome::ORANGE);
                 copy_at(
@@ -1770,6 +1776,7 @@ fn remove_confirm(
     now: Micros,
     font: &FontdueRenderer<'static, Color>,
 ) {
+    list.set_backdrop(Backdrop::Beside(Pattern::Hazard));
     parts::back(list);
     parts::title(list, "REMOVE", font);
     parts::meta(list, "GROUP CHANGE");

@@ -22,6 +22,7 @@ use self::{
     removals::Act,
 };
 use super::{
+    backdrop::Pattern,
     events::{self, Events, Id, Kind},
     gesture::{Drag, GestureEvent, Micros},
     group::{
@@ -215,7 +216,6 @@ pub struct Context<'a> {
     pub mesh: &'a MeshView,
     pub messages: Option<&'a MessagesView>,
     pub now: Micros,
-    pub breath: u8,
     pub font: &'a FontdueRenderer<'static, Color>,
 }
 
@@ -927,7 +927,19 @@ impl Drawer {
 
     /// Builds what shows into `list`.
     pub fn view(&self, list: &mut List, context: &Context) {
-        list.set_backdrop(Backdrop::Breathing(context.breath));
+        if let Some(child) = &self.child {
+            list.set_backdrop(Backdrop::Behind(match child {
+                Child::Event(_) | Child::Manage | Child::Details(_) | Child::Rivals { .. } => {
+                    Pattern::Log
+                }
+                Child::Decline(_) => Pattern::Hazard,
+                Child::Thread(_)
+                | Child::Phrases(_)
+                | Child::Recipients
+                | Child::Draft
+                | Child::Review => Pattern::Rings,
+            }));
+        }
         let mail = context.mail();
         match self.child {
             Some(Child::Event(id)) => {
@@ -980,7 +992,10 @@ impl Drawer {
 
     /// Builds the drawer's `root` into `list`, on its own.
     pub fn view_root(&self, root: Root, list: &mut List, context: &Context) {
-        list.set_backdrop(Backdrop::Breathing(context.breath));
+        list.set_backdrop(Backdrop::Behind(match root {
+            Root::Events => Pattern::Log,
+            Root::Messages => Pattern::Rings,
+        }));
         match root {
             Root::Events => self.events_root(list, context),
             Root::Messages => {

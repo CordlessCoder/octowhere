@@ -239,7 +239,7 @@ impl Help {
     }
 
     pub fn view(&self, list: &mut List, context: &Context) {
-        list.set_backdrop(Backdrop::Breathing(context.breath));
+        list.set_backdrop(Backdrop::Chevrons(context.breath));
         parts::back(list);
         parts::title(list, "HELP", context.font);
         let showing = self.showing(context);

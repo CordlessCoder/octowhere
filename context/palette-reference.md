@@ -59,7 +59,8 @@ board value except `BLACK`.
 | `BLACK` | `#000000` | none | background field, knockout text on saturated fills |
 | `FAULT_BLUE` | `#001DFF` | none | the fault screen's ticker, the failed parts' names (2026-09-27 update) |
 | `FAULT_YELLOW` | `#ECDB0B` | R2C1 | the fault screen's ticker, the fault word (2026-09-27 update) |
-| `HALFTONE` | `#180A36`, `#250C54`, `#371374` | none | the settings halftone's marks, darker where sparse (2026-09-30 update) |
+| `HALFTONE` | `#180A36`, `#250C54`, `#371374` | none | the clock's and the identity's halftone, darker where sparse (2026-09-30 update), and the purple backdrops (2026-12-25) |
+| `HAZARD` | `#190C01`, `#2A1402`, `#401E03` | none | `ORANGE` as dim as the halftone, behind what gives something up, help and power off (2026-12-25) |
 | `COMPASS_NOISE` | `#040B1D` to `#2558AA`, six levels | none | the compass field's blue noise, from the design's `compass_noise.py` (2026-09-30 update) |
 | `TRACK` | `#30343A` | none | the 2026-10-04 screens' rules, scroll and progress tracks, with no status meaning |
 | `DISABLED` | `#444952` | none | a control that cannot be used yet (2026-10-04) |

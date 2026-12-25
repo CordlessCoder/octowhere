@@ -7,6 +7,7 @@ use embedded_graphics::{
 };
 
 use super::{
+    backdrop,
     gesture::{GestureEvent, Micros},
     icon::Glyph,
     motion::{self, shut},
@@ -36,6 +37,20 @@ const GUIDE: Rectangle = Rectangle::new(Point::new(83, 256), Size::new(300, 3));
 const HELP: [(&str, i32); 2] = [
     ("RELEASE IN TARGET TO CONFIRM", 323),
     ("HOLD KEY TO WAKE", 346),
+];
+
+/// What the backdrop keeps clear of: the texts, the button, the icon and the slide, each by at
+/// least 2 px.
+const CLEAR: [Rectangle; 9] = [
+    Rectangle::new(Point::new(140, 27), Size::new(186, 27)),
+    Rectangle::new(Point::new(170, 63), Size::new(126, 20)),
+    Rectangle::new(Point::new(81, 94), Size::new(104, 48)),
+    Rectangle::new(Point::new(328, 90), Size::new(40, 40)),
+    Rectangle::new(Point::new(89, 162), Size::new(156, 15)),
+    Rectangle::new(Point::new(81, 223), Size::new(304, 68)),
+    Rectangle::new(Point::new(121, 321), Size::new(224, 17)),
+    Rectangle::new(Point::new(168, 344), Size::new(130, 17)),
+    Rectangle::new(Point::new(155, 395), Size::new(156, 20)),
 ];
 
 /// How the screen showed when the key opened the confirmation, to go back to on a cancel.
@@ -133,6 +148,16 @@ impl PowerOff {
         if let Some((_, step)) = self.confirmed {
             return shut::draw(step, SLIDER, font, target);
         }
+        backdrop::draw_chevrons(u8::MAX, &CLEAR, target)?;
+        self.draw_page(font, target)
+    }
+
+    /// The confirmation without its backdrop.
+    fn draw_page<D: CoverageTarget<Color = Color>>(
+        &self,
+        font: &FontdueRenderer<'static, Color>,
+        target: &mut D,
+    ) -> Result<(), D::Error> {
         second::draw_heading("POWER OFF", "SYSTEM / POWER", font, target)?;
         second::ICON.draw(&POWER, chrome::ORANGE, 5, target)?;
         second::draw_button("CANCEL", second::BUTTON, false, font, target)?;
@@ -203,5 +228,36 @@ impl PowerOff {
             )?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use embedded_graphics::prelude::PointsIter as _;
+
+    use super::*;
+    use crate::chrome::{DISPLAY_BBOX, FB, FONTS, FontdueRendererCtx};
+
+    #[test]
+    fn the_backdrop_keeps_clear_of_all_but_the_rules() {
+        let page = PowerOff::new(
+            0,
+            Prior {
+                rest: Rest::Awake,
+                level: u8::MAX,
+                at: 0,
+            },
+        );
+        let font = FontdueRenderer::new(FontdueRendererCtx::new_rc(), 20, chrome::WHITE, FONTS);
+        let mut fb = FB::boxed();
+        page.draw_page(&font, &mut *fb).unwrap();
+        // The rules cross the page from column 83 to 382.
+        let ruled = |y| (83..383).all(|x| fb.pixel(Point::new(x, y)) != Some(chrome::BLACK));
+        for point in DISPLAY_BBOX.points() {
+            if fb.pixel(point) != Some(chrome::BLACK) && !ruled(point.y) {
+                let kept = CLEAR.iter().any(|clear| clear.offset(-2).contains(point));
+                assert!(kept, "{point:?} is drawn close to the backdrop");
+            }
+        }
     }
 }

@@ -154,7 +154,7 @@ pub const SCENES: &[Scene] = &[
     },
     Scene {
         name: "drawer",
-        about: "the Events drawer opened over the clock, a whole 10 s breathing cycle at rest, its list scrolled, Messages beside it, and closed",
+        about: "the Events drawer opened over the clock, 10 s at rest, its list scrolled, Messages beside it, and closed",
         run: drawer,
         captioned: true,
     },

@@ -150,7 +150,7 @@ pub struct Update {
 enum Drawn {
     Compass(CompassView, Accents),
     Clock(clock_screen::Face),
-    Panel((PeripheralState, usize, u8)),
+    Panel((PeripheralState, usize)),
     Page(Page, second::Accents, PeripheralState),
     /// The group screens' drawing, which is compared item by item.
     Group(alloc::boxed::Box<List>),
@@ -1182,7 +1182,6 @@ impl Stage {
             self.clock_accents = clock_accents;
             full = true;
         }
-        self.breathing |= self.sheet.was_open() && self.rest == Rest::Awake;
         self.page_accents = self
             .page
             .as_ref()

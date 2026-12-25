@@ -607,7 +607,7 @@ fn paced(driver: &mut Driver, duration: Micros, mut seen: impl FnMut(&Stage)) ->
 }
 
 #[test]
-fn the_resting_scatter_steps_at_each_change_of_its_breath() {
+fn only_the_clock_and_help_breathe_and_step_at_each_change() {
     let resting = || {
         let mut driver = Driver::on(Screen::Clock);
         driver.step(sensors(
@@ -629,8 +629,14 @@ fn the_resting_scatter_steps_at_each_change_of_its_breath() {
     breathes_paced("clock", &mut clock, |stage| {
         Some(stage.clock_accents().breath)
     });
-    breathes_paced("panel", &mut panel, |_| None);
-    breathes_paced("drawer", &mut drawer, |_| None);
+    // The panel's and the drawer's backdrops stand still.
+    for (name, driver) in [("panel", &mut panel), ("drawer", &mut drawer)] {
+        let steps = paced(driver, 10_000_000, |stage| {
+            assert!(stage.changed().is_empty(), "{name} was redrawn");
+        });
+        // Little more than the frame loop's own four a second.
+        assert!(steps < 50, "{name}: {steps}");
+    }
 }
 
 /// Steps `driver` through a breath, in and out, as the frame loop paces it, and checks that it

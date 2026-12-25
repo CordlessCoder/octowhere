@@ -255,22 +255,38 @@ K1 (`design/renderer/concept/family-pass-v1-out/clock-K1-*`) on the round 4 spec
 - **Redraws.** Every part redraws in its own region, as before. A token line that changes also
   redraws the scatter marks its box clears or frees.
 
+## Backdrops as built
+
+Each place has a pattern of its own, so that the screens tell apart without reading their titles
+(`DECISIONS.md` 52). Until 2026-12-25 the settings, the group's screens, the drawer, help and power
+off all had one halftone. `ui/backdrop.rs` draws them:
+
+| Pattern | Where | What it is |
+| --- | --- | --- |
+| Barcode | the settings panel and the screens it opens | bars down both sides, as on the start-up's identity |
+| Links | the group, its members, pairing and the name's keyboard | nodes and the links between them |
+| Log | the Events root, an event's or removal's details, the history's page | dashes in from the glass, 3 px in every 7 |
+| Rings | the inbox, a conversation, its recipients, drafts and review | rings 30 px apart about (0, 330), every third bold, and the darkest purple between columns 84 and 390 |
+| Hazard | leaving, removing, declining, CLEAR SETTINGS, and COMPASS's START AGAIN? | slanted bars down both sides, 16 px on and off |
+| Chevrons | help and power off | the halftone's marks in slanted bars that meet in the middle |
+
+The first four take the halftone's three purples. Hazard and Chevrons take `HAZARD`, `ORANGE` as dim
+as those: `#190C01`, `#2A1402` and `#401E03`. Barcode, Links and Hazard keep off the screens' middle
+(85, 88) to (387, 371) by themselves. Where the text fills the glass, in the drawer and on help, the
+pattern keeps 2 px off every text's ink. All stand still but help's chevrons, which breathe on
+decision 4a's 10 s cycle. The clock face and the identity keep their halftones.
+
+On the host, a whole draw takes 11 to 23 µs for Barcode, Links, Log and Hazard, 75 µs for Chevrons,
+which costs what the old halftone did, and about 200 µs for Rings. None has been timed on a board.
+
 ## Settings as built
 
 S1 has four rows on each of two pages. Each row keeps its action and live value from the older
 panel; the rules, index, label and smaller icon follow the selected S1 layout, except that a
 rule between two rows spans the wider of them (`DECISIONS.md` 30). Row names are
 Martian Mono ExtraBold 20, and the values Martian Mono Bold 20 (the 2026-09-30 update). The
-halftone follows the S1 prototype's law (`settings_study.py`): an 8 px grid inside radius 219,
-43 % of points in the two lobes beside the rows and 9 % elsewhere, drawn with the firmware's
-hash rather than the prototype's random points. Since `DECISIONS.md` 31 the density eases from
-the lobes' to the rest's over 56 px, and on the panel the halftone runs under the rows, kept
-off only the title and the hint, with the rows' text blended over it; the screens the panel
-opens keep the rows' block clear as S1 did. Each mark takes one of three purples, `#180A36`, `#250C54` and `#371374`, by
-how dense the halftone is where it lies, spread a little by its own number: quiet marks mix the
-darker two, lobe marks the brighter two. The prototype picks its purples at random and draws
-solid marks 6 px square; the firmware's solid mark stays 4 px, inset, as on the clock and the
-identity. The halftone breathes while the panel rests, as decision 4a has it. A changing value
+backdrop is a barcode down each side ("Backdrops as built"), which on the panel keeps to the bars
+that end within 55 px of its sides, clear of the widest rows. It stands still. A changing value
 damages only its row. The panel stands whole and still behind the slab that brings it, and so do
 its two pages ("Motion in cuts, as built"); before 2026-12-25 they slid, a redraw of the whole
 panel that took about 40 ms a frame on the board
@@ -304,7 +320,8 @@ on the panel's second page: GROUP shows `NN MEMBERS` in white or `NO GROUP` in g
 the name in violet with the NAME glyph. The rows keep the panel's own geometry, whose middle
 rows are wider than the hand-off's concept of the page. Each group screen builds a list of what
 it draws each step, and a step damages only the items that differ, so a countdown repaints its
-digits and a scroll its rows. The scatter is the panel's. The firmware publishes what the
+digits and a scroll its rows. The backdrop is the linked nodes
+of "Backdrops as built". The firmware publishes what the
 screens show (`group::view`): this device's name and address, the stored group's members, when
 each was last heard directly and when its position was observed, the radio's state at boot,
 the pairing under way and a founder's wait. The screens ask the mesh through
@@ -422,8 +439,8 @@ events in `ui/events.rs`. An upward drag on a face opens it and a pull down from
 list closes it. Its list, details, management page, toasts and unread arc follow the hand-off's
 geometry, measured on its targets (`examples/render/events.rs` renders them, named after the
 targets). The Messages root beside it is the inbox ("Messages as built"). The
-backdrop is the settings panel's halftone, breathing on the 10 s cycle and kept 2 px clear of
-every text's ink. Where the build chose what the hand-off left open:
+backdrop is a log's lines, and the Messages root's a radio's rings ("Backdrops as built"), both kept
+2 px clear of every text's ink. Where the build chose what the hand-off left open:
 
 - **Capacity** (the 2026-10-05 hand-off). Events live in RAM and a restart loses them. Live
   events are kept by the state they show and never dropped: a GNSS incident under way, a
@@ -460,8 +477,6 @@ every text's ink. Where the build chose what the hand-off left open:
 - **Read.** Opening a detail reads its event; a toast timing out reads nothing. MARK ALL READ
   reads events alone, while there are no messages. The unread arc shows while any event is
   unread, over the faces, the panel's screens and the always-on face, and not in the drawer.
-- **Halftone.** The firmware's scatter keeps its hollow and solid marks, where the renders draw
-  4 px solid marks only.
 
 Changed since (user stories, 2026-12-24; [`DECISIONS.md`](design/DECISIONS.md) 39 to 42; the design has not seen it):
 

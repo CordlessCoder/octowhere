@@ -73,8 +73,8 @@ initialization or peripheral mappings.
   the icon and cell reveal they share, the settings panel (`panel`, the grid; `sheet`, its
   way over the faces and back; `second`, the screens it opens; `picker`, the zone picker; `text`,
   placing text by its ink), `startup`, the self-test, identity, logo card and fault screen that
-  open the firmware, `scatter`, the identity's halftone scatter, kept apart for other screens
-  to use, `rest`, the screen timeout, the dim and the fades between levels, `shift`, the pixel
+  open the firmware, `scatter`, the halftone scatter of the clock, the identity, help and power off,
+  `backdrop`, the pattern behind each other place's screens, `rest`, the screen timeout, the dim and the fades between levels, `shift`, the pixel
   shift's positions against burn-in and the column split the flush shares, `always_on`, the
   face the screen rests on, `help`, what holding the power key opens, to call the group for help,
   `power_off`, the confirmation its POWER OFF opens, `group`, the group,

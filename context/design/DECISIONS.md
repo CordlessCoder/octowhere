@@ -324,3 +324,13 @@ Recorded 2026-09-26. These override the hand-off where they differ.
     PEER DECLINED gave no reason to distrust the pairing. A finished pairing says how to call for
     help, in fewer words than the render had, which came too near the edge of the panel. The design has
     not seen them, and they have not run on a board.
+52. **A backdrop for each place** (owner, 2026-12-25), chosen from three proposals on the real screens.
+    The owner found that the purple halftone made several screens look alike. The settings take
+    barcodes, the group linked nodes, the events a log's lines, the messages a radio's rings, and what
+    gives something up a hazard's bars in dim `ORANGE`. Power off takes the halftone in dim orange
+    chevrons from another of the proposals, which the owner liked there. `SCREEN-DESIGN-BRIEF.md`,
+    "Backdrops as built", has each. This replaces the halftone of entries 18 and 31, and ends 4a's
+    breathing on the settings and in the drawer; the clock face and the identity are unchanged. These
+    are the agent's own choices, which the owner has not reviewed: help takes the chevrons too, since
+    the power key opens both and the proposal's picture showed them there; and COMPASS's START AGAIN?
+    counts as giving something up. The design has not seen it, and it has not run on a board.

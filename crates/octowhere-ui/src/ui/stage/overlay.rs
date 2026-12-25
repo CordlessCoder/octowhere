@@ -368,7 +368,6 @@ impl Stage {
             mesh: &self.mesh,
             messages: self.messages.as_deref(),
             now,
-            breath: self.breath,
             font: &self.renderer,
         }
     }
@@ -389,7 +388,6 @@ impl Stage {
         let mut list = self.drawer_spare.take().unwrap_or_else(new_list);
         list.clear();
         drawer.view(&mut list, &self.drawer_context(now));
-        self.breathing |= self.rest == Rest::Awake;
         self.drawer_list.replace(list)
     }
 

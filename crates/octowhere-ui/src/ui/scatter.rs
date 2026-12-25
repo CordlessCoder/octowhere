@@ -58,14 +58,10 @@ pub struct Tones {
 pub enum Law {
     /// Rising from the centre to the edge, and highest on the side the look faces.
     Radial,
-    /// `peak` in `lobes`, easing to `quiet` at `reach` pixels from the nearest, by the mark's
-    /// top-left corner. Looks' facings do not turn it.
-    Lobes {
-        lobes: &'static [Rectangle],
-        quiet: f32,
-        peak: f32,
-        reach: f32,
-    },
+    /// Bars of four grid points and gaps as wide, slanting down to the middle from either side,
+    /// where the chance is `peak`. It eases in from nothing `from` pixels off the centre to the
+    /// whole of it at `whole`. Looks' facings do not turn it.
+    Chevrons { peak: f32, from: f32, whole: f32 },
 }
 
 /// How a field looks on one frame: its dense side faces `facing` radians clockwise from the
@@ -771,32 +767,19 @@ fn chance(
             let radial = 0.45 + 0.55 * ((r - 40.0) * (1.0 / 180.0)).clamp(0.0, 1.0);
             radial * (0.45 + 0.55 * toward)
         }
-        Law::Lobes {
-            lobes,
-            quiet,
-            peak,
-            reach,
-        } => {
-            let corner = at.cell.top_left;
-            let squared = lobes
-                .iter()
-                .map(|lobe| {
-                    let end = lobe.top_left + lobe.size - Point::new(1, 1);
-                    let dx = (lobe.top_left.x - corner.x).max(corner.x - end.x).max(0);
-                    let dy = (lobe.top_left.y - corner.y).max(corner.y - end.y).max(0);
-                    (dx * dx + dy * dy) as f32
-                })
-                .fold(f32::MAX, f32::min);
-            if squared >= reach * reach {
-                quiet
+        Law::Chevrons { peak, from, whole } => {
+            let row = at.center.y.div_euclid(PITCH);
+            let along = if dx < 0.0 {
+                at.column - row
             } else {
-                let near = if squared > 0.0 {
-                    1.0 - squared * inverse_sqrt(squared) / reach
-                } else {
-                    1.0
-                };
-                quiet + (peak - quiet) * near * near * (3.0 - 2.0 * near)
+                at.column + row
+            };
+            if along.rem_euclid(8) >= 4 || squared <= from * from {
+                return None;
             }
+            let out = (squared * inverse_sqrt(squared) - from) / (whole - from);
+            let out = out.min(1.0);
+            peak * out * out
         }
     })
 }
@@ -821,7 +804,7 @@ fn turns(looks: &[Look]) -> [(f32, f32); FIELDS] {
 }
 
 /// A number from 0 to 1 for draw `n` of the generator seeded with `seed`.
-fn number(seed: u32, n: u32) -> f32 {
+pub(super) fn number(seed: u32, n: u32) -> f32 {
     let mut x = n ^ seed;
     x ^= x >> 16;
     x = x.wrapping_mul(0x7feb_352d);

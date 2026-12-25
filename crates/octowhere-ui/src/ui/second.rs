@@ -11,6 +11,7 @@ use heapless::String;
 use octowhere_sound::Volume;
 
 use super::{
+    backdrop::{self, Pattern},
     compass::CompassSensor,
     gesture::{GestureEvent, Micros},
     icon::{Glyph, Tile},
@@ -223,7 +224,7 @@ pub fn hint_style(font: &FontdueRenderer<'static, Color>) -> FontdueRenderer<'st
     style(font, chrome::GRAY, 14, MONO)
 }
 
-/// The common title, page label, action and status icon.
+/// The settings' backdrop, and the common title, page label, action and status icon.
 pub fn draw_cap<D: CoverageTarget<Color = Color>>(
     section: &str,
     button: &str,
@@ -244,18 +245,18 @@ pub fn draw_cap_around_icon<D: CoverageTarget<Color = Color>>(
     font: &FontdueRenderer<'static, Color>,
     target: &mut D,
 ) -> Result<(), D::Error> {
+    backdrop::draw(Pattern::Barcode, target)?;
     draw_heading("SETTINGS", section, font, target)?;
     draw_button(button, BUTTON, false, font, target)
 }
 
-/// The scatter, the title, the section under it and the cap's rules.
+/// The title, the section under it and the cap's rules.
 pub fn draw_heading<D: CoverageTarget<Color = Color>>(
     title: &str,
     section: &str,
     font: &FontdueRenderer<'static, Color>,
     target: &mut D,
 ) -> Result<(), D::Error> {
-    panel::draw_scatter(target)?;
     let style = style(font, chrome::WHITE, 27, crate::chrome::DISPLAY);
     let pen = Point::new(
         text::pen_x_for_ink_centre(&style, title, CENTER.x as f32),
@@ -796,7 +797,7 @@ impl Device {
         font: &FontdueRenderer<'static, Color>,
         target: &mut D,
     ) -> Result<(), D::Error> {
-        // The cap draws the scatter, which the list lies over.
+        // The cap draws the backdrop, which keeps clear of the list.
         draw_cap(
             "DEVICE / 08",
             "BACK",
@@ -1464,15 +1465,11 @@ impl Clear {
         font: &FontdueRenderer<'static, Color>,
         target: &mut D,
     ) -> Result<(), D::Error> {
-        draw_cap(
-            "CLEAR / 08",
-            "CANCEL",
-            &CLEAR,
-            chrome::ORANGE,
-            accents,
-            font,
-            target,
-        )?;
+        // The cap in full, but on the backdrop of what gives something up.
+        backdrop::draw(Pattern::Hazard, target)?;
+        draw_heading("SETTINGS", "CLEAR / 08", font, target)?;
+        draw_button("CANCEL", BUTTON, false, font, target)?;
+        ICON.draw(&CLEAR, chrome::ORANGE, accents.icon_rows, target)?;
         draw_field(target)?;
         self.slide.draw(chrome::ORANGE, target)?;
         let small = hint_style(font);

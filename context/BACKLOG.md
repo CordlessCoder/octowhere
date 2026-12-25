@@ -33,6 +33,11 @@ until the feature set is complete, because profiling an incomplete firmware pric
   and whether the line that says who calls for help is large enough to hit with a cold hand.
   Outdoors, whether 15 m is where the arrow to a member stops being of use (51).
 
+- The backdrops (2026-12-25, `SCREEN-DESIGN-BRIEF.md`, "Backdrops as built") have run on the host
+  only. To see on a board: that the darkest purple and the dim orange show at a low brightness, and
+  that neither distracts at a high one in the dark; that small text reads over the messages' rings; and
+  how long the rings take, which on the host cost about three times the old halftone.
+
 - Restarting after a crash (2026-12-25, `AGENTS.md`, "Crashes") has run on the host only. To see on
   a board, with a `crash-test` build: that each of its eight tests restarts the board, at once for a
   panic and within 25 s for a hang, and that the next start logs the right cause, core, time and

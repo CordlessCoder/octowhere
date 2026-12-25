@@ -12,9 +12,10 @@ use embedded_graphics::{
 use heapless::{String, Vec};
 
 use super::super::{
+    backdrop::{self, Pattern},
     gesture::Micros,
     icon::Glyph,
-    members, panel, stroke,
+    members, stroke,
     text::{self, style},
 };
 use crate::chrome::{
@@ -201,14 +202,14 @@ pub struct Arc {
 }
 
 /// What a list draws under its items.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Backdrop {
-    /// The settings panel's scatter, clear of the screen's middle.
-    #[default]
-    Panel,
-    /// The same scatter breathing at a level, clear of every text's ink by 2 px, as the
-    /// 2026-10-04 screens have it.
-    Breathing(u8),
+    /// A pattern beside the screen's middle, which keeps off it by itself.
+    Beside(Pattern),
+    /// A pattern clear of every text's ink by 2 px, for a screen that fills the glass.
+    Behind(Pattern),
+    /// The halftone's chevrons breathing at a level, clear of every text's ink by 2 px.
+    Chevrons(u8),
     /// The member face's grid, turned this many degrees anticlockwise so that it keeps to
     /// true north.
     Grid(u16),
@@ -216,9 +217,16 @@ pub enum Backdrop {
     None,
 }
 
-/// How far the breathing scatter keeps from a text's ink.
+impl Default for Backdrop {
+    /// The group's, since most lists are its screens.
+    fn default() -> Self {
+        Self::Beside(Pattern::Links)
+    }
+}
+
+/// How far a backdrop keeps from a text's ink.
 const INK_CLEAR: u32 = 2;
-/// The most texts a breathing scatter keeps clear of.
+/// The most texts a backdrop keeps clear of.
 const CLEARS: usize = 48;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -246,8 +254,8 @@ pub struct List {
 }
 
 /// What a list's items cover, once worked out with the first font asked, since that lays out
-/// every text: each item's bounds, and the boxes its breathing scatter keeps clear of. Only a
-/// breathing list works them out. A list built again with the same items shares them. Two lists
+/// every text: each item's bounds, and the boxes its backdrop keeps clear of. Only a
+/// list whose backdrop does works them out. A list built again with the same items shares them. Two lists
 /// compare equal whatever each holds.
 #[derive(Clone, Debug, Default)]
 struct Laid {
@@ -273,7 +281,7 @@ impl List {
         self.items.clear();
         self.clip = None;
         self.due = None;
-        self.backdrop = Backdrop::Panel;
+        self.backdrop = Backdrop::default();
         self.laid = Laid::default();
     }
 
@@ -281,7 +289,7 @@ impl List {
         self.backdrop = backdrop;
     }
 
-    /// The boxes the breathing scatter keeps clear of: every text's ink, grown by 2 px.
+    /// The boxes the backdrop keeps clear of: every text's ink, grown by 2 px.
     fn clears(&self, font: &FontdueRenderer<'static, Color>) -> &[Rectangle] {
         self.laid.clears.get_or_init(|| {
             let bounds = self
@@ -427,9 +435,15 @@ impl List {
         target: &mut D,
     ) -> Result<(), D::Error> {
         match self.backdrop {
-            Backdrop::Panel => panel::draw_scatter(target)?,
-            Backdrop::Breathing(breath) => {
-                panel::draw_breathing_scatter(breath, self.clears(font), target)?;
+            Backdrop::Beside(pattern) => backdrop::draw(pattern, target)?,
+            Backdrop::Behind(pattern) => {
+                backdrop::draw(pattern, target)?;
+                for clear in self.clears(font) {
+                    target.fill_solid(clear, chrome::BLACK)?;
+                }
+            }
+            Backdrop::Chevrons(breath) => {
+                backdrop::draw_chevrons(breath, self.clears(font), target)?;
             }
             Backdrop::Grid(turn) => members::draw_grid(turn, target)?,
             Backdrop::None => {}
@@ -506,12 +520,21 @@ impl List {
             }
         }
         match (before.backdrop, self.backdrop) {
-            (Backdrop::Panel, Backdrop::Panel) | (Backdrop::None, Backdrop::None) => {}
+            (Backdrop::None, Backdrop::None) => {}
+            (Backdrop::Beside(was), Backdrop::Beside(is)) if was == is => {}
             (Backdrop::Grid(was), Backdrop::Grid(is)) if was == is => {}
-            (Backdrop::Breathing(was), Backdrop::Breathing(is)) => {
+            (Backdrop::Behind(was), Backdrop::Behind(is)) if was == is => {
+                let (old, new) = (before.clears(font), self.clears(font));
+                for (these, others) in [(old, new), (new, old)] {
+                    for clear in these.iter().filter(|clear| !others.contains(clear)) {
+                        damage.add(*clear);
+                    }
+                }
+            }
+            (Backdrop::Chevrons(was), Backdrop::Chevrons(is)) => {
                 let (old, new) = (before.clears(font), self.clears(font));
                 if (was, old) != (is, new) {
-                    panel::breathing_scatter_damage((was, old), (is, new), damage);
+                    backdrop::chevron_damage((was, old), (is, new), damage);
                 }
             }
             _ => damage.make_full(),
@@ -692,7 +715,7 @@ mod tests {
 
     fn built(tops: &[i32]) -> List {
         let mut list = List::new();
-        list.set_backdrop(Backdrop::Breathing(200));
+        list.set_backdrop(Backdrop::Behind(Pattern::Log));
         texts(&mut list, tops);
         list
     }
@@ -706,7 +729,7 @@ mod tests {
         let first = list.clears(&font).to_vec();
         list.clear();
         assert!(list.clears(&font).is_empty());
-        list.set_backdrop(Backdrop::Breathing(200));
+        list.set_backdrop(Backdrop::Behind(Pattern::Log));
         texts(&mut list, &[300]);
         assert_ne!(list.clears(&font), first);
         assert_eq!(list.clears(&font), fresh(&[300]));
@@ -716,7 +739,7 @@ mod tests {
     }
 
     #[test]
-    fn a_breathing_list_keeps_each_item_s_bounds() {
+    fn a_list_that_clears_its_backdrop_keeps_each_item_s_bounds() {
         let font = font();
         let mut list = built(&[100, 200]);
         list.fill(
@@ -747,7 +770,7 @@ mod tests {
         assert!(damage.is_empty());
         assert_eq!(same.clears(&font), before.clears(&font));
 
-        // Without a breathing backdrop the damage lays nothing out, so only the one before
+        // Without a backdrop to clear the damage lays nothing out, so only the one before
         // can have filled them.
         let mut still = built(&[100]);
         still.set_backdrop(Backdrop::None);

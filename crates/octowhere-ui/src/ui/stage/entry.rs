@@ -1,6 +1,6 @@
 //! When the accents of the faces start as each settles into view, and how far each has come.
 
-use super::Stage;
+use super::{Stage, surface::Surface};
 use crate::ui::{
     charging, clock_screen,
     compass_screen::{self, Accents, Mode},
@@ -409,7 +409,9 @@ impl Stage {
                 breath: entry.breath,
                 ..Accents::FULL
             };
-        self.breathing |= self.rest == Rest::Awake;
+        // What covers the face, but for help, stands still.
+        self.breathing |=
+            self.rest == Rest::Awake && matches!(self.surface(), Surface::Face(Screen::Clock));
         self.gauge_moving |= lit && self.faces_show() && self.charge.is_moving(now);
         entry
     }

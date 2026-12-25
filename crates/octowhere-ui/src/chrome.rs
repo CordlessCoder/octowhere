@@ -960,12 +960,19 @@ pub const DISABLED: Color = color_from_hex("#444952");
 /// true north, with no status meaning and no scale (2026-10-04 hand-off).
 pub const GRID_LINE: Color = color_from_hex("#0c1521");
 pub const GRID_MARK: Color = color_from_hex("#4b628b");
-/// The settings halftone's purples, darkest first: sparse marks take the dark ones and dense
-/// marks the bright (2026-09-30 update).
+/// The halftone's purples, darkest first: sparse marks take the dark ones and dense marks the
+/// bright (2026-09-30 update). The purple backdrops take them too.
 pub const HALFTONE: [Color; 3] = [
     color_from_hex("#180a36"),
     color_from_hex("#250c54"),
     color_from_hex("#371374"),
+];
+/// `ORANGE` as dim as the halftone's purples, darkest first, for the patterns behind what gives
+/// something up and behind help: attention, at the level of a texture.
+pub const HAZARD: [Color; 3] = [
+    color_from_hex("#190c01"),
+    color_from_hex("#2a1402"),
+    color_from_hex("#401e03"),
 ];
 
 /// `color` dimmed toward black, `level` of 255 of the way from it. The designs' dim marks and

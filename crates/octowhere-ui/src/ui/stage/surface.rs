@@ -185,7 +185,6 @@ impl Stage {
             Surface::Panel(page) => panel::draw(
                 &self.peripherals,
                 page as i32 * panel::PAGE_WIDTH,
-                self.breath,
                 &self.renderer,
                 target,
             ),
