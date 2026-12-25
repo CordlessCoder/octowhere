@@ -613,8 +613,16 @@ pub fn toast(list: &mut List, event: &Event, context: &Context, compact: bool) {
         ));
         return;
     }
-    if let Kind::Messages { .. } = event.kind {
-        message_toast(list, &look);
+    if let Kind::Messages { newest, .. } = event.kind {
+        let message = context.messages.and_then(|messages| messages.get(newest));
+        // How long ago it was written, once it took a while to get here.
+        let late = message
+            .map(|message| (context.now as At - message.at).max(0) as Micros)
+            .filter(|&elapsed| elapsed >= MINUTE);
+        if let Some(elapsed) = late {
+            list.changes_at(context.now + age_due(elapsed));
+        }
+        message_toast(list, &look, late);
         return;
     }
     list.boxed(TOAST, look.color, chrome::BLACK);
@@ -656,8 +664,9 @@ pub fn toast(list: &mut List, event: &Event, context: &Context, compact: bool) {
 }
 
 /// A message's arrival: an envelope, whose conversation, and for a private one no more, so that
-/// its words do not show over the face.
-fn message_toast(list: &mut List, look: &Look) {
+/// its words do not show over the face. One written a while ago, `late`, says so, since "on my
+/// way" may be an hour old.
+fn message_toast(list: &mut List, look: &Look, late: Option<Micros>) {
     list.boxed(TOAST, chrome::WHITE, chrome::BLACK);
     list.path(
         &[
@@ -687,14 +696,17 @@ fn message_toast(list: &mut List, look: &Look) {
         16,
         chrome::WHITE,
     ));
-    list.text(parts::text(
-        "TAP TO OPEN CONVERSATION",
-        111,
-        387,
-        Face::Mono,
-        11,
-        chrome::GRAY,
-    ));
+    let (hint, color) = match late {
+        Some(elapsed) => (
+            format(format_args!("WRITTEN {} AGO / TAP TO OPEN", age(elapsed))),
+            chrome::ORANGE,
+        ),
+        None => (
+            format(format_args!("TAP TO OPEN CONVERSATION")),
+            chrome::GRAY,
+        ),
+    };
+    list.text(parts::text(&hint, 111, 387, Face::Mono, 11, color));
 }
 
 /// The colour a toast arrives in: its event's, or for a message the one that marks it new.
