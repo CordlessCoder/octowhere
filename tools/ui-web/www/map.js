@@ -70,6 +70,7 @@ const DeviceMap = (() => {
     group.addEventListener("pointerdown", (event) => {
       if (dragging) return;
       event.preventDefault();
+      hooks.touched();
       try {
         group.setPointerCapture(event.pointerId);
       } catch {}
@@ -102,6 +103,7 @@ const DeviceMap = (() => {
       const step = event.shiftKey ? 10 : 50;
       const by = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] }[event.key];
       if (!by) return;
+      hooks.touched();
       event.preventDefault();
       event.stopPropagation();
       move(n, places[n].east + by[0], places[n].north + by[1]);

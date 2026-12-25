@@ -26,7 +26,7 @@ use octowhere_ui::{
         clock::{ClockState, ZoneMode, ZoneState},
         compass::{CompassSensor, CompassView},
         drawer::{Child, Root},
-        group::view::{Carriage, GroupView, MessagesView, Name, Position, Request, Text},
+        group::view::{Carriage, GroupView, MessagesView, Name, Phase, Position, Request, Text},
         rest::{Rest, Timeout},
         screens::{Battery, Gnss, GnssHealth, PeripheralState, Screen},
         second::Page,
@@ -1519,6 +1519,40 @@ pub extern "C" fn light() -> f32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn status() -> u32 {
     with(|device| device.status())
+}
+
+/// Where the selected device's latest pairing is: none (0), searching (1), a device found (2),
+/// exchanging keys (3), comparing the code (4), confirmed here (5), sending the group (6), storing
+/// it (7), waiting for the last acknowledgement (8), done (9) or ended without a group (10).
+#[unsafe(no_mangle)]
+pub extern "C" fn pairing() -> u32 {
+    with(|device| match &device.stage.mesh().pairing {
+        None => 0,
+        Some(pairing) => match pairing.phase {
+            Phase::Searching => 1,
+            Phase::Found => 2,
+            Phase::Connecting => 3,
+            Phase::Compare { .. } => 4,
+            Phase::Waiting { .. } => 5,
+            Phase::Transfer { .. } => 6,
+            Phase::Storing => 7,
+            Phase::Finishing => 8,
+            Phase::Done(_) => 9,
+            Phase::Ended(_) => 10,
+        },
+    })
+}
+
+/// How many messages the selected device shows, and how many calls for help are open among them.
+#[unsafe(no_mangle)]
+pub extern "C" fn messages_held() -> u32 {
+    with(|device| device.stage.messages().map_or(0, |held| held.len() as u32))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn calls_open() -> u32 {
+    let calls = |held: &MessagesView| held.calls().count() as u32;
+    with(|device| device.stage.messages().map_or(0, calls))
 }
 
 /// Whether the touch controller did not answer the last start-up, so that the screen takes no

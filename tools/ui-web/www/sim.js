@@ -173,6 +173,7 @@ function makeUnit(n) {
     damage,
     damageContext: damage.getContext("2d"),
     off: root.querySelector(".off"),
+    finger: root.querySelector(".finger"),
     flushes: [],
     name: root.querySelector(".unit-name"),
     group: root.querySelector(".unit-group"),
@@ -189,11 +190,15 @@ function makeUnit(n) {
     const text = key.querySelector("text");
     text.setAttribute("x", 270 * Math.sin(angle));
     text.setAttribute("y", -270 * Math.cos(angle));
-    pressable(key, key.dataset.key, () => choose(n));
+    pressable(key, key.dataset.key, () => {
+      stopScene();
+      choose(n);
+    });
   }
   canvas.addEventListener("pointerdown", (event) => {
     if (pointer.id !== null) return;
     event.preventDefault();
+    stopScene();
     choose(n);
     capture(canvas, event);
     pointer.id = event.pointerId;
@@ -338,6 +343,7 @@ const GLYPHS = {
   // The page's own, in the same grammar: pixel shift's nine places, devices apart, and lines.
   shift: [0b10101, 0b00000, 0b10101, 0b00000, 0b10101],
   mesh: [0b11000, 0b11000, 0b00011, 0b11011, 0b11000],
+  play: [0b01000, 0b01100, 0b01110, 0b01100, 0b01000],
   map: [0b10001, 0b00100, 0b01110, 0b00100, 0b10001],
   log: [0b11111, 0b00000, 0b11100, 0b00000, 0b11110],
 };
@@ -694,6 +700,8 @@ function toggle(name) {
   set(name, wasm.get(READING[name]) ? 0 : 1);
 }
 
+// The keys that change only how a scene is seen.
+const KEEPS_SCENE = [",", ".", "f", "m", "p", "s"];
 const HOLD_KEYS = { k: "power", o: "boot", h: "cover" };
 
 document.addEventListener("keydown", (event) => {
@@ -701,7 +709,12 @@ document.addEventListener("keydown", (event) => {
   if (target instanceof HTMLInputElement || target instanceof HTMLSelectElement) return;
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   const key = event.key.toLowerCase();
+  if (key === "escape") {
+    stopScene();
+    return;
+  }
   if (HOLD_KEYS[key]) {
+    stopScene();
     hold(HOLD_KEYS[key], "keyboard", true);
     return;
   }
@@ -759,6 +772,7 @@ document.addEventListener("keydown", (event) => {
   const action = actions[key];
   if (!action) return;
   event.preventDefault();
+  if (!KEEPS_SCENE.includes(key)) stopScene();
   action();
   sync();
 });
@@ -885,6 +899,8 @@ const GROUP_SEVERAL =
   "Group and name. The other devices run real nodes: ADD on one and JOIN on another, then confirm the same code on both.";
 
 let noTouch = false;
+// What the scene playing says, in the hint's place.
+let caption = null;
 
 function showStatus(status) {
   if (status === lastStatus) return;
@@ -902,7 +918,7 @@ function showStatus(status) {
   else if (rest === 3) text = HINTS.dark;
   else if (view) text = view;
   else text = [HINTS.clock, HINTS.compass, HINTS.members][(status >> 10) & 3];
-  hint.textContent = several ? `Device ${selected + 1}. ${text}` : text;
+  hint.textContent = caption ?? (several ? `Device ${selected + 1}. ${text}` : text);
   showState(status);
 }
 
@@ -941,6 +957,125 @@ function playSound() {
   playing.buffer = buffer;
   playing.connect(audio.destination);
   playing.start();
+}
+
+// --- Scenes --------------------------------------------------------------------------------
+
+// The scene playing: its generator, and the finger it touches the selected device with.
+let scene = null;
+const finger = { x: 0, y: 0, down: false };
+const sceneButtons = new Map();
+
+const director = new Director({
+  get wasm() {
+    return wasm;
+  },
+  now: () => clock,
+  start(count, startUp, grouped) {
+    inGroup.checked = grouped;
+    startDevices(count, startUp);
+  },
+  select: choose,
+  hold: (key, down) => hold(key, "scene", down),
+  finger(x, y, down) {
+    Object.assign(finger, { x, y, down });
+    showFinger();
+  },
+  say(text) {
+    caption = text;
+    hint.textContent = text;
+  },
+  pace: setPace,
+  range: (metres) => DeviceMap.setRange(metres),
+  move: (n, east, north) => DeviceMap.move(n, east, north),
+});
+
+for (const made of SCENES) {
+  const button = document.createElement("button");
+  button.type = "button";
+  const title = document.createElement("b");
+  title.textContent = made.title;
+  const about = document.createElement("span");
+  about.textContent = made.about;
+  button.append(title, about);
+  button.addEventListener("click", () => {
+    if (scene?.id === made.id) stopScene();
+    else playScene(made);
+  });
+  sceneButtons.set(made.id, button);
+  document.getElementById("scenes").append(button);
+}
+
+function showScene() {
+  for (const [id, button] of sceneButtons) {
+    button.classList.toggle("playing", id === scene?.id);
+    button.setAttribute("aria-pressed", String(id === scene?.id));
+  }
+  document.getElementById("scenes-reading").textContent = scene ? "PLAYING" : "";
+}
+
+function showFinger() {
+  units.forEach((unit, n) => {
+    const shown = scene !== null && n === selected;
+    unit.finger.hidden = !shown;
+    if (!shown) return;
+    unit.finger.style.setProperty("--x", finger.x / wasm.size());
+    unit.finger.style.setProperty("--y", finger.y / wasm.size());
+    unit.finger.classList.toggle("down", finger.down);
+  });
+}
+
+function playScene(made) {
+  stopScene();
+  setPace(1);
+  scene = { id: made.id, steps: made.play(director) };
+  finger.down = false;
+  history.replaceState(null, "", `#${made.id}`);
+  showScene();
+  // On a narrow page the controls can have scrolled the device away.
+  const stage = document.querySelector(".stage");
+  if (stage.getBoundingClientRect().top < 0) stage.scrollIntoView({ behavior: "smooth" });
+}
+
+// Leaves the devices where the scene had them, for the person to go on from.
+function stopScene() {
+  if (!scene) return;
+  const { steps } = scene;
+  // A scene that slowed the device lets it run again as it ends.
+  steps.return();
+  scene = null;
+  caption = null;
+  finger.down = false;
+  hold("power", "scene", false);
+  hold("cover", "scene", false);
+  showScene();
+  showFinger();
+  lastStatus = -1;
+}
+
+function advanceScene() {
+  if (!scene) return;
+  try {
+    if (!scene.steps.next().done) return;
+    const said = caption;
+    stopScene();
+    // Its last words stay until something changes.
+    lastStatus = wasm.status();
+    hint.textContent = said;
+  } catch (error) {
+    console.error(error);
+    stopScene();
+    lastStatus = wasm.status();
+    hint.textContent = `The scene stopped: ${error.message}.`;
+  }
+}
+
+// Taking a control takes over from the scene, but for those that only change how it is seen.
+for (const type of ["click", "input"]) {
+  document.querySelector(".controls").addEventListener(type, (event) => {
+    const control = event.target.closest("button, input, select, label");
+    if (control && !control.closest("[data-keeps-scene], #scenes")) stopScene();
+  }, true);
 }
 
 // --- Running -------------------------------------------------------------------------------
@@ -1013,8 +1148,10 @@ function frame(at) {
 }
 
 function step(now) {
+  advanceScene();
   const controls = (held.power ? 1 : 0) | (held.boot ? 2 : 0) | (held.cover ? 4 : 0);
-  const changed = wasm.step(now, Date.now() / 1000, pointer.x, pointer.y, pointer.down ? 1 : 0, controls);
+  const touch = scene ? finger : pointer;
+  const changed = wasm.step(now, Date.now() / 1000, touch.x, touch.y, touch.down ? 1 : 0, controls);
   playSound();
   const size = wasm.size();
   units.forEach((unit, n) => {
@@ -1124,6 +1261,8 @@ async function load() {
   wasm = instance.exports;
   document.getElementById("loading").hidden = true;
   start(true);
+  const asked = SCENES.find((made) => `#${made.id}` === location.hash);
+  if (asked) playScene(asked);
   requestAnimationFrame(frame);
 }
 
@@ -1156,6 +1295,7 @@ DeviceMap.init({
   selected: () => selected,
   isOff: (n) => !units[n].off.hidden,
   linked: showMesh,
+  touched: stopScene,
 });
 layoutUnits(1);
 // The page's fonts change how the hints wrap once they arrive.

@@ -7,6 +7,7 @@
 <meta name="description" content="The octowhere firmware's screens, running in the browser from the firmware's own drawing code.">
 <link rel="stylesheet" href="style.css">
 <script defer src="map.js"></script>
+<script defer src="scenes.js"></script>
 <script defer src="sim.js"></script>
 </head>
 <body>
@@ -53,6 +54,7 @@
               <text>BOOT</text>
             </g>
           </svg>
+          <span class="finger" hidden></span>
           <div class="off" hidden>
             <p class="off-title">POWERED OFF</p>
             <p>Hold PWR to power it on</p>
@@ -72,6 +74,16 @@
   </section>
 
   <section class="controls" aria-label="Controls">
+    <section class="module" id="scenes-module" aria-labelledby="scenes-title">
+      <header>
+        <svg class="sigil" data-glyph="play" aria-hidden="true"></svg>
+        <h2 id="scenes-title">SCENES</h2>
+        <output class="reading meta" id="scenes-reading"></output>
+      </header>
+      <p class="note">Each plays on the real screens, touched as you would touch them. Touch the screen to take over.</p>
+      <div class="scenes" id="scenes"></div>
+    </section>
+
     <section class="module" aria-labelledby="device-title">
       <header>
         <svg class="sigil" data-glyph="device" aria-hidden="true"></svg>
@@ -102,7 +114,7 @@
           <option value="7">The radio does not answer</option>
         </select>
       </label>
-      <label class="check"><input type="checkbox" id="sound-on" checked><span>Play the device's sounds</span></label>
+      <label class="check"><input type="checkbox" id="sound-on" checked data-keeps-scene><span>Play the device's sounds</span></label>
       <p class="meta" id="sound-last" aria-live="polite">NO SOUND YET</p>
       <div class="row">
         <button type="button" id="replay">Start again</button>
@@ -280,7 +292,7 @@
         <h2 id="display-title">DISPLAY</h2>
         <output class="reading" id="display-reading">--</output>
       </header>
-      <div class="segmented" role="radiogroup" aria-labelledby="pace-name" id="pace">
+      <div class="segmented" role="radiogroup" aria-labelledby="pace-name" id="pace" data-keeps-scene>
         <span class="name" id="pace-name">The device's time, slowed to see its motion</span>
         <div class="rail">
           <button type="button" data-value="0">Paused</button>
@@ -290,7 +302,7 @@
         </div>
       </div>
       <div class="row">
-        <button type="button" id="step-one">Pause and step 1/30 s</button>
+        <button type="button" id="step-one" data-keeps-scene>Pause and step 1/30 s</button>
       </div>
       <div class="shift">
         <div class="pad" role="radiogroup" aria-label="Pixel shift position" id="pad"></div>
@@ -303,11 +315,11 @@
           <label class="check"><input type="checkbox" id="shift-auto" checked><span>Move it on its own</span></label>
         </div>
       </div>
-      <label class="check"><input type="checkbox" id="damage-view"><span>Outline what each frame sends to the panel</span></label>
+      <label class="check"><input type="checkbox" id="damage-view" data-keeps-scene><span>Outline what each frame sends to the panel</span></label>
       <p class="meta" id="damage-stats">--</p>
-      <label class="check"><input type="checkbox" id="corners"><span>Show the corners the round glass hides</span></label>
+      <label class="check"><input type="checkbox" id="corners" data-keeps-scene><span>Show the corners the round glass hides</span></label>
       <div class="row">
-        <button type="button" id="screenshot">Save a screenshot</button>
+        <button type="button" id="screenshot" data-keeps-scene>Save a screenshot</button>
       </div>
     </section>
 
@@ -317,7 +329,7 @@
         <h2 id="log-title">NODE LOG</h2>
         <output class="reading meta" id="log-reading">--</output>
       </header>
-      <label class="check"><input type="checkbox" id="log-selected"><span>Only the selected device's lines</span></label>
+      <label class="check"><input type="checkbox" id="log-selected" data-keeps-scene><span>Only the selected device's lines</span></label>
       <pre class="log" id="log"></pre>
     </section>
 

@@ -536,6 +536,34 @@ select option { background: var(--ground); }
 .check input:checked { background: var(--white); border-color: var(--white); }
 .check:hover input { border-color: var(--white); }
 
+/* --- Scenes --------------------------------------------------------------------------------- */
+
+.scenes { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+
+.scenes button { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; text-align: left; }
+.scenes b { font-weight: 700; }
+.scenes span { color: var(--gray); font-size: 13px; line-height: 1.35; }
+.scenes .playing { background: var(--lime); border-color: var(--lime); color: var(--black); }
+.scenes .playing span { color: var(--black); }
+
+/* Where a scene, or the keyboard, touches the glass. */
+.finger {
+  position: absolute;
+  left: calc(var(--panel) * (67 / 466 + var(--x, 0.5)));
+  top: calc(var(--panel) * (67 / 466 + var(--y, 0.5)));
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  border: 2px solid var(--white);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s;
+}
+
+.finger[hidden] { display: none; }
+.finger.down { opacity: 1; background: rgb(255 255 255 / 0.45); transition: none; }
+
 /* --- Map ------------------------------------------------------------------------------------ */
 
 .module[hidden] { display: none; }
