@@ -32,6 +32,7 @@ const SCALE_NEAR: f32 = 65.0;
 const SCALE_OVER: f32 = 80.0;
 const SCALE_DEPTH: f32 = 0.08;
 const SECOND: Micros = 1_000_000;
+const MINUTE: Micros = 60 * SECOND;
 
 #[must_use]
 pub fn height(event: &Event) -> i32 {
@@ -289,15 +290,48 @@ fn caller<'a>(id: u8, device: [u8; 8], context: &Context<'a>) -> Option<&'a Memb
     (member.device == device).then_some(member)
 }
 
-/// How far `member` is from this device, in a figure and its unit, where both have a position.
+/// How far `member` was from this device's fix, and how long ago once that is no longer now.
 fn away(member: &MemberView, context: &Context) -> Option<Line> {
-    let own = context.gnss.position?;
+    let own = context.gnss.position.filter(|_| context.gnss.fix)?;
     let theirs = member.coordinates.filter(|_| members::placeable(member))?;
     let (figure, unit) = members::distance(members::bearing_distance(own, theirs).1);
-    Some(format(format_args!(
-        "{figure} {}",
-        if unit == "METRES" { "m" } else { "km" }
-    )))
+    let unit = if unit == "METRES" { "m" } else { "km" };
+    let elapsed = match member.position {
+        Position::At(at) => Some((context.now as At - at).max(0) as Micros),
+        _ => None,
+    };
+    Some(match elapsed.map(|elapsed| elapsed / MINUTE) {
+        Some(0) => format(format_args!("{figure} {unit} from here.")),
+        Some(minutes @ 1..60) => format(format_args!(
+            "{figure} {unit} from here, {minutes} min ago."
+        )),
+        Some(minutes @ 60..1_440) => {
+            let hours = minutes / 60;
+            format(format_args!("{figure} {unit} from here, {hours} h ago."))
+        }
+        Some(minutes) => {
+            let days = minutes / 1_440;
+            format(format_args!("{figure} {unit} from here, {days} d ago."))
+        }
+        None => format(format_args!("{figure} {unit} from here, age unknown.")),
+    })
+}
+
+/// Notes in `list` when the age that [`whereabouts`] gives a caller's position next changes.
+fn away_due(list: &mut List, event: &Event, context: &Context) {
+    if let Kind::Help(call) = event.kind
+        && call.state == CallState::Open
+        && let Some(member) = caller(call.id, call.device, context)
+        && let Position::At(at) = member.position
+    {
+        let elapsed = (context.now as At - at).max(0) as Micros;
+        // Under a minute nothing shows of it.
+        let due = match elapsed {
+            0..MINUTE => MINUTE - elapsed,
+            _ => age_due(elapsed),
+        };
+        list.changes_at(context.now + due);
+    }
 }
 
 /// Where a caller is, in a line.
@@ -306,7 +340,7 @@ fn whereabouts(member: Option<&MemberView>, context: &Context) -> Line {
         return format(format_args!("They are not a member now."));
     };
     match away(member, context) {
-        Some(away) => format(format_args!("{away} from here.")),
+        Some(away) => away,
         None if members::placeable(member) => format(format_args!("Their position is known.")),
         None => format(format_args!("Their position is not known.")),
     }
@@ -510,6 +544,7 @@ pub fn row(list: &mut List, event: &Event, top: i32, height: i32, context: &Cont
     let look = look(event, context);
     let scaled = Scaled::new(top, height);
     let time = row_time(event, context.now, list);
+    away_due(list, event, context);
     scaled.text(
         list,
         look.state,
@@ -558,6 +593,7 @@ pub const TOAST_COMPACT: Rectangle = rect(140, 22, 326, 65);
 /// symbol, the title and where a tap leads.
 pub fn toast(list: &mut List, event: &Event, context: &Context, compact: bool) {
     let look = look(event, context);
+    away_due(list, event, context);
     let flat = Scaled {
         middle: 0.0,
         scale: 1.0,
@@ -714,6 +750,7 @@ pub fn detail(list: &mut List, event: &Event, context: &Context) {
     };
     let look = look(event, context);
     let now = context.now;
+    away_due(list, event, context);
     parts::back(list);
     parts::title(list, category, context.font);
     parts::meta(list, state);

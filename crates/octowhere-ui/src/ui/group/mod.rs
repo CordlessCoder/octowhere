@@ -1504,7 +1504,7 @@ fn position(member: &MemberView, now: Micros, list: &mut List) -> layout::Line {
 }
 
 /// How far and which way `member` is from the fix `gnss`, by its last coordinates.
-fn whereabouts(member: &MemberView, gnss: &Gnss) -> Option<layout::Line> {
+pub(super) fn whereabouts(member: &MemberView, gnss: &Gnss) -> Option<layout::Line> {
     const WINDS: [&str; 8] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
     let own = gnss.position.filter(|_| gnss.fix)?;
     let (bearing, metres) = face::bearing_distance(own, member.coordinates?);

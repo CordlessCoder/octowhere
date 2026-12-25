@@ -14,8 +14,8 @@ use octowhere_ui::{
         group::view::{Carriage, GroupView, MessageKind, MessagesView, Request, Thread},
         help,
         rest::{Rest, Timeout},
-        screens::{PeripheralState, Screen},
-        stage::{Input, Key, Stage, Update},
+        screens::{Gnss, PeripheralState, Screen},
+        stage::{Input, Key, Sensors, Stage, Update},
     },
 };
 use octowhere_ui_script::{
@@ -26,9 +26,13 @@ use octowhere_ui_script::{
 const SECOND: u64 = 1_000_000;
 
 fn start(group: Option<GroupView>) -> Driver<'static> {
+    start_resting(group, Timeout::Seconds15)
+}
+
+fn start_resting(group: Option<GroupView>, timeout: Timeout) -> Driver<'static> {
     let mut driver = Driver::on(Screen::Clock);
     driver.stage = Stage::new(PeripheralState {
-        timeout: Timeout::Seconds15,
+        timeout,
         brightness: 120,
         ..PeripheralState::default()
     });
@@ -277,6 +281,78 @@ fn a_caller_without_a_position_is_not_looked_for() {
     driver.wait(300_000);
     let child = driver.stage.drawer().and_then(|drawer| drawer.child());
     assert!(matches!(child, Some(Child::Phrases(Thread::Member(3, _)))));
+}
+
+/// Gives the device a position, from a fix it has now or no longer has.
+fn place(driver: &mut Driver, fix: bool) {
+    driver.sensors(Sensors {
+        gnss: Gnss {
+            fix,
+            position: Some((533_498_000, -62_603_000)),
+            ..Gnss::default()
+        },
+        ..Sensors::default()
+    });
+}
+
+/// A distance to a caller says how old it is, and nothing is measured from a fix that has gone.
+#[test]
+fn a_callers_distance_says_when_it_was() {
+    let mut driver = start_resting(Some(sim::group(4, 700_000)), Timeout::Never);
+    place(&mut driver, true);
+    let now = driver.now();
+    mesh(&mut driver).call(2, true, 0, now);
+    driver.wait(SECOND);
+    driver.tap(Point::new(233, 360));
+    driver.wait(SECOND);
+    let line = |driver: &Driver, end: &str| {
+        let mut text = driver.stage.drawer_text();
+        text.any(|line| line.contains(" from here") && line.ends_with(end))
+    };
+    assert!(line(&driver, "from here, 2 min ago."));
+    driver.wait(60 * SECOND);
+    assert!(line(&driver, "from here, 3 min ago."));
+    driver.wait(3_600 * SECOND);
+    assert!(line(&driver, "from here, 1 h ago."));
+    place(&mut driver, false);
+    driver.wait(SECOND);
+    assert!(!line(&driver, ""));
+}
+
+/// The caller's list measures only from a fix, says when an old position was, and puts the
+/// members whose devices have the call first.
+#[test]
+fn the_caller_sees_who_has_the_call_and_how_old_their_positions_are() {
+    let mut driver = grouped();
+    place(&mut driver, true);
+    driver.key(Key::Long);
+    slide_to_call(&mut driver);
+    driver.wait(SECOND);
+    let old = |driver: &Driver| {
+        let mut text = driver.stage.help_text();
+        text.any(|line| line.starts_with("HEARD") && line.contains(" / POSITION "))
+    };
+    let names = |driver: &Driver| -> Vec<String> {
+        let names = driver.stage.help_text().filter(|text| {
+            ["NORTH-1", "RIDGE", "RIVER"]
+                .iter()
+                .any(|name| text.starts_with(name))
+        });
+        names.map(String::from).collect()
+    };
+    assert!(old(&driver));
+    // One position is recent, one is 40 minutes old, and one was never known.
+    assert!(names(&driver)[0].starts_with("RIDGE"));
+    assert_eq!(names(&driver)[2], "RIVER");
+    mesh(&mut driver).change_messages(|messages| {
+        let call = messages.calls().next_back().unwrap().id;
+        messages.get_mut(call).unwrap().reached = 1 << 3;
+    });
+    driver.wait(100_000);
+    assert_eq!(names(&driver)[0], "RIVER");
+    place(&mut driver, false);
+    driver.wait(100_000);
+    assert!(shows(&driver, "NO OWN FIX") && !old(&driver));
 }
 
 #[test]
