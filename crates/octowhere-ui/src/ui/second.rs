@@ -3,7 +3,6 @@
 use core::fmt::Write as _;
 
 use embedded_graphics::{
-    draw_target::DrawTarget as _,
     prelude::{Point, Size},
     primitives::Rectangle,
 };
@@ -11,10 +10,10 @@ use heapless::String;
 use octowhere_sound::Volume;
 
 use super::{
-    backdrop::{self, Pattern},
+    backdrop::{self, Backdrop, Pattern},
     compass::CompassSensor,
     gesture::{GestureEvent, Micros},
-    group::layout::{Align, Face, Line, Text, Vertical, format, line},
+    group::layout::{Align, Face, Line, List, Shape, Text, Vertical, format, line, rect},
     icon::{Glyph, Tile},
     panel,
     picker::{self, Picker},
@@ -23,9 +22,8 @@ use super::{
     screens::{Battery, PeripheralState, Radio},
     startup::Replay,
 };
-use crate::chrome::{self, Color, CoverageTarget, FontdueRenderer, OnBackground, Window};
+use crate::chrome::{self, CENTER, Color, CoverageTarget, FontdueRenderer, OnBackground};
 
-const CENTER: Point = Point::new(233, 233);
 /// The top cap: a tap anywhere in it presses the button.
 const TOP_CAP: i32 = 150;
 pub const BUTTON: Rectangle = Rectangle::new(Point::new(83, 96), Size::new(100, 44));
@@ -192,6 +190,26 @@ impl Page {
         }
     }
 
+    /// Whether it draws itself, having no list.
+    #[must_use]
+    pub fn draws_itself(&self) -> bool {
+        matches!(self, Self::Picker(_))
+    }
+
+    /// Builds the page into `list`, but for a group's, which the stage builds, and one that draws
+    /// itself.
+    pub fn view(&self, peripherals: &PeripheralState, accents: Accents, list: &mut List) {
+        list.set_backdrop(Backdrop::Beside(Pattern::Barcode));
+        match self {
+            Self::Brightness(editor) => editor.view(accents, list),
+            Self::Device(page) => page.view(peripherals, accents, list),
+            Self::Clear(confirm) => confirm.view(accents, list),
+            Self::Choose(chooser) => chooser.view(accents, list),
+            Self::Picker(_) | Self::Group(_) => {}
+        }
+    }
+
+    /// Draws a page that has no list.
     pub fn draw<D: CoverageTarget<Color = Color>>(
         &self,
         peripherals: &PeripheralState,
@@ -199,21 +217,45 @@ impl Page {
         font: &FontdueRenderer<'static, Color>,
         target: &mut D,
     ) -> Result<(), D::Error> {
-        let pattern = match self {
-            Self::Group(_) => return Ok(()),
-            Self::Clear(_) => Pattern::Hazard,
-            _ => Pattern::Barcode,
-        };
-        backdrop::draw(pattern, target)?;
         match self {
-            Self::Brightness(editor) => editor.draw(accents, font, target),
-            Self::Device(page) => page.draw(peripherals, accents, font, target),
-            Self::Clear(confirm) => confirm.draw(accents, font, target),
-            Self::Choose(chooser) => chooser.draw(accents, font, target),
-            Self::Picker(picker) => picker.draw(peripherals, accents, font, target),
-            Self::Group(_) => Ok(()),
+            Self::Picker(picker) => {
+                backdrop::draw(Pattern::Barcode, target)?;
+                picker.draw(peripherals, accents, font, target)
+            }
+            _ => Ok(()),
         }
     }
+}
+
+/// The settings' title, the page's label and its button.
+fn view_cap(section: &str, button: &str, list: &mut List) {
+    view_heading("SETTINGS", section, list);
+    view_button(button, list);
+}
+
+/// The title, the section under it and the cap's rules.
+fn view_heading(title: &str, section: &str, list: &mut List) {
+    list.centred(title, CENTER.x, 29, Face::Title, 27, chrome::WHITE);
+    list.text(hint(section).at(CENTER.x, 65));
+    for y in [83, 145] {
+        view_rule(y, list);
+    }
+}
+
+fn view_rule(y: i32, list: &mut List) {
+    list.fill(rect(83, y, 383, y + 1), chrome::shade(chrome::GRAY, 145));
+}
+
+/// The button in the cap.
+fn view_button(label: &str, list: &mut List) {
+    list.framed(BUTTON, 2, chrome::GRAY);
+    list.text(button_label(label, BUTTON, chrome::WHITE));
+}
+
+fn view_footer(label: &str, accents: Accents, list: &mut List) {
+    view_rule(370, list);
+    let reveal = Reveal::of(accents.hint, label.len());
+    list.text(hint(label).at(CENTER.x, 398).reveal(reveal));
 }
 
 /// The small words a page explains itself in.
@@ -307,34 +349,9 @@ pub fn button_label(label: &str, bounds: Rectangle, color: Color) -> Text {
         .vertical(Vertical::Middle)
 }
 
-fn draw_action_button<D: CoverageTarget<Color = Color>>(
-    label: &str,
-    bounds: Rectangle,
-    color: Color,
-    font: &FontdueRenderer<'static, Color>,
-    target: &mut D,
-) -> Result<(), D::Error> {
-    target.fill_solid(&bounds, color)?;
-    target.fill_solid(&bounds.offset(-1), chrome::BLACK)?;
-    button_label(label, bounds, color).draw(font, target)
-}
-
-/// The rules above and below CLEAR's slide, and the brackets at its corners.
-fn draw_field<D: CoverageTarget<Color = Color>>(target: &mut D) -> Result<(), D::Error> {
-    let field = &mut OnBackground::new(&mut *target, chrome::BLACK);
-    for rows in [198..202, 314..318] {
-        let reach = 233.0 + super::shift::REACH as f32;
-        super::smooth::disc_rows(field, rows, CENTER, reach, chrome::WHITE)?;
-    }
-    for x in [TEXT_LEFT - 14, 400] {
-        for top in [202, 302] {
-            target.fill_solid(
-                &Rectangle::new(Point::new(x, top), Size::new(3, 12)),
-                chrome::WHITE,
-            )?;
-        }
-    }
-    Ok(())
+fn view_action(label: &str, bounds: Rectangle, color: Color, list: &mut List) {
+    list.outline(bounds, color);
+    list.text(button_label(label, bounds, color));
 }
 
 pub fn draw_slab<D: CoverageTarget<Color = Color>>(
@@ -423,60 +440,46 @@ impl Brightness {
         }
     }
 
-    fn draw<D: CoverageTarget<Color = Color>>(
-        &self,
-        accents: Accents,
-        font: &FontdueRenderer<'static, Color>,
-        target: &mut D,
-    ) -> Result<(), D::Error> {
-        draw_cap(
-            "BRIGHTNESS / 02",
-            "CANCEL",
-            &panel::BRIGHTNESS,
-            chrome::VIOLET,
-            accents,
-            font,
-            target,
-        )?;
-        draw_slab(187, 269, chrome::VIOLET, target)?;
+    fn view(&self, accents: Accents, list: &mut List) {
+        view_cap("BRIGHTNESS / 02", "CANCEL", list);
+        list.tile(ICON, &panel::BRIGHTNESS, chrome::VIOLET, accents.icon_rows);
+        list.fill(rect(83, 187, 383, 269), chrome::VIOLET);
         let percent = panel::percent(self.level);
-        let mut level = String::<4>::new();
-        _ = write!(level, "{percent}%");
-        Text::new(&level, Face::Heavy, 54, chrome::BLACK)
-            .on(chrome::VIOLET)
-            .at(TEXT_LEFT, 228)
-            .align(Align::Left)
-            .vertical(Vertical::Middle)
-            .draw(font, target)?;
-        Text::new("LIVE", Face::Bold, 14, chrome::BLACK)
-            .on(chrome::VIOLET)
-            .at(365, 239)
-            .align(Align::Right)
-            .draw(font, target)?;
+        let level = format(format_args!("{percent}%"));
+        list.text(
+            Text::new(&level, Face::Heavy, 54, chrome::BLACK)
+                .on(chrome::VIOLET)
+                .at(TEXT_LEFT, 228)
+                .align(Align::Left)
+                .vertical(Vertical::Middle),
+        );
+        list.text(
+            Text::new("LIVE", Face::Bold, 14, chrome::BLACK)
+                .on(chrome::VIOLET)
+                .at(365, 239)
+                .align(Align::Right),
+        );
         for (label, x, y, align) in [
             ("DRAG TO SET", 91, 157, Align::Pen),
             ("WHOLE PERCENT / 10-100", 88, 273, Align::Pen),
             ("10", 88, 329, Align::Left),
             ("100", 382, 329, Align::Right),
         ] {
-            hint(label).at(x, y).align(align).draw(font, target)?;
+            list.text(hint(label).at(x, y).align(align));
         }
         // Each cell is a tenth of full; the selected cell fills by its remaining percentage.
         for step in 0..STEPS {
             let left = 88 + step * 30;
             let cell = Rectangle::new(Point::new(left, TRACK_TOP), Size::new(24, TRACK_HEIGHT));
             let filled = (i32::from(percent) - 10 * step).clamp(0, 10);
-            target.fill_solid(&cell, chrome::shade(chrome::GRAY, 100))?;
-            target.fill_solid(&cell.offset(-1), chrome::BLACK)?;
+            list.outline(cell, chrome::shade(chrome::GRAY, 100));
             if filled > 0 {
                 let reach = libm::roundf(23.0 * filled as f32 / 10.0) as u32;
-                target.fill_solid(
-                    &Rectangle::new(cell.top_left, Size::new(reach, TRACK_HEIGHT)),
-                    chrome::VIOLET,
-                )?;
+                let reach = Rectangle::new(cell.top_left, Size::new(reach, TRACK_HEIGHT));
+                list.fill(reach, chrome::VIOLET);
             }
         }
-        draw_footer("DRAG TO PREVIEW / TAP TO KEEP", accents, font, target)
+        view_footer("DRAG TO PREVIEW / TAP TO KEEP", accents, list);
     }
 }
 
@@ -707,69 +710,40 @@ impl Device {
         ]
     }
 
-    fn draw<D: CoverageTarget<Color = Color>>(
-        &self,
-        peripherals: &PeripheralState,
-        accents: Accents,
-        font: &FontdueRenderer<'static, Color>,
-        target: &mut D,
-    ) -> Result<(), D::Error> {
-        draw_cap(
-            "DEVICE / 08",
-            "BACK",
-            &panel::DEVICE,
-            chrome::BLUE,
-            accents,
-            font,
-            target,
-        )?;
-        {
-            let clip =
-                Rectangle::with_corners(Point::new(0, LIST_TOP), Point::new(465, LIST_BOTTOM));
-            let list = &mut Window::new(&mut *target, Point::zero(), clip);
-            let rule = chrome::shade(chrome::GRAY, 145);
-            for (i, (key, value, color)) in Self::rows(peripherals).into_iter().enumerate() {
-                let top = Self::row_top(i) - self.scroll;
+    fn view(&self, peripherals: &PeripheralState, accents: Accents, list: &mut List) {
+        view_cap("DEVICE / 08", "BACK", list);
+        list.tile(ICON, &panel::DEVICE, chrome::BLUE, accents.icon_rows);
+        list.clip(Some(rect(0, LIST_TOP, 466, LIST_BOTTOM + 1)));
+        for (i, (key, value, color)) in Self::rows(peripherals).into_iter().enumerate() {
+            let top = Self::row_top(i) - self.scroll;
+            list.text(
                 Text::new(key, Face::Bold, 14, chrome::GRAY)
                     .at(ROW_KEY_LEFT, top)
-                    .align(Align::Pen)
-                    .draw(font, list)?;
+                    .align(Align::Pen),
+            );
+            list.text(
                 Text::new(&value, Face::Bold, 16, color)
                     .at(ROW_VALUE_RIGHT, top)
-                    .align(Align::Right)
-                    .draw(font, list)?;
-                let line = Rectangle::new(Point::new(83, top + 37), Size::new(300, 1));
-                list.fill_solid(&line, rule)?;
-            }
-            let mut top = Self::attribution_top() - self.scroll;
-            for line in Self::attribution() {
-                hint(&line).at(CENTER.x, top).draw(font, list)?;
-                top += LINE_PITCH;
-            }
-            let mut sound = String::<16>::new();
-            _ = write!(sound, "SOUND / {}", peripherals.volume.label());
-            draw_action_button(&sound, self.sound_box(), chrome::VIOLET, font, list)?;
-            draw_action_button(
-                "REPLAY START-UP",
-                self.replay_box(),
-                chrome::VIOLET,
-                font,
-                list,
-            )?;
-            draw_action_button(
-                "CLEAR SETTINGS",
-                self.clear_box(),
-                chrome::ORANGE,
-                font,
-                list,
-            )?;
+                    .align(Align::Right),
+            );
+            view_rule(top + 37, list);
         }
+        let mut top = Self::attribution_top() - self.scroll;
+        for line in Self::attribution() {
+            list.text(hint(&line).at(CENTER.x, top));
+            top += LINE_PITCH;
+        }
+        let sound = format(format_args!("SOUND / {}", peripherals.volume.label()));
+        view_action(&sound, self.sound_box(), chrome::VIOLET, list);
+        view_action("REPLAY START-UP", self.replay_box(), chrome::VIOLET, list);
+        view_action("CLEAR SETTINGS", self.clear_box(), chrome::ORANGE, list);
+        list.clip(None);
         let footer = if self.scroll == Self::max_scroll() {
             "END OF DEVICE"
         } else {
             "DRAG FOR DETAILS"
         };
-        draw_footer(footer, accents, font, target)
+        view_footer(footer, accents, list);
     }
 }
 
@@ -920,12 +894,7 @@ impl Chooser {
         }
     }
 
-    fn draw<D: CoverageTarget<Color = Color>>(
-        &self,
-        accents: Accents,
-        font: &FontdueRenderer<'static, Color>,
-        target: &mut D,
-    ) -> Result<(), D::Error> {
+    fn view(&self, accents: Accents, list: &mut List) {
         let len = self.of.len();
         let replay = self.of == Choices::Replay;
         let failure = replay && self.index > 0;
@@ -945,34 +914,36 @@ impl Chooser {
             Choices::AlwaysOn => ("ALWAYS ON / 04", "CANCEL", Some(&panel::ALWAYS_ON)),
             Choices::Sound => ("SOUND / 08", "CANCEL", Some(&SPEAKER)),
         };
-        draw_cap_around_icon(section, button, font, target)?;
+        view_cap(section, button, list);
         match glyph {
-            Some(glyph) => ICON.draw(glyph, accent, accents.icon_rows, target)?,
-            None => super::startup::draw_mark_icon(ICON.bounds(), accent, target)?,
+            Some(glyph) => list.tile(ICON, glyph, accent, accents.icon_rows),
+            None => list.push(Shape::Mark(ICON.bounds(), accent)),
         }
 
-        draw_slab(207, 277, accent, target)?;
+        list.fill(rect(83, 207, 383, 277), accent);
         let size = match self.of {
             Choices::Replay if failure => 25,
             Choices::Replay => 36,
             _ => 43,
         };
-        Text::new(&self.of.label(self.index), Face::Heavy, size, chrome::BLACK)
-            .on(accent)
-            .at(TEXT_LEFT, 242)
-            .align(Align::Left)
-            .vertical(Vertical::Middle)
-            .draw(font, target)?;
+        list.text(
+            Text::new(&self.of.label(self.index), Face::Heavy, size, chrome::BLACK)
+                .on(accent)
+                .at(TEXT_LEFT, 242)
+                .align(Align::Left)
+                .vertical(Vertical::Middle),
+        );
         let note = match self.of {
             Choices::Replay if !failure => "SUCCESSFUL BOOT",
             Choices::Sound if Volume::ALL[self.index] == Volume::Off => "HELP CALLS STILL RING",
             _ => "",
         };
-        Text::new(note, Face::Bold, 12, chrome::BLACK)
-            .on(accent)
-            .at(370, 249)
-            .align(Align::Right)
-            .draw(font, target)?;
+        list.text(
+            Text::new(note, Face::Bold, 12, chrome::BLACK)
+                .on(accent)
+                .at(370, 249)
+                .align(Align::Right),
+        );
 
         let neighbours = if replay {
             [
@@ -993,11 +964,12 @@ impl Chooser {
         };
         for (neighbour, top) in neighbours.into_iter().zip(tops) {
             if let Some(index) = neighbour {
-                Text::new(&self.of.label(index), Face::Bold, size, chrome::GRAY)
-                    .at(TEXT_LEFT, top)
-                    .align(Align::Left)
-                    .vertical(Vertical::Cap)
-                    .draw(font, target)?;
+                list.text(
+                    Text::new(&self.of.label(index), Face::Bold, size, chrome::GRAY)
+                        .at(TEXT_LEFT, top)
+                        .align(Align::Left)
+                        .vertical(Vertical::Cap),
+                );
             }
         }
 
@@ -1010,16 +982,17 @@ impl Chooser {
             let position = format_args!("{:02} / {:02}", self.index + 1, len);
             (format(position), chrome::GRAY)
         };
-        Text::new(&position, Face::Mono, 12, color)
-            .at(371, 337)
-            .align(Align::Right)
-            .draw(font, target)?;
+        list.text(
+            Text::new(&position, Face::Mono, 12, color)
+                .at(371, 337)
+                .align(Align::Right),
+        );
         let footer = if replay {
             "DRAG TO CHOOSE / TAP TO REPLAY"
         } else {
             "DRAG TO CHOOSE / TAP TO KEEP"
         };
-        draw_footer(footer, accents, font, target)
+        view_footer(footer, accents, list);
     }
 }
 
@@ -1104,48 +1077,6 @@ impl Slide {
     pub fn travel(&self) -> i32 {
         self.dragged.unwrap_or(0)
     }
-
-    pub fn draw<D: CoverageTarget<Color = Color>>(
-        &self,
-        color: Color,
-        target: &mut D,
-    ) -> Result<(), D::Error> {
-        let top = CLEAR_RAIL.handle.top_left.y;
-        let middle = top + HANDLE / 2;
-        target.fill_solid(
-            &Rectangle::new(
-                Point::new(RAIL_LEFT, middle - 1),
-                Size::new((RAIL_RIGHT - RAIL_LEFT) as u32, 2),
-            ),
-            chrome::GRAY,
-        )?;
-        let goal = CLEAR_RAIL.target();
-        target.fill_solid(&goal, chrome::GRAY)?;
-        target.fill_solid(&goal.offset(-2), chrome::BLACK)?;
-        let travel = self.travel();
-        let handle = CLEAR_RAIL.handle_at(travel);
-        if travel > 0 {
-            let swept = Rectangle::with_corners(
-                Point::new(RAIL_LEFT, top),
-                Point::new(handle.top_left.x + HANDLE - 1, top + HANDLE - 1),
-            );
-            target.fill_solid(&swept, color)?;
-        }
-        target.fill_solid(&handle, color)?;
-        let arrow = handle.top_left + Point::new(16, HANDLE / 2);
-        target.fill_solid(
-            &Rectangle::new(arrow - Point::new(0, 3), Size::new(26, 6)),
-            chrome::BLACK,
-        )?;
-        for k in 0..4 {
-            let chevron = Rectangle::new(
-                arrow + Point::new(18 + 3 * k, -12 + 3 * k),
-                Size::new(3, (24 - 6 * k) as u32),
-            );
-            target.fill_solid(&chevron, chrome::BLACK)?;
-        }
-        Ok(())
-    }
 }
 
 /// The clear confirm: the slide erases the settings.
@@ -1174,27 +1105,47 @@ impl Clear {
         }
     }
 
-    fn draw<D: CoverageTarget<Color = Color>>(
-        &self,
-        accents: Accents,
-        font: &FontdueRenderer<'static, Color>,
-        target: &mut D,
-    ) -> Result<(), D::Error> {
-        draw_cap(
-            "CLEAR / 08",
-            "CANCEL",
-            &CLEAR,
-            chrome::ORANGE,
-            accents,
-            font,
-            target,
-        )?;
-        draw_field(target)?;
-        self.slide.draw(chrome::ORANGE, target)?;
-        for (line, top) in WARNING.into_iter().zip([338, 356, 374]) {
-            hint(line).at(CENTER.x, top).draw(font, target)?;
+    fn view(&self, accents: Accents, list: &mut List) {
+        list.set_backdrop(Backdrop::Beside(Pattern::Hazard));
+        view_cap("CLEAR / 08", "CANCEL", list);
+        list.tile(ICON, &CLEAR, chrome::ORANGE, accents.icon_rows);
+        for (top, bottom) in [(198, 202), (314, 318)] {
+            list.push(Shape::Across(top, bottom, chrome::WHITE));
         }
-        Ok(())
+        for x in [TEXT_LEFT - 14, 400] {
+            for top in [202, 302] {
+                list.fill(rect(x, top, x + 3, top + 12), chrome::WHITE);
+            }
+        }
+        self.view_slide(list);
+        for (line, top) in WARNING.into_iter().zip([338, 356, 374]) {
+            list.text(hint(line).at(CENTER.x, top));
+        }
+    }
+
+    fn view_slide(&self, list: &mut List) {
+        let top = CLEAR_RAIL.handle.top_left.y;
+        let middle = top + HANDLE / 2;
+        list.fill(
+            rect(RAIL_LEFT, middle - 1, RAIL_RIGHT, middle + 1),
+            chrome::GRAY,
+        );
+        list.framed(CLEAR_RAIL.target(), 2, chrome::GRAY);
+        // The handle, and the rail it has swept.
+        let end = CLEAR_RAIL.handle_at(self.slide.travel()).top_left.x + HANDLE;
+        list.fill(rect(RAIL_LEFT, top, end, top + HANDLE), chrome::ORANGE);
+        let arrow = Point::new(end - HANDLE + 16, middle);
+        list.fill(
+            rect(arrow.x, arrow.y - 3, arrow.x + 26, arrow.y + 3),
+            chrome::BLACK,
+        );
+        for k in 0..4 {
+            let (x, half) = (arrow.x + 18 + 3 * k, 12 - 3 * k);
+            list.fill(
+                rect(x, arrow.y - half, x + 3, arrow.y + half),
+                chrome::BLACK,
+            );
+        }
     }
 }
 

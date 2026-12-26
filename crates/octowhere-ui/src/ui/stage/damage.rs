@@ -123,18 +123,18 @@ impl Stage {
                 list,
             ),
             Surface::Face(Screen::Members) => self.build_members(list, now),
-            Surface::Page => {
-                if let Some((Page::Group(flow), _)) = &self.page {
-                    flow.view(
-                        list,
-                        &self.mesh,
-                        &self.peripherals.gnss,
-                        &self.group_memory,
-                        now,
-                        &self.renderer,
-                    );
-                }
-            }
+            Surface::Page => match &self.page {
+                Some((Page::Group(flow), _)) => flow.view(
+                    list,
+                    &self.mesh,
+                    &self.peripherals.gnss,
+                    &self.group_memory,
+                    now,
+                    &self.renderer,
+                ),
+                Some((page, _)) => page.view(&self.peripherals, self.page_accents, list),
+                None => {}
+            },
             Surface::Drawer => {
                 if let Some(drawer) = &self.drawer {
                     drawer.view(list, &self.drawer_context(now));
@@ -158,7 +158,7 @@ impl Stage {
     /// what it is drawn from now.
     fn track_own(&mut self, surface: Surface, before: Option<PageDrawn>) -> Option<PageDrawn> {
         let (page, _) = self.page.as_ref().filter(|_| surface == Surface::Page)?;
-        if matches!(page, Page::Group(_)) {
+        if !page.draws_itself() {
             return None;
         }
         let (accents, state) = (self.page_accents, self.peripherals);

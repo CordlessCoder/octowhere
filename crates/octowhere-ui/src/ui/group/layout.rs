@@ -19,7 +19,7 @@ use super::super::{
     gesture::Micros,
     icon::{Glyph, Tile},
     reveal::{Reveal, draw_revealed, revealed_bounds},
-    shift, smooth, stroke,
+    shift, smooth, startup, stroke,
     text::{self, style},
 };
 use crate::chrome::{
@@ -298,6 +298,8 @@ pub enum Shape {
     Modules(Point, u8, u8, Color),
     /// Stripes at 45° across a box.
     Hatch(Rectangle, Color),
+    /// The device's mark as an icon, filling a square.
+    Mark(Rectangle, Color),
     /// Nothing: a box that a scatter behind the list keeps off.
     Space(Rectangle),
     Path(Path),
@@ -632,7 +634,8 @@ impl List {
                 Shape::Fill(_, color)
                 | Shape::Across(.., color)
                 | Shape::Modules(.., color)
-                | Shape::Hatch(_, color) => {
+                | Shape::Hatch(_, color)
+                | Shape::Mark(_, color) => {
                     *color = chrome::BLACK;
                 }
                 Shape::Space(_) => {}
@@ -806,6 +809,7 @@ fn bounds(item: &Item, font: &FontdueRenderer<'static, Color>) -> Rectangle {
         Shape::Fill(rect, _)
         | Shape::Boxed(rect, ..)
         | Shape::Hatch(rect, _)
+        | Shape::Mark(rect, _)
         | Shape::Space(rect) => *rect,
         Shape::Across(top, bottom, _) => rect(
             0,
@@ -870,6 +874,7 @@ fn draw_shape<D: CoverageTarget<Color = Color>>(
             draw_hatch(*rect, *color, target);
             Ok(())
         }
+        Shape::Mark(bounds, color) => startup::draw_mark_icon(*bounds, *color, target),
         Shape::Space(_) => Ok(()),
         Shape::Path(path) => {
             stroke::draw_path(&path.points, path.width, path.color, target);

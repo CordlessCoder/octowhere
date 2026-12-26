@@ -17,7 +17,6 @@ use crate::{
         motion::wipe::{self, Slab},
         rest::Rest,
         screens::{self, Screen},
-        second::Page,
     },
 };
 
@@ -170,7 +169,12 @@ impl Stage {
         screens::clear_around(list.and_then(List::painted), target)
             .expect("clearing the panel failed");
         match surface {
-            Surface::Page if !matches!(self.page, Some((Page::Group(_), _)) | None) => {
+            Surface::Page
+                if self
+                    .page
+                    .as_ref()
+                    .is_some_and(|(page, _)| page.draws_itself()) =>
+            {
                 self.page.as_ref().map_or(Ok(()), |(page, _)| {
                     page.draw(&self.peripherals, self.page_accents, &self.renderer, target)
                 })
