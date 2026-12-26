@@ -6,9 +6,8 @@
 use embedded_graphics::{prelude::Size, primitives::Rectangle};
 
 use super::{
-    age_due,
     parts::{self, FOOTER, PAIR, Symbol},
-    rows::{Look, age},
+    rows::{Look, aged},
 };
 use crate::{
     chrome::{self, Color, FontdueRenderer},
@@ -382,8 +381,7 @@ pub fn detail(list: &mut List, removal: &RemovalView, show: &Show) {
             let meta = if since >= DAY {
                 line("SWITCHED OVER A DAY AGO")
             } else {
-                list.changes_at(now + age_due(since));
-                format(format_args!("SWITCHED {} AGO", age(since)))
+                format(format_args!("SWITCHED {} AGO", aged(list, since, now)))
             };
             parts::meta(list, &meta);
             target(
@@ -556,8 +554,7 @@ pub fn details(list: &mut List, removal: &RemovalView, show: &Show) {
         RemovalStage::Pending { switch: None, .. } => line("UNAVAILABLE"),
         RemovalStage::Switched { at, .. } => {
             let since = (now as i64 - at).max(0) as Micros;
-            list.changes_at(now + age_due(since));
-            format(format_args!("{} AGO", age(since)))
+            format(format_args!("{} AGO", aged(list, since, now)))
         }
         RemovalStage::Declined { .. } => line("DECLINED HERE"),
         RemovalStage::Lost => line("NONE, IT LOST"),

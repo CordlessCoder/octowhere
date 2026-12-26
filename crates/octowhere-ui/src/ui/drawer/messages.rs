@@ -8,7 +8,7 @@ use heapless::Vec;
 use super::{
     FIRST, VIEWPORT, WIDTH, empty,
     parts::{self, CENTRE, FOOTER, PAIR, TITLE_SMALLEST, TITLE_WIDTH},
-    rows::{Scaled, age},
+    rows::{Scaled, aged},
 };
 use crate::{
     chrome::{self, Color, FontdueRenderer},
@@ -370,15 +370,8 @@ fn inbox_row(list: &mut List, conversation: &Conversation, top: i32, mail: &Mail
         chrome::VIOLET,
     );
     let elapsed = (now as i64 - conversation.at).max(0) as Micros;
-    list.changes_at(now + super::age_due(elapsed));
-    scaled.text(
-        list,
-        &age(elapsed),
-        (340, top + 3),
-        Face::Mono,
-        11,
-        chrome::GRAY,
-    );
+    let age = aged(list, elapsed, now);
+    scaled.text(list, &age, (340, top + 3), Face::Mono, 11, chrome::GRAY);
     scaled.text(
         list,
         &mail.name(thread),
@@ -793,10 +786,10 @@ fn message_row(
         scaled.text(list, &sender, (88, top + 3), Face::Mono, 12, color);
     }
     let elapsed = (now as i64 - message.at).max(0) as Micros;
-    list.changes_at(now + super::age_due(elapsed));
+    let age = aged(list, elapsed, now);
     scaled.text(
         list,
-        &format(format_args!("{} AGO", age(elapsed))),
+        &format(format_args!("{age} AGO")),
         (338, top + 3),
         Face::Mono,
         11,

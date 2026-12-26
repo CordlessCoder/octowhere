@@ -19,7 +19,7 @@ use octowhere_mesh::packet::MAX_DELTA;
 use super::{
     clock::ClockState,
     compass::CompassView,
-    drawer::{age, age_due, parts},
+    drawer::{age, age_due, aged, parts},
     gesture::Micros,
     group::{
         layout::{
@@ -1324,13 +1324,13 @@ fn middle(
         .health
         .last_fix
         .map(|at| context.now.saturating_sub(at));
-    if let Some(fix_age) = fix_age {
-        list.changes_at(context.now + age_due(fix_age));
-    }
     let mut own_fix = Line::new();
     _ = core::fmt::Write::write_str(&mut own_fix, "OWN FIX");
     if let Some(fix_age) = fix_age {
-        _ = core::fmt::Write::write_fmt(&mut own_fix, format_args!(" {}", age(fix_age)));
+        _ = core::fmt::Write::write_fmt(
+            &mut own_fix,
+            format_args!(" {}", aged(list, fix_age, context.now)),
+        );
     }
     match gnss.hdop_milli {
         Some(milli) => {

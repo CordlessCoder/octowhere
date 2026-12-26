@@ -10,7 +10,7 @@ use super::{
     removals,
 };
 use crate::{
-    chrome::{self, Color, FontdueRenderer},
+    chrome::{self, Color},
     ui::{
         events::{CallState, Cause, Event, FAULT_RESETS, Gnss, Kind, Stopped},
         gesture::Micros,
@@ -390,11 +390,17 @@ pub fn age_due(elapsed: Micros) -> Micros {
     unit - elapsed % unit
 }
 
-/// How long ago an event's row last changed. Notes in `list` when that next changes.
-fn row_time(event: &Event, now: Micros, list: &mut List) -> Line {
-    let elapsed = now.saturating_sub(event.at);
+/// [`age`] at `now`, noting in `list` when it next changes.
+#[must_use]
+pub fn aged(list: &mut List, elapsed: Micros, now: Micros) -> Line {
     list.changes_at(now + age_due(elapsed));
-    format(format_args!("{} AGO", age(elapsed)))
+    age(elapsed)
+}
+
+/// How long ago an event's row last changed.
+fn row_time(event: &Event, now: Micros, list: &mut List) -> Line {
+    let age = aged(list, now.saturating_sub(event.at), now);
+    format(format_args!("{age} AGO"))
 }
 
 /// Maps a row's coordinates to the screen, shrunk about its centre by where it lies.
@@ -609,20 +615,17 @@ pub fn toast(list: &mut List, event: &Event, context: &Context, compact: bool) {
         let late = message
             .map(|message| (context.now as At - message.at).max(0) as Micros)
             .filter(|&elapsed| elapsed >= MINUTE);
-        if let Some(elapsed) = late {
-            list.changes_at(context.now + age_due(elapsed));
-        }
-        message_toast(list, &look, late, context.font);
+        message_toast(list, &look, late, context);
         return;
     }
     list.boxed(TOAST, look.color, chrome::BLACK);
     let elapsed = context.now.saturating_sub(event.at);
+    let age = aged(list, elapsed, context.now);
     let time = if elapsed < 10 * SECOND {
         line("NOW")
     } else {
-        format(format_args!("{} AGO", age(elapsed)))
+        format(format_args!("{age} AGO"))
     };
-    list.changes_at(context.now + age_due(elapsed));
     list.text(parts::text(
         look.state,
         112,
@@ -656,12 +659,7 @@ pub fn toast(list: &mut List, event: &Event, context: &Context, compact: bool) {
 /// A message's arrival: an envelope, whose conversation, and for a private one no more, so that
 /// its words do not show over the face. One written a while ago, `late`, says so, since "on my
 /// way" may be an hour old.
-fn message_toast(
-    list: &mut List,
-    look: &Look,
-    late: Option<Micros>,
-    font: &FontdueRenderer<'static, Color>,
-) {
+fn message_toast(list: &mut List, look: &Look, late: Option<Micros>, context: &Context) {
     list.boxed(TOAST, chrome::WHITE, chrome::BLACK);
     list.path(
         &[
@@ -677,7 +675,7 @@ fn message_toast(
     list.path(&[(446, 1306), (484, 1340), (522, 1306)], 4, chrome::WHITE);
     let title = format(format_args!("MESSAGE / {}", look.title));
     list.text(parts::text(
-        &parts::fit(font, &title, Face::Heavy, 15, 215.0),
+        &parts::fit(context.font, &title, Face::Heavy, 15, 215.0),
         143,
         327,
         Face::Heavy,
@@ -685,7 +683,7 @@ fn message_toast(
         chrome::WHITE,
     ));
     list.text(parts::text(
-        &parts::fit(font, &look.toast, Face::Sans, 16, 245.0),
+        &parts::fit(context.font, &look.toast, Face::Sans, 16, 245.0),
         111,
         357,
         Face::Sans,
@@ -694,7 +692,10 @@ fn message_toast(
     ));
     let (hint, color) = match late {
         Some(elapsed) => (
-            format(format_args!("WRITTEN {} AGO / TAP TO OPEN", age(elapsed))),
+            format(format_args!(
+                "WRITTEN {} AGO / TAP TO OPEN",
+                aged(list, elapsed, context.now)
+            )),
             chrome::ORANGE,
         ),
         None => (line("TAP TO OPEN CONVERSATION"), chrome::GRAY),
@@ -840,18 +841,15 @@ pub fn detail(list: &mut List, event: &Event, context: &Context) {
         Kind::Help(call) => {
             parts::prose(list, &[&look.lines[0], &look.lines[1]], 199);
             let elapsed = |at: At| (now as At - at).max(0) as Micros;
-            let mut aged = |at: Option<At>, never: &str| match at.map(elapsed) {
-                Some(elapsed) => {
-                    list.changes_at(now + age_due(elapsed));
-                    format(format_args!("{} AGO", age(elapsed)))
-                }
+            let mut ago = |at: Option<At>, never: &str| match at.map(elapsed) {
+                Some(elapsed) => format(format_args!("{} AGO", aged(list, elapsed, now))),
                 None => line(never),
             };
             let member = caller(call.id, call.device, context);
-            let called = aged(Some(call.sent), "");
-            let heard = aged(member.and_then(members::last_news), "NEVER");
+            let called = ago(Some(call.sent), "");
+            let heard = ago(member.and_then(members::last_news), "NEVER");
             let position = match member.map(|member| member.position) {
-                Some(Position::At(at)) => aged(Some(at), ""),
+                Some(Position::At(at)) => ago(Some(at), ""),
                 Some(Position::Unknown) => line("OLD"),
                 _ => line("NONE"),
             };
