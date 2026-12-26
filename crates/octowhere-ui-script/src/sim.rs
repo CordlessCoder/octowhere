@@ -70,7 +70,7 @@ pub struct Sim {
     /// The number the next message shown takes.
     next_message: u32,
     /// What happens to a message next, and when: it goes further, or its destination replies.
-    carried: Vec<(Micros, u32, Carried), 16>,
+    carried: alloc::vec::Vec<(Micros, u32, Carried)>,
     messages_changed: bool,
     /// The member the last switch removed, to put back if it is declined.
     removed: Option<(u8, MemberView)>,
@@ -222,7 +222,7 @@ impl Sim {
             changed: true,
             messages: MessagesView::boxed(),
             next_message: 1,
-            carried: Vec::new(),
+            carried: alloc::vec::Vec::new(),
             messages_changed: true,
             removed: None,
         }
@@ -543,6 +543,15 @@ impl Sim {
                     refused: Refused::Removing { key: removing.key },
                 });
             }
+            Request::Join if self.view.group.is_some() => {
+                self.view.sessions += 1;
+                self.view.pairing = None;
+                self.view.refusal = Some(Refusal {
+                    session: self.view.sessions,
+                    role: Role::Join,
+                    refused: Refused::InGroup,
+                });
+            }
             Request::Add | Request::Join if !active => {
                 let role = if request == Request::Add {
                     Role::Add
@@ -601,6 +610,9 @@ impl Sim {
                     self.view.recovery = None;
                     self.view.removals = Default::default();
                     self.next = None;
+                    self.carried.clear();
+                    self.messages.retain(|_| false);
+                    self.messages_changed = true;
                 }
                 self.answer(Answer::Left(ok));
             }
@@ -638,7 +650,7 @@ impl Sim {
                     to.map(|_| (ANSWERED_AFTER, Carried::Answered)),
                 ];
                 for (after, carried) in later.iter_mut().flatten() {
-                    _ = self.carried.push((now + *after, id, *carried));
+                    self.carried.push((now + *after, id, *carried));
                 }
             }
             Request::Help | Request::HelpOver => {
@@ -655,7 +667,7 @@ impl Sim {
                     (DELIVERED_AFTER, Carried::Reached),
                     (ANSWERED_AFTER, Carried::Reached),
                 ] {
-                    _ = self.carried.push((now + after, id, carried));
+                    self.carried.push((now + after, id, carried));
                 }
             }
             Request::Read(id) => {
