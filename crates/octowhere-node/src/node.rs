@@ -71,6 +71,10 @@ const FOUNDING_WAIT_US: i64 = 10 * 60 * 1_000_000;
 const STORE_RETRY_US: i64 = 10 * 1_000_000;
 /// The messages made here that can wait for a sequence number and a timebase.
 const OUTBOX: usize = 8;
+/// The room the outbox keeps past that for this device's call for help and its end.
+const CALLS: usize = 2;
+/// How many commands wait for a pairing to end.
+const HELD: usize = 4;
 /// The packets a device that leaves sends its gone record in.
 const LEAVE_REPEATS: u8 = 2;
 /// How far apart they go, so that whatever lost the first does not lose the second.
@@ -680,7 +684,9 @@ pub struct Mesh<R, T, G, D, S, A: Allocator> {
     relays: Box<Relays>,
     pairwise: Box<Pairwise>,
     sequence: Sequence,
-    outbox: Box<heapless::Deque<Outgoing, OUTBOX>>,
+    outbox: Box<heapless::Deque<Outgoing, { OUTBOX + CALLS }>>,
+    /// Commands that came during a pairing and are not for it, which end it as soon as it can.
+    held: heapless::Deque<Command, HELD>,
     removals: Removals<A>,
     /// The numbers of the writes queued without waiting, whose results are yet to be checked.
     writes: heapless::Vec<u32, 8>,
@@ -763,6 +769,7 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
             pairwise: Box::default(),
             sequence: Sequence::new(start.sequence),
             outbox: Box::default(),
+            held: heapless::Deque::new(),
             removals: Removals::new(rekey, zeroed_in(alloc)),
             writes: heapless::Vec::new(),
             summary: None,
@@ -941,7 +948,9 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
         }
         loop {
             self.publish();
-            let command = if self.group.is_some() {
+            let command = if let Some(command) = self.held.pop_front() {
+                command
+            } else if self.group.is_some() {
                 match select(self.step(), commands.receive()).await {
                     Either::First(()) => continue,
                     Either::Second(command) => {
@@ -1906,7 +1915,7 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
                 );
                 self.device.publish(&mut self.view);
             }
-            if pairing.is_over(now) {
+            if pairing.is_over(now) || (pairing.is_settled() && !self.held.is_empty()) {
                 break;
             }
             if phase == Phase::Storing && saving.is_none() {
@@ -1980,7 +1989,11 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
                         Command::Decline => pairing.reject(false, now),
                         Command::Mismatch => pairing.reject(true, now),
                         Command::Cancel => pairing.cancel(now),
-                        _ => warn!("[PAIR] not while pairing"),
+                        other => {
+                            if self.held.push_back(other).is_err() {
+                                warn!("[PAIR] too many commands wait for it to end; one is lost");
+                            }
+                        }
                     }
                 }
                 Either3::Third(ok) => {
@@ -2502,7 +2515,6 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
             .heard_on_old(sender, (key, generation, catches_up_with), done);
     }
 
-    /// Queues text to `to`, a member, or the whole group with `None`.
     /// Whether the member at `id` is the device with fingerprint `device`. A removed member's id
     /// can go to another device, which a request made before must not reach.
     fn holds(&self, id: u8, device: [u8; 8]) -> bool {
@@ -2512,6 +2524,7 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
             .is_some_and(|member| fingerprint(&member.public) == device)
     }
 
+    /// Queues text to `to`, a member, or the whole group with `None`.
     fn queue_text(&mut self, to: Option<u8>, text: Text) {
         let Some(group) = &self.group else {
             warn!("[MSG] in no group to send to");
@@ -2528,54 +2541,52 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
         let mut plain = [0; 1 + TEXT_MAX];
         plain[0] = kind::TEXT;
         plain[1..1 + text.as_bytes().len()].copy_from_slice(text.as_bytes());
-        let mut outgoing = Outgoing::new(to, None, &plain[..1 + text.as_bytes().len()]);
-        if self.outbox.is_full() {
+        if self.outbox.len() >= OUTBOX {
             warn!("[MSG] the outbox is full");
             return;
         }
-        let destination = match to {
-            To::Group => None,
-            To::Member(id) => Some(id),
-        };
-        let own = group.own();
-        let peer = destination
-            .and_then(|id| group.member(id))
-            .map(|member| (fingerprint(&member.public), member.name));
-        outgoing.shown = self.inbox.queue(
-            MessageKind::Text,
-            own,
-            destination,
-            text.as_bytes(),
-            self.time.now(),
-            peer,
-        );
-        _ = self.outbox.push_back(outgoing);
-        info!("[MSG] queued to {:?}: {}", to, Ascii(text.as_bytes()));
-        self.show_messages();
+        let outgoing = Outgoing::new(to, None, &plain[..1 + text.as_bytes().len()]);
+        self.queue(MessageKind::Text, outgoing, text.as_bytes());
     }
 
     /// Queues a call for help to the group, or its end.
     fn queue_call(&mut self, call: MessageKind) {
-        let Some(group) = &self.group else {
+        if self.group.is_none() {
             warn!("[HELP] in no group to call");
             return;
-        };
+        }
         let (kind, text) = match call {
             MessageKind::Text => return,
             MessageKind::Help => (kind::HELP, MessageKind::HELP),
             MessageKind::HelpOver => (kind::HELP_OVER, MessageKind::HELP_OVER),
         };
-        let own = group.own();
+        self.queue(
+            call,
+            Outgoing::new(To::Group, None, &[kind]),
+            text.as_bytes(),
+        );
+    }
+
+    /// Puts a message of this device's in the outbox, and shows `text` queued.
+    fn queue(&mut self, kind: MessageKind, mut outgoing: Outgoing, text: &[u8]) {
+        let Some(group) = &self.group else {
+            return;
+        };
         if self.outbox.is_full() {
-            warn!("[HELP] the outbox is full");
+            warn!("[MSG] the outbox is full; not sent: {}", Ascii(text));
             return;
         }
-        let mut outgoing = Outgoing::new(To::Group, None, &[kind]);
-        outgoing.shown = self
-            .inbox
-            .queue(call, own, None, text.as_bytes(), self.time.now(), None);
+        let destination = match outgoing.to {
+            To::Group => None,
+            To::Member(id) => Some(id),
+        };
+        let peer = destination
+            .and_then(|id| group.member(id))
+            .map(|member| (fingerprint(&member.public), member.name));
+        let own = group.own();
+        outgoing.shown = (self.inbox).queue(kind, own, destination, text, self.time.now(), peer);
+        info!("[MSG] queued to {:?}: {}", outgoing.to, Ascii(text));
         _ = self.outbox.push_back(outgoing);
-        info!("[HELP] queued {}", text);
         self.show_messages();
     }
 
@@ -2584,11 +2595,10 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
         let origin = message.origin();
         let mut ack = [kind::ACK, 0, 0, 0, 0];
         ack[1..].copy_from_slice(&message.seq().to_be_bytes());
-        let queued = self
-            .outbox
-            .push_back(Outgoing::new(To::Member(origin), None, &ack))
-            .is_ok();
-        if !queued {
+        let queued = self.outbox.len() < OUTBOX;
+        if queued {
+            _ = (self.outbox).push_back(Outgoing::new(To::Member(origin), None, &ack));
+        } else {
             warn!(
                 "[MSG] the outbox is full; {}/{} is not acknowledged yet",
                 origin,

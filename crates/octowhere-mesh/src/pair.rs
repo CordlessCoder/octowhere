@@ -428,7 +428,14 @@ impl Pairing {
     /// Whether the pairing has nothing left to send or wait for.
     #[must_use]
     pub fn is_over(&self, now: i64) -> bool {
-        self.stage.is_final() && self.due.is_none() && now >= self.deadline
+        self.is_settled() && now >= self.deadline
+    }
+
+    /// Whether the pairing has ended and sent what it had to, and stays only to answer the other
+    /// device should it ask again. That device keeps the group without the answer.
+    #[must_use]
+    pub fn is_settled(&self) -> bool {
+        self.stage.is_final() && self.due.is_none()
     }
 
     /// When [`Pairing::poll`] next has something to do.

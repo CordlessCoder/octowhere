@@ -1,8 +1,8 @@
 //! Calls for help in groups of many devices, on links that lose packets, with members switched
 //! off, and while a removal switches the group's key.
 
-use octowhere_node::Command;
-use octowhere_sim::{Config, Link, Sim, UTC0_S, grouped};
+use octowhere_node::{Command, view::Text};
+use octowhere_sim::{Config, Link, Sim, UTC0_S, alone, grouped};
 
 /// `count` nodes of one group whose links each lose `loss` of their packets, ten minutes on: all
 /// in reach of each other, or in a line.
@@ -116,4 +116,66 @@ fn a_call_made_as_a_removal_switches_reaches_everyone_who_stays() {
         all_have_it(&mut sim, caller, 0..7, 10 * 60);
         assert!((0..7).all(|node| sim.key(node).is_some_and(|(_, generation)| generation == 1)));
     }
+}
+
+/// Two members and a device just added by the first, `after` seconds after both are done.
+fn just_paired(after: u64) -> Sim {
+    let mut sim = group(2, 3, false, 0.0);
+    let joining = sim.add(alone(2), Config::default());
+    sim.link_all(Link::default());
+    sim.command(0, Command::Add);
+    sim.command(joining, Command::Join);
+    assert!(sim.run_while_not(300, |sim| sim.count(0, "[PAIR] found 0") >= 1));
+    sim.command(0, Command::Choose(0));
+    assert!(sim.run_while_not(300, |sim| {
+        [0, joining].map(|node| sim.count(node, "[PAIR] code")) == [1, 1]
+    }));
+    sim.command(0, Command::Accept);
+    sim.command(joining, Command::Accept);
+    assert!(sim.run_while_not(300, |sim| {
+        sim.count(0, "Done(Added") == 1 && sim.count(joining, "Done(Joined") == 1
+    }));
+    sim.run_for(after);
+    sim
+}
+
+#[test]
+fn a_call_just_after_a_pairing_goes_out() {
+    for (caller, after) in [0, 2]
+        .into_iter()
+        .flat_map(|node| [0, 1, 3, 4].map(|s| (node, s)))
+    {
+        let mut sim = just_paired(after);
+        sim.command(caller, Command::Help);
+        // The caller's page says the call was not sent if it has not been taken up in 3 s.
+        sim.run_for(2);
+        assert!(hears(&sim, caller, caller), "{caller} at {after} s");
+        all_have_it(&mut sim, caller, 0..3, 120);
+    }
+}
+
+#[test]
+fn another_device_can_be_added_just_after_a_pairing() {
+    let mut sim = just_paired(0);
+    sim.command(0, Command::Add);
+    sim.run_for(2);
+    assert_eq!(sim.count(0, "[PAIR] Add Searching"), 2);
+}
+
+/// Without a timebase messages wait, and a call must not be turned away behind them.
+#[test]
+fn a_call_goes_out_past_a_full_outbox() {
+    let mut sim = Sim::new(3);
+    for start in grouped(2, UTC0_S as u32 - 3_600) {
+        sim.add(start, Config::default());
+    }
+    sim.link_all(Link::default());
+    sim.set_rtc(0, None);
+    sim.run_for(1);
+    for each in b'a'..=b'j' {
+        let text = Text::new(&[each]).unwrap();
+        sim.command(0, Command::Send { to: None, text });
+    }
+    sim.command(0, Command::Help);
+    all_have_it(&mut sim, 0, 0..2, 300);
 }
