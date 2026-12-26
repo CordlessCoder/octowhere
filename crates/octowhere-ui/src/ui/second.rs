@@ -821,14 +821,14 @@ impl Choices {
 }
 
 /// Travel per step of a list.
-pub const STEP_TRAVEL: f32 = 40.0;
+pub const STEP_TRAVEL: i32 = 40;
 /// Travel per step of the always-on levels, finer for their number.
-const LEVEL_TRAVEL: f32 = 20.0;
+const LEVEL_TRAVEL: i32 = 20;
 
 /// The choice of `len` that `travel` down the screen steps to from `from`, which `ring` takes on
 /// past either end to the other.
-pub fn stepped(from: usize, travel: f32, per_step: f32, len: usize, ring: bool) -> usize {
-    let to = from as isize + libm::truncf(-travel / per_step) as isize;
+pub fn stepped(from: usize, travel: i32, per_step: i32, len: usize, ring: bool) -> usize {
+    let to = from as isize - (travel / per_step) as isize;
     let len = len as isize;
     (if ring {
         to.rem_euclid(len)
@@ -873,8 +873,7 @@ impl Chooser {
                 _ => STEP_TRAVEL,
             };
             let ring = self.of == Choices::Replay;
-            let travel = (travel - before) as f32;
-            self.index = stepped(from, travel, per_step, self.of.len(), ring);
+            self.index = stepped(from, travel - before, per_step, self.of.len(), ring);
         }
     }
 

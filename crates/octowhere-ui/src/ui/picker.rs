@@ -340,7 +340,7 @@ impl Picker {
         }
     }
 
-    fn stepped(&self, from: usize, travel: f32) -> usize {
+    fn stepped(&self, from: usize, travel: i32) -> usize {
         second::stepped(from, travel, second::STEP_TRAVEL, self.len(), false)
     }
 
@@ -354,17 +354,17 @@ impl Picker {
             GestureEvent::Down(_) => self.fling = None,
             GestureEvent::DragStart(drag) if !drag.is_horizontal() => {
                 self.grabbed = Some(self.index);
-                self.index = self.stepped(self.index, drag.offset().y as f32);
+                self.index = self.stepped(self.index, drag.offset().y);
             }
             GestureEvent::DragStart(_) => self.grabbed = None,
             GestureEvent::DragMove(drag) => {
                 if let Some(from) = self.grabbed {
-                    self.index = self.stepped(from, drag.offset().y as f32);
+                    self.index = self.stepped(from, drag.offset().y);
                 }
             }
             GestureEvent::DragEnd(drag) => {
                 if let Some(from) = self.grabbed.take() {
-                    self.index = self.stepped(from, drag.offset().y as f32);
+                    self.index = self.stepped(from, drag.offset().y);
                     let speed = drag.velocity.1;
                     if libm::fabsf(speed) > FLING {
                         // Carry on from the travel already made, so no step repeats.
@@ -492,7 +492,7 @@ impl Picker {
         // The distance covered while the speed decays from `speed` to `speed * decay`.
         let travel = travel + speed * FLING_TIME_CONSTANT / 1e6 * (1.0 - decay);
         let speed = speed * decay;
-        self.index = self.stepped(self.flung_from, travel);
+        self.index = self.stepped(self.flung_from, travel as i32);
         // Travel down steps back toward the first row.
         let at_end = if speed > 0.0 {
             self.index == 0
