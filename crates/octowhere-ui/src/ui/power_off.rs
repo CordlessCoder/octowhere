@@ -9,21 +9,21 @@ use embedded_graphics::{
 use super::{
     backdrop,
     gesture::{GestureEvent, Micros},
+    group::layout::{Align, Face, Text},
     icon::Glyph,
     motion::{self, shut},
     rest::Rest,
     second::{self, Rail, Slide},
     smooth,
-    text::{self, style},
 };
-use crate::chrome::{self, Color, CoverageTarget, FontdueRenderer, MONO, OnBackground};
+use crate::chrome::{self, Color, CoverageTarget, FontdueRenderer, OnBackground};
 
 /// Left untouched this long, the confirmation cancels itself.
 pub const TIMEOUT: Micros = 10_000_000;
 /// How long the panel takes to shut once the slide confirms.
 pub const SHUT: Micros = shut::DURATION;
 
-const CENTER_X: f32 = 233.0;
+const CENTER_X: i32 = 233;
 const POWER: Glyph = [0b00100, 0b00100, 0b10001, 0b10001, 0b01110];
 const RAIL: Rail = Rail {
     handle: Rectangle::new(Point::new(83, 225), Size::new(60, 64)),
@@ -161,29 +161,15 @@ impl PowerOff {
         second::draw_heading("POWER OFF", "SYSTEM / POWER", font, target)?;
         second::ICON.draw(&POWER, chrome::ORANGE, 5, target)?;
         second::draw_button("CANCEL", second::BUTTON, false, font, target)?;
-        let action = style(font, chrome::ORANGE, 14, MONO);
-        let line = "SLIDE TO POWER OFF";
-        let pen = Point::new(
-            text::pen_x_for_ink_left(&action, line, 91),
-            text::baseline_for_ink_top(&action, line, 164),
-        );
-        action.draw_on_baseline(
-            line,
-            pen,
-            &mut OnBackground::new(&mut *target, chrome::BLACK),
-        )?;
+        Text::new("SLIDE TO POWER OFF", Face::Mono, 14, chrome::ORANGE)
+            .at(91, 164)
+            .align(Align::Left)
+            .draw(font, target)?;
         self.draw_slider(target)?;
-        let help = style(font, chrome::GRAY, 13, MONO);
         for (line, top) in HELP {
-            let pen = Point::new(
-                text::pen_x_for_ink_centre(&help, line, CENTER_X),
-                text::baseline_for_ink_top(&help, line, top),
-            );
-            help.draw_on_baseline(
-                line,
-                pen,
-                &mut OnBackground::new(&mut *target, chrome::BLACK),
-            )?;
+            Text::new(line, Face::Mono, 13, chrome::GRAY)
+                .at(CENTER_X, top)
+                .draw(font, target)?;
         }
         second::draw_footer("AUTO CANCEL / 10 S", second::Accents::FULL, font, target)
     }

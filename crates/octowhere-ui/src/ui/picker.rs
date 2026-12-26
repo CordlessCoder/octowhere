@@ -14,6 +14,7 @@ use super::{
     clock::{DateTime, ZoneId},
     clock_screen,
     gesture::{GestureEvent, Micros},
+    group::layout::{Align, Face, Text, Vertical, format},
     panel,
     screens::PeripheralState,
     second::{self, Accents, Effects, Next, Store, TEXT_LEFT},
@@ -21,8 +22,7 @@ use super::{
 };
 use crate::{
     chrome::{
-        self, Color, CoverageTarget, FontdueRenderer, MONO, MONO_BOLD, MONO_HEAVY, OnBackground,
-        SANS, Window,
+        self, Color, CoverageTarget, FontdueRenderer, MONO_BOLD, MONO_HEAVY, OnBackground, Window,
     },
     tz::DATABASE,
 };
@@ -40,7 +40,10 @@ const FLING_STOP: f32 = 60.0;
 /// Times a year apart from any zone's last rule change, in January and July, for a clock that
 /// cannot be trusted. A zone is listed under the offset it keeps at each.
 const RULES_ONLY: [i64; 2] = [4_102_444_800, 4_118_083_200];
-const NEIGHBOURS: [f32; 2] = [164.0, 301.0];
+/// The middles of the offsets before and after the chosen one, and the tops of the capitals of
+/// the zones there, which sit on the same rows.
+const NEIGHBOURS: [i32; 2] = [164, 301];
+const NEIGHBOUR_CAPS: [i32; 2] = [155, 292];
 /// A zone's name and identifier lines, where each clips: the slab less its padding, from the
 /// lines' left.
 const LINES: [Rectangle; 2] = [
@@ -522,21 +525,6 @@ impl Picker {
         ]
     }
 
-    fn draw_neighbour<D: CoverageTarget<Color = Color>>(
-        line: &str,
-        row: f32,
-        font: &FontdueRenderer<'static, Color>,
-        target: &mut D,
-    ) -> Result<(), D::Error> {
-        let style = style(font, chrome::GRAY, 23, MONO);
-        // Centred on the row by the digits' and capitals' ink, so every row sits alike.
-        let pen = Point::new(
-            text::pen_x_for_ink_left(&style, line, TEXT_LEFT),
-            text::baseline_for_ink_middle(&style, "0", row),
-        );
-        style.draw_on_baseline(line, pen, &mut OnBackground::new(target, chrome::BLACK))
-    }
-
     fn draw_offsets<D: CoverageTarget<Color = Color>>(
         &self,
         offsets: &[i32],
@@ -557,75 +545,38 @@ impl Picker {
         second::draw_slab(189, 278, chrome::VIOLET, target)?;
         let unix = time_of(peripherals);
         let offset = offsets[self.index];
-        if let Some(previous) = self.neighbours()[0] {
-            let mut line = String::<16>::new();
-            _ = write!(
-                line,
-                "{}   {}",
-                clock_at(unix, offsets[previous]),
-                signed(offsets[previous])
-            );
-            let small = style(font, chrome::GRAY, 16, MONO);
-            let pen = Point::new(
-                text::pen_x_for_ink_left(&small, &line, TEXT_LEFT),
-                text::baseline_for_ink_middle(&small, &line, NEIGHBOURS[0]),
-            );
-            small.draw_on_baseline(
-                &line,
-                pen,
-                &mut OnBackground::new(&mut *target, chrome::BLACK),
-            )?;
+        Text::new(&clock_at(unix, offset), Face::Heavy, 51, chrome::BLACK)
+            .on(chrome::VIOLET)
+            .at(TEXT_LEFT, 233)
+            .align(Align::Left)
+            .vertical(Vertical::Middle)
+            .draw(font, target)?;
+        for (text, x, align) in [
+            ("UTC", 309, Align::Left),
+            (&signed(offset), 378, Align::Right),
+        ] {
+            Text::new(text, Face::Bold, 11, chrome::BLACK)
+                .on(chrome::VIOLET)
+                .at(x, 251)
+                .align(align)
+                .draw(font, target)?;
         }
-        let big = style(font, chrome::BLACK, 51, MONO_HEAVY);
-        let time = clock_at(unix, offset);
-        let pen = Point::new(
-            text::pen_x_for_ink_left(&big, &time, TEXT_LEFT),
-            text::baseline_for_ink_middle(&big, &time, 233.0),
-        );
-        big.draw_on_baseline(
-            &time,
-            pen,
-            &mut OnBackground::new(&mut *target, chrome::VIOLET),
-        )?;
-        let label = style(font, chrome::BLACK, 11, MONO_BOLD);
-        let pen = Point::new(
-            text::pen_x_for_ink_left(&label, "UTC", 309),
-            text::baseline_for_ink_top(&label, "UTC", 251),
-        );
-        label.draw_on_baseline(
-            "UTC",
-            pen,
-            &mut OnBackground::new(&mut *target, chrome::VIOLET),
-        )?;
-        let value = style(font, chrome::BLACK, 11, MONO_BOLD);
-        let text = signed(offset);
-        let pen = Point::new(
-            text::pen_x_for_ink_right(&value, &text, 378),
-            text::baseline_for_ink_top(&value, &text, 251),
-        );
-        value.draw_on_baseline(
-            &text,
-            pen,
-            &mut OnBackground::new(&mut *target, chrome::VIOLET),
-        )?;
-        if let Some(next) = self.neighbours()[1] {
-            let mut line = String::<16>::new();
-            _ = write!(
-                line,
-                "{}   {}",
-                clock_at(unix, offsets[next]),
-                signed(offsets[next])
-            );
-            let small = style(font, chrome::GRAY, 18, SANS);
-            let pen = Point::new(
-                text::pen_x_for_ink_left(&small, &line, TEXT_LEFT),
-                text::baseline_for_ink_middle(&small, &line, NEIGHBOURS[1]),
-            );
-            small.draw_on_baseline(
-                &line,
-                pen,
-                &mut OnBackground::new(&mut *target, chrome::BLACK),
-            )?;
+        let faces = [(Face::Mono, 16), (Face::Sans, 18)];
+        for ((neighbour, row), (face, size)) in
+            self.neighbours().into_iter().zip(NEIGHBOURS).zip(faces)
+        {
+            if let Some(offset) = neighbour.map(|index| offsets[index]) {
+                let line = format(format_args!(
+                    "{}   {}",
+                    clock_at(unix, offset),
+                    signed(offset)
+                ));
+                Text::new(&line, face, size, chrome::GRAY)
+                    .at(TEXT_LEFT, row)
+                    .align(Align::Left)
+                    .vertical(Vertical::Middle)
+                    .draw(font, target)?;
+            }
         }
         second::draw_button("AUTO", AUTO, true, font, target)?;
         second::draw_footer("DRAG OFFSET / TAP FOR ZONES", accents, font, target)
@@ -661,7 +612,6 @@ impl Picker {
         let Step::Zone { zones, nearest, .. } = &self.step else {
             return Ok(());
         };
-        let nearest = *nearest;
         second::draw_cap(
             "ZONE / 02",
             "BACK",
@@ -688,30 +638,27 @@ impl Picker {
                 )?;
             }
         }
-        for (neighbour, row) in self.neighbours().into_iter().zip(NEIGHBOURS) {
+        for (neighbour, top) in self.neighbours().into_iter().zip(NEIGHBOUR_CAPS) {
             if let Some(index) = neighbour {
-                Self::draw_neighbour(&city(DATABASE.zone(zones[index]).name), row, font, target)?;
+                let name = city(DATABASE.zone(zones[index]).name);
+                Text::new(&name, Face::Mono, 23, chrome::GRAY)
+                    .at(TEXT_LEFT, top)
+                    .align(Align::Left)
+                    .vertical(Vertical::Cap)
+                    .draw(font, target)?;
             }
         }
         // The order shares the count's line: above the slab it would meet the zone before.
-        let mut position = String::<32>::new();
-        let order = if nearest { "NEAREST FIRST" } else { "A-Z" };
-        _ = write!(
-            position,
+        let order = if *nearest { "NEAREST FIRST" } else { "A-Z" };
+        let position = format(format_args!(
             "{order}  {:02} / {:02}",
             self.index + 1,
             zones.len()
-        );
-        let style = second::hint_style(font);
-        let pen = Point::new(
-            text::pen_x_for_ink_right(&style, &position, 370),
-            text::baseline_for_ink_top(&style, &position, 326),
-        );
-        style.draw_on_baseline(
-            &position,
-            pen,
-            &mut OnBackground::new(&mut *target, chrome::BLACK),
-        )?;
+        ));
+        second::hint(&position)
+            .at(370, 326)
+            .align(Align::Right)
+            .draw(font, target)?;
         second::draw_footer("DRAG TO CHOOSE / TAP TO SELECT", accents, font, target)
     }
 }

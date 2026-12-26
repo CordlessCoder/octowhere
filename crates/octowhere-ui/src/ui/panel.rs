@@ -10,28 +10,21 @@ use heapless::String;
 
 use super::{
     backdrop, clock_screen,
+    group::layout::{Align, Face, Text},
     icon::{self, Glyph, Tile},
     screens::PeripheralState,
-    text::{self, style},
 };
-use crate::chrome::{
-    self, Color, CoverageTarget, DISPLAY, FontdueRenderer, MONO, MONO_BOLD, MONO_HEAVY,
-    OnBackground, Window,
-};
+use crate::chrome::{self, Color, CoverageTarget, FontdueRenderer, Window};
 
 /// Each row's top rule, then the rule under the last.
 const RULE_TOP: [i32; 5] = [83, 160, 227, 294, 370];
 const RULE_LEFT: [i32; 4] = [83, 57, 57, 83];
 const RULE_RIGHT: [i32; 4] = [383, 409, 409, 383];
-const CENTER: Point = Point::new(233, 233);
-const TITLE: &str = "SETTINGS";
-const TITLE_TOP: i32 = 29;
+const CENTER_X: i32 = 233;
 const MARKERS_TOP: i32 = 387;
 const MARKER: i32 = 8;
 const MARKERS_LEFT: i32 = 221;
 const MARKER_PITCH: i32 = 16;
-pub const HINT: &str = "DRAG UP TO CLOSE";
-const HINT_TOP: i32 = 406;
 /// How far in from the panel's sides the backdrop may reach, clear of the widest rows.
 const BACKDROP_REACH: i32 = 55;
 
@@ -222,45 +215,6 @@ fn content(cell: Cell, peripherals: &PeripheralState) -> Content {
     }
 }
 
-fn index_style(font: &FontdueRenderer<'static, Color>) -> FontdueRenderer<'static, Color> {
-    style(font, chrome::GRAY, 12, MONO)
-}
-
-fn name_style(font: &FontdueRenderer<'static, Color>) -> FontdueRenderer<'static, Color> {
-    style(font, chrome::WHITE, 20, MONO_HEAVY)
-}
-
-fn value_style(
-    font: &FontdueRenderer<'static, Color>,
-    color: Color,
-) -> FontdueRenderer<'static, Color> {
-    style(font, color, 20, MONO_BOLD)
-}
-
-fn title_style(font: &FontdueRenderer<'static, Color>) -> FontdueRenderer<'static, Color> {
-    style(font, chrome::WHITE, 27, DISPLAY)
-}
-
-pub fn hint_style(font: &FontdueRenderer<'static, Color>) -> FontdueRenderer<'static, Color> {
-    style(font, chrome::GRAY, 12, MONO)
-}
-
-fn title_pen(font: &FontdueRenderer<'static, Color>) -> Point {
-    let style = title_style(font);
-    Point::new(
-        text::pen_x_for_ink_centre(&style, TITLE, CENTER.x as f32),
-        text::baseline_for_ink_top(&style, TITLE, TITLE_TOP),
-    )
-}
-
-pub fn hint_pen(font: &FontdueRenderer<'static, Color>) -> Point {
-    let style = hint_style(font);
-    Point::new(
-        text::pen_x_for_ink_centre(&style, HINT, CENTER.x as f32),
-        text::baseline_for_ink_top(&style, HINT, HINT_TOP),
-    )
-}
-
 fn marker(page: usize) -> Rectangle {
     Rectangle::new(
         Point::new(MARKERS_LEFT + page as i32 * MARKER_PITCH, MARKERS_TOP),
@@ -294,21 +248,30 @@ fn draw_cell<D: CoverageTarget<Color = Color>>(
     icon_tile(cell).draw(content.glyph, content.icon, 5, target)?;
     let mut index = String::<2>::new();
     _ = write!(index, "{:02}", i + 1);
-    let style = index_style(font);
-    let pen = Point::new(x + 13, text::baseline_for_ink_top(&style, &index, top + 10));
-    style.draw_on_baseline(&index, pen, &mut *target)?;
-    let style = name_style(font);
-    let name = cell.name();
-    let pen = Point::new(x + 45, text::baseline_for_ink_top(&style, name, top + 9));
-    style.draw_on_baseline(name, pen, &mut *target)?;
     let mut value = String::<24>::new();
     if let Some(tag) = content.tag {
         _ = write!(value, "{tag}  ");
     }
     _ = value.push_str(&content.value);
-    let style = value_style(font, content.value_color);
-    let pen = Point::new(x + 45, text::baseline_for_ink_top(&style, &value, top + 38));
-    style.draw_on_baseline(&value, pen, &mut *target)?;
+    for (text, x, top) in [
+        (
+            Text::new(&index, Face::Mono, 12, chrome::GRAY),
+            x + 13,
+            top + 10,
+        ),
+        (
+            Text::new(cell.name(), Face::Heavy, 20, chrome::WHITE),
+            x + 45,
+            top + 9,
+        ),
+        (
+            Text::new(&value, Face::Bold, 20, content.value_color),
+            x + 45,
+            top + 38,
+        ),
+    ] {
+        text.at(x, top).align(Align::Pen).draw(font, target)?;
+    }
     let marker = Rectangle::new(Point::new(x, top + 12), Size::new(3, 16));
     target.fill_solid(
         &marker,
@@ -352,23 +315,19 @@ pub fn draw<D: CoverageTarget<Color = Color>>(
             draw_cell(cell, peripherals, font, rows)?;
         }
     }
-    let field = &mut OnBackground::new(&mut *target, chrome::BLACK);
-    title_style(font).draw_on_baseline(TITLE, title_pen(font), field)?;
+    Text::new("SETTINGS", Face::Title, 27, chrome::WHITE)
+        .at(CENTER_X, 29)
+        .draw(font, target)?;
     let subtitle = if page == 0 {
         "DISPLAY / 01"
     } else {
         "DEVICE / 02"
     };
-    let style = hint_style(font);
-    let pen = Point::new(
-        text::pen_x_for_ink_centre(&style, subtitle, CENTER.x as f32),
-        text::baseline_for_ink_top(&style, subtitle, 64),
-    );
-    style.draw_on_baseline(
-        subtitle,
-        pen,
-        &mut OnBackground::new(&mut *target, chrome::BLACK),
-    )?;
+    for (line, top) in [(subtitle, 64), ("DRAG UP TO CLOSE", 406)] {
+        Text::new(line, Face::Mono, 12, chrome::GRAY)
+            .at(CENTER_X, top)
+            .draw(font, target)?;
+    }
     for index in 0..2 {
         let square = marker(index);
         if page == index {
@@ -378,8 +337,7 @@ pub fn draw<D: CoverageTarget<Color = Color>>(
             target.fill_solid(&square.offset(-2), chrome::BLACK)?;
         }
     }
-    let field = &mut OnBackground::new(&mut *target, chrome::BLACK);
-    hint_style(font).draw_on_baseline(HINT, hint_pen(font), field)
+    Ok(())
 }
 
 /// Whether a cell's contents differ between two readings.

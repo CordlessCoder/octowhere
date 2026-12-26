@@ -14,6 +14,7 @@ use super::{
     backdrop::{self, Pattern},
     compass::CompassSensor,
     gesture::{GestureEvent, Micros},
+    group::layout::{Align, Face, Text, Vertical},
     icon::{Glyph, Tile},
     panel,
     picker::Picker,
@@ -21,11 +22,8 @@ use super::{
     reveal::{Reveal, draw_revealed},
     screens::{Battery, PeripheralState, Radio},
     startup::Replay,
-    text::{self, style},
 };
-use crate::chrome::{
-    self, Color, CoverageTarget, FontdueRenderer, MONO, MONO_BOLD, MONO_HEAVY, OnBackground, Window,
-};
+use crate::chrome::{self, Color, CoverageTarget, FontdueRenderer, OnBackground, Window};
 
 const CENTER: Point = Point::new(233, 233);
 /// The top cap: a tap anywhere in it presses the button.
@@ -209,8 +207,9 @@ impl Page {
     }
 }
 
-pub fn hint_style(font: &FontdueRenderer<'static, Color>) -> FontdueRenderer<'static, Color> {
-    style(font, chrome::GRAY, 14, MONO)
+/// The small words a page explains itself in.
+pub fn hint(text: &str) -> Text {
+    Text::new(text, Face::Mono, 14, chrome::GRAY)
 }
 
 /// The settings' backdrop, and the common title, page label, action and status icon.
@@ -246,26 +245,10 @@ pub fn draw_heading<D: CoverageTarget<Color = Color>>(
     font: &FontdueRenderer<'static, Color>,
     target: &mut D,
 ) -> Result<(), D::Error> {
-    let style = style(font, chrome::WHITE, 27, crate::chrome::DISPLAY);
-    let pen = Point::new(
-        text::pen_x_for_ink_centre(&style, title, CENTER.x as f32),
-        text::baseline_for_ink_top(&style, title, 29),
-    );
-    style.draw_on_baseline(
-        title,
-        pen,
-        &mut OnBackground::new(&mut *target, chrome::BLACK),
-    )?;
-    let style = hint_style(font);
-    let pen = Point::new(
-        text::pen_x_for_ink_centre(&style, section, CENTER.x as f32),
-        text::baseline_for_ink_top(&style, section, 65),
-    );
-    style.draw_on_baseline(
-        section,
-        pen,
-        &mut OnBackground::new(&mut *target, chrome::BLACK),
-    )?;
+    Text::new(title, Face::Title, 27, chrome::WHITE)
+        .at(CENTER.x, 29)
+        .draw(font, target)?;
+    hint(section).at(CENTER.x, 65).draw(font, target)?;
     for y in [83, 145] {
         target.fill_solid(
             &Rectangle::new(Point::new(83, y), Size::new(300, 1)),
@@ -285,15 +268,12 @@ pub fn draw_footer<D: CoverageTarget<Color = Color>>(
         &Rectangle::new(Point::new(83, 370), Size::new(300, 1)),
         chrome::shade(chrome::GRAY, 145),
     )?;
-    let style = hint_style(font);
-    let pen = Point::new(
-        text::pen_x_for_ink_centre(&style, label, CENTER.x as f32),
-        text::baseline_for_ink_top(&style, label, 398),
-    );
+    let hint = hint(label).at(CENTER.x, 398);
+    let style = hint.style(font);
     draw_revealed(
         &style,
         label,
-        pen,
+        hint.pen(&style),
         Reveal::of(accents.hint, label.len()),
         &mut OnBackground::new(target, chrome::BLACK),
     )
@@ -314,13 +294,16 @@ pub fn draw_button<D: CoverageTarget<Color = Color>>(
         target.fill_solid(&bounds.offset(-2), chrome::BLACK)?;
         (chrome::BLACK, chrome::WHITE)
     };
-    let style = style(font, color, 16, MONO_BOLD);
-    let middle = bounds.top_left + Point::new(bounds.size.width as i32, bounds.size.height as i32);
-    let pen = Point::new(
-        text::pen_x_for_ink_centre(&style, label, (bounds.top_left.x + middle.x) as f32 / 2.0),
-        text::baseline_for_ink_middle(&style, label, (bounds.top_left.y + middle.y) as f32 / 2.0),
-    );
-    style.draw_on_baseline(label, pen, &mut OnBackground::new(&mut *target, inside))
+    button_label(label, bounds, color)
+        .on(inside)
+        .draw(font, target)
+}
+
+fn button_label(label: &str, bounds: Rectangle, color: Color) -> Text {
+    let middle = bounds.top_left + bounds.size / 2;
+    Text::new(label, Face::Bold, 16, color)
+        .at(middle.x, middle.y)
+        .vertical(Vertical::Middle)
 }
 
 fn draw_action_button<D: CoverageTarget<Color = Color>>(
@@ -332,14 +315,7 @@ fn draw_action_button<D: CoverageTarget<Color = Color>>(
 ) -> Result<(), D::Error> {
     target.fill_solid(&bounds, color)?;
     target.fill_solid(&bounds.offset(-1), chrome::BLACK)?;
-    let style = style(font, color, 16, MONO_BOLD);
-    let middle =
-        bounds.top_left + Point::new(bounds.size.width as i32 / 2, bounds.size.height as i32 / 2);
-    let pen = Point::new(
-        text::pen_x_for_ink_centre(&style, label, middle.x as f32),
-        text::baseline_for_ink_middle(&style, label, middle.y as f32),
-    );
-    style.draw_on_baseline(label, pen, &mut OnBackground::new(target, chrome::BLACK))
+    button_label(label, bounds, color).draw(font, target)
 }
 
 /// The former editor field, retained for the orange clear confirmation.
@@ -465,38 +441,25 @@ impl Brightness {
         let percent = panel::percent(self.level);
         let mut level = String::<4>::new();
         _ = write!(level, "{percent}%");
-        let big = style(font, chrome::BLACK, 54, MONO_HEAVY);
-        let pen = Point::new(
-            text::pen_x_for_ink_left(&big, &level, TEXT_LEFT),
-            text::baseline_for_ink_middle(&big, &level, 228.0),
-        );
-        big.draw_on_baseline(
-            &level,
-            pen,
-            &mut OnBackground::new(&mut *target, chrome::VIOLET),
-        )?;
-        let small = hint_style(font);
-        for (label, x, y) in [
-            ("DRAG TO SET", 91, 157),
-            ("WHOLE PERCENT / 10-100", 88, 273),
+        Text::new(&level, Face::Heavy, 54, chrome::BLACK)
+            .on(chrome::VIOLET)
+            .at(TEXT_LEFT, 228)
+            .align(Align::Left)
+            .vertical(Vertical::Middle)
+            .draw(font, target)?;
+        Text::new("LIVE", Face::Bold, 14, chrome::BLACK)
+            .on(chrome::VIOLET)
+            .at(365, 239)
+            .align(Align::Right)
+            .draw(font, target)?;
+        for (label, x, y, align) in [
+            ("DRAG TO SET", 91, 157, Align::Pen),
+            ("WHOLE PERCENT / 10-100", 88, 273, Align::Pen),
+            ("10", 88, 329, Align::Left),
+            ("100", 382, 329, Align::Right),
         ] {
-            let pen = Point::new(x, text::baseline_for_ink_top(&small, label, y));
-            small.draw_on_baseline(
-                label,
-                pen,
-                &mut OnBackground::new(&mut *target, chrome::BLACK),
-            )?;
+            hint(label).at(x, y).align(align).draw(font, target)?;
         }
-        let live = style(font, chrome::BLACK, 14, MONO_BOLD);
-        let pen = Point::new(
-            text::pen_x_for_ink_right(&live, "LIVE", 365),
-            text::baseline_for_ink_top(&live, "LIVE", 239),
-        );
-        live.draw_on_baseline(
-            "LIVE",
-            pen,
-            &mut OnBackground::new(&mut *target, chrome::VIOLET),
-        )?;
         // Each cell is a tenth of full; the selected cell fills by its remaining percentage.
         for step in 0..STEPS {
             let left = 88 + step * 30;
@@ -512,17 +475,6 @@ impl Brightness {
                 )?;
             }
         }
-        let field = &mut OnBackground::new(&mut *target, chrome::BLACK);
-        let low = Point::new(
-            text::pen_x_for_ink_left(&small, "10", 88),
-            text::baseline_for_ink_top(&small, "10", 329),
-        );
-        small.draw_on_baseline("10", low, field)?;
-        let high = Point::new(
-            text::pen_x_for_ink_right(&small, "100", 382),
-            text::baseline_for_ink_top(&small, "100", 329),
-        );
-        small.draw_on_baseline("100", high, field)?;
         draw_footer("DRAG TO PREVIEW / TAP TO KEEP", accents, font, target)
     }
 }
@@ -543,7 +495,7 @@ const ROW_PITCH: i32 = 55;
 /// At this many percent and below, off USB, the battery is low.
 pub const BATTERY_LOW: u8 = 20;
 const ROW_KEY_LEFT: i32 = 89;
-const ROW_VALUE_RIGHT: i32 = 377;
+const ROW_VALUE_RIGHT: i32 = 376;
 const ROWS: usize = 7;
 /// The rows that say what works, which fill the page before it scrolls.
 const HEALTH: usize = 4;
@@ -772,37 +724,23 @@ impl Device {
             let clip =
                 Rectangle::with_corners(Point::new(0, LIST_TOP), Point::new(465, LIST_BOTTOM));
             let list = &mut Window::new(&mut *target, Point::zero(), clip);
-            let key_style = style(font, chrome::GRAY, 14, MONO_BOLD);
             let rule = chrome::shade(chrome::GRAY, 145);
             for (i, (key, value, color)) in Self::rows(peripherals).into_iter().enumerate() {
                 let top = Self::row_top(i) - self.scroll;
-                let field = &mut OnBackground::new(&mut *list, chrome::BLACK);
-                let pen = Point::new(
-                    ROW_KEY_LEFT,
-                    text::baseline_for_ink_top(&key_style, key, top),
-                );
-                key_style.draw_on_baseline(key, pen, field)?;
-                let value_style = style(font, color, 16, MONO_BOLD);
-                let pen = Point::new(
-                    text::pen_x_for_ink_right(&value_style, &value, ROW_VALUE_RIGHT - 1),
-                    text::baseline_for_ink_top(&value_style, &value, top),
-                );
-                value_style.draw_on_baseline(&value, pen, field)?;
+                Text::new(key, Face::Bold, 14, chrome::GRAY)
+                    .at(ROW_KEY_LEFT, top)
+                    .align(Align::Pen)
+                    .draw(font, list)?;
+                Text::new(&value, Face::Bold, 16, color)
+                    .at(ROW_VALUE_RIGHT, top)
+                    .align(Align::Right)
+                    .draw(font, list)?;
                 let line = Rectangle::new(Point::new(83, top + 37), Size::new(300, 1));
                 list.fill_solid(&line, rule)?;
             }
-            let small = hint_style(font);
             let mut top = Self::attribution_top() - self.scroll;
             for line in Self::attribution() {
-                let pen = Point::new(
-                    text::pen_x_for_ink_centre(&small, &line, CENTER.x as f32),
-                    text::baseline_for_ink_top(&small, &line, top),
-                );
-                small.draw_on_baseline(
-                    &line,
-                    pen,
-                    &mut OnBackground::new(&mut *list, chrome::BLACK),
-                )?;
+                hint(&line).at(CENTER.x, top).draw(font, list)?;
                 top += LINE_PITCH;
             }
             let mut sound = String::<16>::new();
@@ -871,21 +809,18 @@ fn draw_slab_note<D: CoverageTarget<Color = Color>>(
     font: &FontdueRenderer<'static, Color>,
     target: &mut D,
 ) -> Result<(), D::Error> {
-    let note = style(font, chrome::BLACK, 12, MONO_BOLD);
-    let pen = Point::new(
-        text::pen_x_for_ink_right(&note, text, 370),
-        text::baseline_for_ink_top(&note, text, 249),
-    );
-    note.draw_on_baseline(text, pen, &mut OnBackground::new(&mut *target, accent))?;
-    Ok(())
+    Text::new(text, Face::Bold, 12, chrome::BLACK)
+        .on(accent)
+        .at(370, 249)
+        .align(Align::Right)
+        .draw(font, target)
 }
 
 /// Travel per step of the choices, as the zone picker's.
 const CHOICE_TRAVEL: f32 = 40.0;
 /// Travel per step of the always-on levels, finer than the other choices' for their number.
 const LEVEL_TRAVEL: f32 = 20.0;
-const CHOICE_MIDDLE: f32 = 242.0;
-const CHOICE_NEIGHBOURS: [f32; 2] = [166.0, 307.0];
+const CHOICE_MIDDLE: i32 = 242;
 
 impl Stepper {
     fn at(index: usize) -> Self {
@@ -962,16 +897,21 @@ impl Stepper {
         } else {
             43
         };
-        let big = style(font, chrome::BLACK, size, MONO_HEAVY);
-        let pen = Point::new(
-            text::pen_x_for_ink_left(&big, &chosen, TEXT_LEFT),
-            text::baseline_for_ink_middle(&big, &chosen, CHOICE_MIDDLE),
-        );
-        big.draw_on_baseline(&chosen, pen, &mut OnBackground::new(&mut *target, accent))?;
+        Text::new(&chosen, Face::Heavy, size, chrome::BLACK)
+            .on(accent)
+            .at(TEXT_LEFT, CHOICE_MIDDLE)
+            .align(Align::Left)
+            .vertical(Vertical::Middle)
+            .draw(font, target)?;
         if replay && !failure {
             draw_slab_note("SUCCESSFUL BOOT", accent, font, target)?;
         }
-        let small = style(font, chrome::GRAY, if replay { 20 } else { 23 }, MONO_BOLD);
+        // Their capitals' tops, which centre either size on the same rows.
+        let (size, tops) = if replay {
+            (20, [159, 300])
+        } else {
+            (23, [157, 298])
+        };
         let neighbours = if replay {
             [
                 Some((self.index + len - 1) % len),
@@ -983,18 +923,14 @@ impl Stepper {
                 Some(self.index + 1).filter(|&next| next < len),
             ]
         };
-        for (neighbour, row) in neighbours.into_iter().zip(CHOICE_NEIGHBOURS) {
+        for (neighbour, top) in neighbours.into_iter().zip(tops) {
             if let Some(index) = neighbour {
                 let line = Self::display_label(index, &label, replay);
-                let pen = Point::new(
-                    text::pen_x_for_ink_left(&small, &line, TEXT_LEFT),
-                    text::baseline_for_ink_middle(&small, "G", row),
-                );
-                small.draw_on_baseline(
-                    &line,
-                    pen,
-                    &mut OnBackground::new(&mut *target, chrome::BLACK),
-                )?;
+                Text::new(&line, Face::Bold, size, chrome::GRAY)
+                    .at(TEXT_LEFT, top)
+                    .align(Align::Left)
+                    .vertical(Vertical::Cap)
+                    .draw(font, target)?;
             }
         }
         let mut position = String::<20>::new();
@@ -1009,16 +945,10 @@ impl Stepper {
             } else {
                 chrome::GRAY
             };
-            let style = style(font, color, 12, MONO);
-            let pen = Point::new(
-                text::pen_x_for_ink_right(&style, &position, 371),
-                text::baseline_for_ink_top(&style, &position, 337),
-            );
-            style.draw_on_baseline(
-                &position,
-                pen,
-                &mut OnBackground::new(&mut *target, chrome::BLACK),
-            )?;
+            Text::new(&position, Face::Mono, 12, color)
+                .at(371, 337)
+                .align(Align::Right)
+                .draw(font, target)?;
         }
         draw_footer(kind.footer(), accents, font, target)
     }
@@ -1433,14 +1363,8 @@ impl Clear {
         ICON.draw(&CLEAR, chrome::ORANGE, accents.icon_rows, target)?;
         draw_field(target)?;
         self.slide.draw(chrome::ORANGE, target)?;
-        let small = hint_style(font);
-        let field = &mut OnBackground::new(&mut *target, chrome::BLACK);
         for (line, top) in WARNING.into_iter().zip([338, 356, 374]) {
-            let pen = Point::new(
-                text::pen_x_for_ink_centre(&small, line, CENTER.x as f32),
-                text::baseline_for_ink_top(&small, line, top),
-            );
-            small.draw_on_baseline(line, pen, field)?;
+            hint(line).at(CENTER.x, top).draw(font, target)?;
         }
         Ok(())
     }

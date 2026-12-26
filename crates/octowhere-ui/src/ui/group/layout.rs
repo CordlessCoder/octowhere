@@ -19,8 +19,8 @@ use super::super::{
     text::{self, style},
 };
 use crate::chrome::{
-    self, Color, CoverageTarget, DISPLAY, Dirty, FontdueRenderer, MONO, MONO_HEAVY, OnBackground,
-    SANS, Window,
+    self, Color, CoverageTarget, DISPLAY, Dirty, FontdueRenderer, MONO, MONO_BOLD, MONO_HEAVY,
+    OnBackground, SANS, Window,
 };
 
 /// The most characters a list's text holds.
@@ -33,6 +33,8 @@ pub enum Face {
     Title,
     /// Martian Mono Regular: names, addresses, keys and small captions.
     Mono,
+    /// Martian Mono Bold: values and buttons.
+    Bold,
     /// Martian Mono ExtraBold: status headings, ids and numbers.
     Heavy,
     /// Hanken Grotesk Light: explanations.
@@ -45,6 +47,7 @@ impl Face {
         match self {
             Self::Title => DISPLAY,
             Self::Mono => MONO,
+            Self::Bold => MONO_BOLD,
             Self::Heavy => MONO_HEAVY,
             Self::Sans => SANS,
         }
@@ -146,6 +149,16 @@ impl Text {
             Vertical::Middle => text::baseline_for_ink_middle(style, &self.text, y as f32),
         };
         Point::new(x, baseline)
+    }
+
+    pub fn draw<D: CoverageTarget<Color = Color>>(
+        &self,
+        font: &FontdueRenderer<'static, Color>,
+        target: &mut D,
+    ) -> Result<(), D::Error> {
+        let style = self.style(font);
+        let pen = self.pen(&style);
+        style.draw_on_baseline(&self.text, pen, &mut OnBackground::new(target, self.on))
     }
 }
 
@@ -628,11 +641,7 @@ fn draw_shape<D: CoverageTarget<Color = Color>>(
     target: &mut D,
 ) -> Result<(), D::Error> {
     match shape {
-        Shape::Text(text) => {
-            let style = text.style(font);
-            let pen = text.pen(&style);
-            style.draw_on_baseline(&text.text, pen, &mut OnBackground::new(target, text.on))
-        }
+        Shape::Text(text) => text.draw(font, target),
         Shape::Fill(rect, color) => target.fill_solid(rect, *color),
         Shape::Boxed(rect, outline, fill) => draw_box(*rect, *outline, *fill, target),
         Shape::Glyph(glyph, color) => {
