@@ -320,7 +320,7 @@ impl Picker {
                 self.grabbed = Some(self.index);
                 self.index = self.stepped(self.index, drag.offset().y);
             }
-            GestureEvent::DragStart(_) => self.grabbed = None,
+            GestureEvent::DragStart(_) | GestureEvent::Dropped => self.grabbed = None,
             GestureEvent::DragMove(drag) => {
                 if let Some(from) = self.grabbed {
                     self.index = self.stepped(from, drag.offset().y);

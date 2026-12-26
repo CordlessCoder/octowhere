@@ -156,15 +156,6 @@ impl Pager {
         self.motion = Motion::Rest;
     }
 
-    /// Lets go of a drag its gesture will not end, settling back to the page it started on.
-    pub fn cancel(&mut self, now: Micros) {
-        match self.motion {
-            Motion::Dragging { offset } => self.settle(offset, 0, now),
-            Motion::Ignoring => self.motion = Motion::Rest,
-            Motion::Rest | Motion::Settling { .. } => {}
-        }
-    }
-
     pub fn handle(&mut self, event: &GestureEvent, now: Micros) {
         match *event {
             // Catching a settling page completes its move rather than grabbing it mid-way.
@@ -191,6 +182,12 @@ impl Pager {
                     let target = self.release_target(offset, &drag);
                     self.settle(offset, target, now);
                 }
+                Motion::Ignoring => self.motion = Motion::Rest,
+                Motion::Rest | Motion::Settling { .. } => {}
+            },
+            // Back to the page it started on.
+            GestureEvent::Dropped => match self.motion {
+                Motion::Dragging { offset } => self.settle(offset, 0, now),
                 Motion::Ignoring => self.motion = Motion::Rest,
                 Motion::Rest | Motion::Settling { .. } => {}
             },

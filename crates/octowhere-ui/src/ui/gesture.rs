@@ -51,7 +51,7 @@ impl Drag {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum GestureEvent {
     None,
-    /// Contact landed. Every contact starts with this, and ends with `Tap` or `DragEnd`.
+    /// Contact landed. Every contact starts with this, and ends with `Tap`, `DragEnd` or `Dropped`.
     Down(Point),
     /// Contact left the tap slop. A press's drag starts on its first report [`LIFT_ROLL`] after
     /// it left. Later movement is reported as `DragMove`.
@@ -61,6 +61,9 @@ pub enum GestureEvent {
     DragEnd(Drag),
     /// Contact lifted without starting a drag, reported where it landed.
     Tap(Point),
+    /// Contact ended by what it was on going away, or by something opening over it. It acts on
+    /// nothing, and what it held goes back.
+    Dropped,
 }
 
 const HISTORY: usize = 8;
@@ -148,6 +151,13 @@ impl GestureTracker {
     #[must_use]
     pub fn lift_due(&self) -> Option<Micros> {
         self.contact?.lifted.map(|lifted| lifted + LIFT_GRACE)
+    }
+
+    /// Ends the contact, if there is one, without it having lifted.
+    pub fn drop_contact(&mut self) -> GestureEvent {
+        self.contact
+            .take()
+            .map_or(GestureEvent::None, |_| GestureEvent::Dropped)
     }
 
     /// Ends the contact if its lift is due.

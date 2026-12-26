@@ -157,7 +157,9 @@ impl Stage {
                 }
                 self.drag(event, now);
             }
-            GestureEvent::DragMove(_) | GestureEvent::DragEnd(_) => self.drag(event, now),
+            GestureEvent::DragMove(_) | GestureEvent::DragEnd(_) | GestureEvent::Dropped => {
+                self.drag(event, now);
+            }
             GestureEvent::Tap(point) => {
                 if self.sheet.is_open() {
                     self.tap_panel(point, now, effects);
@@ -177,7 +179,7 @@ impl Stage {
         if let Some(pages) = self.dragged() {
             pages.handle(event, now);
         }
-        if matches!(event, GestureEvent::DragEnd(_)) {
+        if matches!(event, GestureEvent::DragEnd(_) | GestureEvent::Dropped) {
             self.route = None;
         }
     }
@@ -193,13 +195,18 @@ impl Stage {
         }
     }
 
-    /// Lets go of the drag in progress where its gesture will not end it, putting what it moved
-    /// back where it started.
-    pub(super) fn drop_drag(&mut self, now: Micros) {
-        if let Some(pages) = self.dragged() {
-            pages.cancel(now);
+    /// Ends the contact in progress as what it is on goes away or something opens over it, putting
+    /// back what it moved. A finger still down does nothing more until it lifts.
+    pub(super) fn drop_contact(&mut self, now: Micros) {
+        self.swallowed = self.raw_touch[0].is_some();
+        let event = self.gesture.drop_contact();
+        // Nothing acts on it, so it has no effects.
+        let mut effects = Effects::default();
+        if self.drawer.is_some() {
+            self.route_drawer(&event, now, &mut effects);
+        } else {
+            self.route_event(&event, now, &mut effects);
         }
-        self.route = None;
     }
 
     pub(super) fn route_for(&self, drag: &Drag) -> Route {
@@ -338,7 +345,7 @@ impl Stage {
         if self.leave_page(effects) {
             self.sheet.set(true);
         }
-        self.drop_drag(now);
+        self.drop_contact(now);
         if !self.sheet.is_closed() {
             self.face(Screen::Clock);
             self.arrive(Screen::Clock, now);

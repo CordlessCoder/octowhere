@@ -77,7 +77,7 @@ impl Stage {
             return;
         }
         if asked.is_some() {
-            self.close_modal();
+            self.close_modal(now);
         }
         let woke = (self.rest != Rest::Awake).then(|| self.prior(now));
         // A toast already up keeps the rest it woke the screen from.

@@ -1325,6 +1325,34 @@ fn cancel_or_a_cover_puts_the_brightness_back() {
     assert_eq!(driver.stage.panel_offset(), 0);
 }
 
+/// A handle under a finger goes back as HELP opens over it, and no stroke over HELP moves it.
+#[test]
+fn a_slide_held_as_help_opens_lets_go() {
+    let mut driver = open_device_page();
+    scroll_device_to_end(&mut driver);
+    tap(&mut driver, 233, 342);
+    assert!(matches!(driver.stage.page(), Some(Page::Clear(_))));
+    driver.wait(500_000);
+    let before = render(&driver.stage);
+    for x in (100..=220).step_by(20) {
+        driver.touch(Some(Point::new(x, 258)));
+    }
+    assert_ne!(differing(&before, &render(&driver.stage)), 0);
+    driver.key(Key::Long);
+    driver.lift();
+    driver.wait(1_000_000);
+    let mut updates = vec![];
+    for x in (110..=390).step_by(20) {
+        updates.push(driver.touch(Some(Point::new(x, 340))));
+    }
+    updates.push(driver.cover());
+    assert!(driver.stage.help().is_none());
+    assert_eq!(differing(&before, &render(&driver.stage)), 0);
+    updates.extend((0..30).map(|_| driver.step(Input::default())));
+    assert_eq!(stored(&updates), None);
+    assert!(matches!(driver.stage.page(), Some(Page::Clear(_))));
+}
+
 #[test]
 fn clearing_takes_a_drag_all_the_way_to_the_target() {
     let mut driver = open_panel(Screen::Clock);

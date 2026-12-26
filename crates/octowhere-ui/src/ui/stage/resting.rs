@@ -110,7 +110,7 @@ impl Stage {
             Key::Short => {
                 let covered = self.modal.is_some();
                 if covered {
-                    self.close_modal();
+                    self.close_modal(now);
                 }
                 if !resting {
                     let showed = (!covered).then(|| self.surface());
@@ -118,7 +118,7 @@ impl Stage {
                 }
             }
             Key::Long if self.modal.is_none() => {
-                self.drop_drag(now);
+                self.drop_contact(now);
                 let shown = match prior.rest {
                     Rest::AlwaysOn | Rest::Off => self.entry_from,
                     Rest::Dimmed { .. } | Rest::Darkening { .. } => now + rest::UNDIM_FADE,
@@ -208,7 +208,7 @@ impl Stage {
             }
             Rest::Darkening { since } => self.fade_on(0, rest::OFF_FADE, since, now),
             Rest::AlwaysOn | Rest::Off => {
-                self.drop_drag(now);
+                self.drop_contact(now);
                 self.close_drawer();
                 self.cut = None;
                 (self.toast, self.toast_left) = (None, None);
@@ -323,7 +323,7 @@ impl Stage {
             }
             Answer::PowerOff => {
                 self.hold_toast();
-                self.close_modal();
+                self.close_modal(now);
                 self.modal = Some(Modal {
                     page: ModalPage::PowerOff(PowerOff::default()),
                     since: now,
@@ -356,15 +356,16 @@ impl Stage {
     }
 
     /// Takes what the power key opened away from over whatever it showed over.
-    pub(super) fn close_modal(&mut self) {
+    pub(super) fn close_modal(&mut self, now: Micros) {
         self.modal = None;
+        self.drop_contact(now);
         self.cut = None;
         self.forget_drawn();
     }
 
     /// Closes what the power key opened, and rests the screen again as it was.
     fn cancel_modal(&mut self, prior: Prior, now: Micros, update: &mut Update) {
-        self.close_modal();
+        self.close_modal(now);
         self.rest_again(prior, now, update);
         self.step_always_on(now);
     }

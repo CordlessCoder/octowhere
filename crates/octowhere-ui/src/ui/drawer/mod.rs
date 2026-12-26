@@ -413,6 +413,10 @@ impl Drawer {
                 self.follow(&drag, events, mail);
                 self.grab = Grab::None;
             }
+            GestureEvent::Dropped => {
+                self.roots.handle(event, now);
+                self.grab = Grab::None;
+            }
             GestureEvent::Tap(_) | GestureEvent::None => {}
         }
         None

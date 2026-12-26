@@ -148,7 +148,8 @@ impl Scroll {
                     self.offset = (from - drag.offset().y).clamp(0, max);
                 }
             }
-            GestureEvent::DragEnd(_) => {
+            GestureEvent::DragEnd(_) | GestureEvent::Dropped => {
+                self.pressed = None;
                 if self.grabbed.take().is_some() {
                     let row = ((self.offset + ROW / 2) / ROW * ROW).min(max);
                     let to = if max - self.offset < (self.offset - row).abs() {

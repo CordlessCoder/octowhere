@@ -62,6 +62,7 @@ impl Slide {
                     self.back = (travel > 0).then_some((travel, now));
                 }
             }
+            GestureEvent::Dropped => self.held = None,
             GestureEvent::Tap(_) | GestureEvent::None => {}
         }
         false

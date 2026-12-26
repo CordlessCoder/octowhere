@@ -19,7 +19,7 @@ use octowhere_ui::{
     },
 };
 use octowhere_ui_script::{
-    Driver,
+    Driver, POWER_OFF,
     sim::{self, Arrival, Sim},
 };
 
@@ -687,6 +687,82 @@ fn a_call_ends_a_power_off_not_yet_confirmed() {
         .toast()
         .and_then(|id| driver.stage.events().get(id));
     assert!(event.is_some_and(|event| event.calls()));
+}
+
+/// A finger on the glass as the screen goes dark is forgotten with what it was on, so it neither
+/// keeps the frame loop running nor holds back a call that comes later.
+#[test]
+fn a_call_wakes_a_screen_that_went_dark_under_a_finger() {
+    const AT: Option<Point> = Some(Point::new(233, 300));
+    let rests: [fn(&mut Driver); 3] = [
+        // The key right after a tap.
+        |driver| {
+            driver.touch(AT);
+            driver.touch(None);
+            driver.key(Key::Short);
+        },
+        // The key with the finger down.
+        |driver| {
+            driver.touch(AT);
+            driver.key(Key::Short);
+            driver.touch(AT);
+            driver.touch(None);
+        },
+        // A palm over HELP, opened from dark.
+        |driver| {
+            driver.key(Key::Short);
+            driver.wait(2 * SECOND);
+            driver.key(Key::Long);
+            driver.wait(SECOND);
+            driver.touch(AT);
+            driver.cover();
+        },
+    ];
+    for (way, rest) in rests.into_iter().enumerate() {
+        let mut driver = grouped();
+        rest(&mut driver);
+        driver.wait(SECOND);
+        assert_eq!(driver.stage.rest(), Rest::Off, "way {way}");
+        assert!(!driver.stage.in_contact(), "way {way}");
+        sleeps_between_changes(&mut driver, 5 * SECOND, &format!("way {way}"));
+        let now = driver.now();
+        mesh(&mut driver).call(2, true, 0, now);
+        driver.wait(SECOND);
+        assert_eq!(driver.stage.rest(), Rest::Awake, "way {way}");
+        assert!(driver.stage.toast().is_some(), "way {way}");
+    }
+}
+
+/// A palm lands as a finger before it covers the screen.
+#[test]
+fn a_palm_that_closes_the_power_keys_page_taps_nothing_under_it() {
+    let opens: [fn(&mut Driver); 2] = [
+        |driver| _ = driver.key(Key::Long),
+        |driver| driver.ask_power_off(),
+    ];
+    for open in opens {
+        let mut driver = grouped();
+        driver.swipe(Point::new(233, 80), Point::new(233, 420), 300_000);
+        driver.settle();
+        open(&mut driver);
+        driver.wait(SECOND);
+        driver.touch(Some(Point::new(233, 200)));
+        driver.cover();
+        driver.wait(SECOND);
+        assert!(driver.stage.help().is_none() && driver.stage.power_off().is_none());
+        assert!(driver.stage.panel_offset() > 0 && driver.stage.page().is_none());
+    }
+}
+
+/// HELP's POWER OFF comes up where a finger already is.
+#[test]
+fn a_finger_down_as_help_opens_taps_nothing_on_it() {
+    let mut driver = grouped();
+    driver.touch(Some(POWER_OFF));
+    driver.key(Key::Long);
+    driver.lift();
+    driver.wait(SECOND);
+    assert!(driver.stage.help().is_some());
 }
 
 /// A touch that comes with a notice was meant for what it came over: it neither ends the notice

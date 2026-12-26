@@ -375,6 +375,7 @@ impl Keyboard {
                     self.cursor = self.boundary_at(point, font);
                 }
             }
+            GestureEvent::Dropped => self.held = None,
             GestureEvent::None => {}
         }
         Outcome::Stay
