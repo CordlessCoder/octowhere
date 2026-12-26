@@ -9,8 +9,7 @@ use embedded_graphics::{
     },
     primitives::Rectangle,
 };
-use embedded_layout::align::{HorizontalAlignment, VerticalAlignment};
-use fontdue::{FontRepr, layout::Layout};
+use fontdue::FontRepr;
 
 use crate::{board, ui::dirty::RowSpans};
 
@@ -995,7 +994,6 @@ pub fn raster_buffer() -> alloc::vec::Vec<f32> {
 }
 
 pub struct FontdueRendererCtx {
-    layout: fontdue::layout::Layout,
     canvas: fontdue::raster::Raster<'static>,
     /// One row of a glyph's coverage, as `BitmapIter::rows` fills it.
     coverage: alloc::vec::Vec<u8>,
@@ -1116,7 +1114,6 @@ impl FontdueRendererCtx {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            layout: Layout::new(fontdue::layout::CoordinateSystem::PositiveYDown),
             canvas: fontdue::raster::Raster::empty(),
             coverage: alloc::vec::Vec::new(),
             doubled: alloc::vec::Vec::new(),
@@ -1133,32 +1130,12 @@ impl FontdueRendererCtx {
     pub fn new_rc() -> Rc<RefCell<Self>> {
         Rc::new(RefCell::new(Self::new()))
     }
-
-    fn reset_layout(&mut self) {
-        self.layout.reset(&fontdue::layout::LayoutSettings {
-            x: 0.,
-            y: 0.,
-            max_width: None,
-            max_height: None,
-            horizontal_align: fontdue::layout::HorizontalAlign::Left,
-            vertical_align: fontdue::layout::VerticalAlign::Bottom,
-            line_height: 1.0,
-            wrap_style: fontdue::layout::WrapStyle::Letter,
-            wrap_hard_breaks: true,
-        });
-    }
 }
 
 #[derive(Clone)]
 pub struct FontdueRenderer<'f, C> {
     /// Text color.
     pub text_color: C,
-
-    // /// Underline color.
-    // pub underline_color: DecorationColor<C>,
-    //
-    // /// Strikethrough color.
-    // pub strikethrough_color: DecorationColor<C>,
     pub font_size: u32,
     pub font_index: usize,
     pub ctx: Rc<RefCell<FontdueRendererCtx>>,
@@ -1179,13 +1156,6 @@ impl<'f, C: PixelColor> FontdueRenderer<'f, C> {
             font_index: 0,
             fonts,
         }
-    }
-    #[must_use]
-    #[inline]
-    fn borrow_ctx(&self) -> core::cell::RefMut<'_, FontdueRendererCtx> {
-        let mut ctx = self.ctx.borrow_mut();
-        ctx.layout.clear();
-        ctx
     }
 }
 
@@ -1368,7 +1338,6 @@ impl<C: PixelColor + RgbColorExt> FontdueRenderer<'_, C> {
             canvas,
             coverage: row,
             doubled,
-            ..
         } = ctx;
         for (index, corner, metrics) in self.glyphs_on_baseline(text, Point::zero()) {
             let corner = origin + corner * 2;
@@ -1389,84 +1358,6 @@ impl<C: PixelColor + RgbColorExt> FontdueRenderer<'_, C> {
             });
         }
         Ok(())
-    }
-
-    fn lay_out(&self, ctx: &mut FontdueRendererCtx, text: &str) {
-        ctx.reset_layout();
-        ctx.layout.append(
-            self.fonts,
-            &fontdue::layout::TextStyle::new(text, self.font_size as f32, self.font_index),
-        );
-    }
-
-    /// The ink bounds of `text` once aligned in `region`, as [`draw_aligned`](Self::draw_aligned)
-    /// would place it.
-    pub fn aligned_bounds<H, V>(
-        &self,
-        text: &str,
-        region: &Rectangle,
-        horizontal: H,
-        vertical: V,
-    ) -> Rectangle
-    where
-        H: HorizontalAlignment,
-        V: VerticalAlignment,
-    {
-        let mut ctx = self.borrow_ctx();
-        self.lay_out(&mut ctx, text);
-        let bounds = Self::layout_bounds(&ctx, Point::zero());
-        bounds.translate(Point::new(
-            horizontal.align(bounds, *region),
-            vertical.align(bounds, *region),
-        ))
-    }
-
-    /// Draws `text` where embedded-layout's `align_to` would put it in `region`, laying it out
-    /// once, and blends its edges over whatever is already drawn. Returns its ink bounds.
-    pub fn draw_aligned<D, H, V>(
-        &self,
-        text: &str,
-        region: &Rectangle,
-        horizontal: H,
-        vertical: V,
-        target: &mut D,
-    ) -> Result<Rectangle, D::Error>
-    where
-        D: CoverageTarget<Color = C>,
-        H: HorizontalAlignment,
-        V: VerticalAlignment,
-    {
-        let mut ctx = self.borrow_ctx();
-        self.lay_out(&mut ctx, text);
-        let bounds = Self::layout_bounds(&ctx, Point::zero());
-        let position = Point::new(
-            horizontal.align(bounds, *region),
-            vertical.align(bounds, *region),
-        );
-        let FontdueRendererCtx {
-            layout,
-            canvas,
-            coverage,
-            ..
-        } = &mut *ctx;
-        for glyph in layout.glyphs().iter().filter(|g| g.char_data.rasterize()) {
-            let corner = position + Point::new(glyph.x as i32, glyph.y as i32);
-            let size = Size::new(glyph.width as u32, glyph.height as u32);
-            if !target.visible(&Rectangle::new(corner, size)) {
-                continue;
-            }
-            blend_glyph(
-                canvas,
-                coverage,
-                self.fonts[glyph.font_index],
-                glyph.key.glyph_index,
-                glyph.key.px,
-                corner,
-                self.text_color,
-                target,
-            );
-        }
-        Ok(bounds.translate(position))
     }
 
     /// How far the pen moves across `text`.
@@ -1673,20 +1564,5 @@ impl<C: PixelColor + RgbColorExt> FontdueRenderer<'_, C> {
             }
         }
         Ok(())
-    }
-
-    fn layout_bounds(ctx: &FontdueRendererCtx, position: Point) -> Rectangle {
-        ctx.layout
-            .glyphs()
-            .iter()
-            .fold(Rectangle::zero(), |bounds, glyph| {
-                Self::union_rect(
-                    bounds,
-                    Rectangle::new(
-                        position + Point::new(glyph.x as i32, glyph.y as i32),
-                        Size::new(glyph.width as u32, glyph.height as u32),
-                    ),
-                )
-            })
     }
 }

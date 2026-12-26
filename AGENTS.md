@@ -987,8 +987,8 @@ names, addresses and the keyboards, so that a name keeps its case. Martian Mono 
 sets values and statuses. Hanken Grotesk Light (`SANS`) sets the clock's band lines, the offset
 picker's lower neighbour, the always-on face's battery value, the group screens' explanations and
 messages' bodies. Saira Expanded SemiBold (`DISPLAY`) sets the screens' titles. Maratype sets the
-identity's title and nothing else: the owner rejected it on every other screen. `embedded-layout`
-supplies the current text alignment helpers.
+identity's title and nothing else: the owner rejected it on every other screen.
+`ui/text.rs` has the helpers that place text by its ink.
 
 The repository is public, so a font goes in `assets/` only if its licence allows that. The fonts in
 `assets/fonts` are under the SIL Open Font License, each family's beside it, and `tools/fonts.py`

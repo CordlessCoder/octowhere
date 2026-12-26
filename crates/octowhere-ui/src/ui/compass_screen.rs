@@ -8,7 +8,6 @@ use embedded_graphics::{
     prelude::{Point, Size},
     primitives::Rectangle,
 };
-use embedded_layout::align::{horizontal, vertical};
 
 use super::{
     always_on,
@@ -1294,10 +1293,24 @@ where
 
 /// The readout's stand-in while there is no heading.
 const DASHES: &str = "---";
+/// `NO DATA`'s letters and the columns of their pens, which centre its ink in the slab.
+const NO_DATA: [(&str, i32); 6] = [
+    ("N", 160),
+    ("O", 184),
+    ("D", 216),
+    ("A", 239),
+    ("T", 262),
+    ("A", 282),
+];
+const NO_DATA_BASELINE: i32 = 259;
 
 /// Where the dashes' pen starts so that their ink, taken as one group, is centred in the slab.
 fn dashes_origin(numerals: &FontdueRenderer<'static, Color>) -> Point {
     SLAB.center() - numerals.baseline_bounds(DASHES, Point::zero()).center()
+}
+
+fn no_data_style(font: &FontdueRenderer<'static, Color>) -> FontdueRenderer<'static, Color> {
+    style(font, chrome::BLACK, 28, DISPLAY)
 }
 
 fn draw_readout<D: CoverageTarget<Color = Color>>(
@@ -1307,9 +1320,12 @@ fn draw_readout<D: CoverageTarget<Color = Color>>(
 ) -> Result<(), D::Error> {
     let numerals = numerals(font);
     match readout {
-        Readout::NoData => style(font, chrome::BLACK, 28, DISPLAY)
-            .draw_aligned("NO DATA", &SLAB, horizontal::Center, vertical::Center, slab)
-            .map(drop),
+        Readout::NoData => {
+            let style = no_data_style(font);
+            NO_DATA.into_iter().try_for_each(|(letter, x)| {
+                style.draw_on_baseline(letter, Point::new(x, NO_DATA_BASELINE), slab)
+            })
+        }
         Readout::Dashes => numerals.draw_on_baseline(DASHES, dashes_origin(&numerals), slab),
         Readout::Digits(digits, unit) => {
             numerals.draw_on_baseline(digits, READOUT, slab)?;
@@ -1428,16 +1444,11 @@ mod tests {
                 "{unit} overlaps {digits}: {ink:?} {mark:?}"
             );
         }
-        let no_data = style(&font, chrome::BLACK, 28, DISPLAY).aligned_bounds(
-            "NO DATA",
-            &SLAB,
-            horizontal::Center,
-            vertical::Center,
-        );
-        assert!(
-            inside(no_data, SLAB),
-            "NO DATA spills out of the slab: {no_data:?}"
-        );
+        let style = no_data_style(&font);
+        for (letter, x) in NO_DATA {
+            let ink = style.baseline_bounds(letter, Point::new(x, NO_DATA_BASELINE));
+            assert!(inside(ink, SLAB), "NO DATA spills out of the slab: {ink:?}");
+        }
     }
 
     #[test]
