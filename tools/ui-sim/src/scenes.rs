@@ -26,6 +26,7 @@ use octowhere_ui::ui::{
 };
 use octowhere_ui_script::{
     self as script, Driver,
+    board::boot_reports,
     sim::{self, Arrival, Sim},
 };
 
@@ -636,7 +637,7 @@ fn close_settings(driver: &mut Driver) {
 /// Every screen and state, paced for a viewer who has not seen the device.
 fn tour(driver: &mut Driver) {
     say("SELF-TEST. EACH PART OF THE BOARD IS TICKED OFF AS IT ANSWERS.");
-    boot(driver, &ANSWERING);
+    boot(driver, &boot_reports(None));
     driver.motion(facing(37.0));
     driver.wait(ms(1_700).saturating_sub(driver.now()));
     say("EVERY PART ANSWERED, SO THE IDENTITY AND THE LOGO CARD PLAY.");
@@ -991,36 +992,23 @@ fn boot(driver: &mut Driver, reports: &[(Report, u64)]) {
 }
 
 fn startup(driver: &mut Driver) {
-    boot(driver, &ANSWERING);
+    boot(driver, &boot_reports(None));
     driver.wait(ms(5_900));
 }
 
 fn startup_unplugged(driver: &mut Driver) {
-    boot(driver, &ANSWERING);
+    boot(driver, &boot_reports(None));
     on_battery(driver, 87, false);
     driver.wait(ms(5_900));
 }
 
-/// Every part answering, as a start-up usually goes. The radio's check starts as GNSS's ends
-/// and takes about 2 ms, as on the board.
-pub const ANSWERING: [(Report, u64); 8] = [
-    (Report::Decided(Part::Power, Outcome::Answered), 150),
-    (Report::Decided(Part::Clock, Outcome::Answered), 250),
-    (Report::Decided(Part::Touch, Outcome::Answered), 500),
-    (Report::Decided(Part::Motion, Outcome::Answered), 600),
-    (Report::Decided(Part::Magnet, Outcome::Answered), 750),
-    (Report::Decided(Part::Gnss, Outcome::Answered), 1_300),
-    (Report::Started(Part::Radio), 1_300),
-    (Report::Decided(Part::Radio, Outcome::Answered), 1_302),
-];
-
-/// [`ANSWERING`] with `changes` in place of the reports for their parts.
+/// Every part answering, but with `changes` in place of the reports for their parts.
 fn answering_but(changes: &[(Report, u64)]) -> Vec<(Report, u64)> {
     let part = |report: &Report| match *report {
         Report::Started(part) | Report::Decided(part, _) => part,
     };
     let decides = |report: &Report| matches!(report, Report::Decided(..));
-    let mut reports: Vec<_> = ANSWERING
+    let mut reports: Vec<_> = boot_reports(None)
         .iter()
         .filter(|(report, _)| {
             !changes.iter().any(|(change, _)| {
@@ -1461,7 +1449,7 @@ fn to_rest(driver: &mut Driver) {
 
 /// The start-up's cuts, and what opens from a tap below the first screen.
 fn onward(driver: &mut Driver) {
-    boot(driver, &ANSWERING);
+    boot(driver, &boot_reports(None));
     say("START-UP. EACH PART THAT ANSWERS LIGHTS ITS ROW.");
     driver.wait(ms(5_900));
 

@@ -5,6 +5,7 @@
 
 extern crate alloc;
 
+pub mod board;
 pub mod sim;
 
 use alloc::{boxed::Box, vec::Vec};
@@ -142,15 +143,7 @@ impl<'a> Driver<'a> {
             }
         }
         if let Some(mesh) = &mut self.mesh {
-            if mesh.step(self.now) {
-                self.stage.set_mesh(mesh.view().clone());
-            }
-            if mesh.messages_changed() {
-                self.stage.update_messages(|messages| {
-                    messages.copy_from(mesh.messages());
-                    true
-                });
-            }
+            mesh.show(&mut self.stage, self.now);
         }
         if let Some(link) = &mut self.link {
             if let Some(view) = link.view(self.now) {

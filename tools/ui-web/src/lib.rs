@@ -23,34 +23,24 @@ use octowhere_ui::{
     board::{LCD_HEIGHT, LCD_WIDTH},
     chrome::{self, Clip, FB},
     ui::{
-        clock::{ClockState, ZoneMode, ZoneState},
-        compass::{CompassSensor, CompassView},
+        compass::CompassSensor,
         drawer::{Child, Root},
         group::view::{Carriage, GroupView, MessagesView, Name, Phase, Position, Request, Text},
         rest::{Rest, Timeout},
-        screens::{Battery, Gnss, GnssHealth, PeripheralState, Screen},
+        screens::{PeripheralState, Screen},
         second::{Choices, Page},
         shift,
-        stage::{Input, Key, Motion, Sensors, Stage, Store, Touch, TouchGesture},
-        startup::{Outcome, Part, Report},
+        stage::Stage,
+        startup::Part,
     },
 };
-use octowhere_ui_script::sim::{self, Arrival, Sim as Mesh};
+use octowhere_ui_script::{
+    board::{Board, CLOCKS, Controls, RECEIVER_FAULTED, Readings, SUPPLIES, ZONES},
+    sim::{self, Arrival, Sim as Mesh},
+};
 
 const WIDTH: usize = LCD_WIDTH as usize;
 const HEIGHT: usize = LCD_HEIGHT as usize;
-/// The longest press the touch controller's gesture mode takes for a tap.
-const TAP_US: u64 = 300_000;
-/// The motion task's sample periods, fast while a compass screen shows, and the sensor task's.
-const FAST_SAMPLE_US: u64 = 20_000;
-const SLOW_SAMPLE_US: u64 = 250_000;
-const SENSOR_PERIOD_US: u64 = 1_000_000;
-/// How long a key is held before it counts as a long press, as the power controller is set to.
-const KEY_LONG_US: u64 = 1_000_000;
-/// How long PWR is held to power the board on, as the power controller is set to (ONLEVEL).
-const POWER_ON_US: u64 = 512_000;
-/// How far the heading turns each step while it spins, in degrees.
-const SPIN_STEP: f32 = 0.5;
 /// The members beside a device whose mesh is scripted, how often one of them is heard, in turn,
 /// and how far each walks about its place, in degrees × 10⁷ of latitude, and how fast, in turns
 /// a second.
@@ -71,82 +61,6 @@ const SAYINGS: [&str; 4] = [
 const MOST: usize = 4;
 /// The most log lines the air keeps, and that the page is handed at once.
 const LINES_KEPT: usize = 2_000;
-
-/// When boot reports each part at start-up, in ms from power-on, as the desktop simulator's
-/// start-up scene has it, and when it gives up on one that does not answer.
-const BOOT_REPORTS: [(Part, u64, u64); 7] = [
-    (Part::Power, 150, 200),
-    (Part::Clock, 250, 400),
-    (Part::Touch, 500, 700),
-    (Part::Motion, 600, 850),
-    (Part::Magnet, 750, 1_000),
-    (Part::Gnss, 1_300, 1_300),
-    (Part::Radio, 1_302, 1_500),
-];
-/// When the radio's check starts, which shows as the list scrolls to it.
-const RADIO_STARTED: u64 = 1_300;
-
-/// What boot reports with `absent` not answering, the latest first.
-fn boot_reports(absent: Option<Part>) -> Vec<(Report, u64)> {
-    let mut reports = vec![(Report::Started(Part::Radio), RADIO_STARTED)];
-    reports.extend(BOOT_REPORTS.map(|(part, answers, deadline)| {
-        if absent == Some(part) {
-            (Report::Decided(part, Outcome::NoReply), deadline)
-        } else {
-            (Report::Decided(part, Outcome::Answered), answers)
-        }
-    }));
-    reports.sort_by_key(|&(_, at)| core::cmp::Reverse(at));
-    reports
-}
-
-/// The supplies the page offers: whether a battery is fitted, whether USB is in, and whether
-/// the battery charges.
-const SUPPLIES: [(bool, bool, bool); 3] = [
-    (true, true, true),
-    (true, false, false),
-    (false, true, false),
-];
-
-/// A cell's voltage at each level, roughly, between which [`millivolts`] interpolates.
-const DISCHARGE: [(u8, u16); 6] = [
-    (0, 3300),
-    (10, 3600),
-    (20, 3700),
-    (50, 3800),
-    (80, 3950),
-    (100, 4150),
-];
-
-/// The voltage the settings' battery screen shows at `percent`.
-fn millivolts(percent: u8) -> u16 {
-    let above = DISCHARGE
-        .iter()
-        .position(|&(at, _)| at >= percent)
-        .unwrap_or(DISCHARGE.len() - 1)
-        .max(1);
-    let ((p0, v0), (p1, v1)) = (DISCHARGE[above - 1], DISCHARGE[above]);
-    let along = u32::from(percent.clamp(p0, p1) - p0);
-    (u32::from(v0) + u32::from(v1 - v0) * along / u32::from(p1 - p0)) as u16
-}
-
-/// The clock's states the page offers: whether GNSS has set it, whether it stopped, and whether
-/// it can be read.
-const CLOCKS: [(bool, bool, bool); 4] = [
-    (true, false, true),
-    (false, false, true),
-    (false, true, true),
-    (false, false, false),
-];
-
-/// The zones the page offers, and whether each was chosen by hand. `None` is automatic mode
-/// before any fix.
-const ZONES: [Option<(&str, ZoneMode)>; 4] = [
-    None,
-    Some(("Europe/Dublin", ZoneMode::Automatic)),
-    Some(("America/New_York", ZoneMode::Manual)),
-    Some(("Asia/Kolkata", ZoneMode::Manual)),
-];
 
 /// The readings [`set`] and [`get`] name by number, in the page's order.
 #[derive(Clone, Copy)]
@@ -189,255 +103,70 @@ impl Reading {
         Self::Receiver,
         Self::Absent,
     ];
-}
 
-#[derive(Clone, Copy)]
-struct Readings {
-    heading: f32,
-    pitch: i32,
-    roll: i32,
-    calibration: u8,
-    disturbed: bool,
-    stopped: Option<CompassSensor>,
-    upright: bool,
-    zone: usize,
-    clock: usize,
-    /// A zone chosen in the settings panel, which the sensor task would report from then on.
-    chosen: Option<ZoneState>,
-    supply: usize,
-    /// The battery's level, 0 to 100.
-    level: u8,
-    fix: bool,
-    spinning: bool,
-    /// Where GNSS places the device, in degrees × 10⁷.
-    position: (i32, i32),
-    /// The GNSS receiver: answering (0), being reset after it stopped with 0 to 2 resets failed
-    /// (1 to 3), or faulted after three (4).
-    receiver: u8,
-    /// The part that does not answer at the next start-up, and the one that did not at the last.
-    failing: Option<Part>,
-    absent: Option<Part>,
-}
-
-/// The receiver faulted, as [`Readings::receiver`] has it.
-const RECEIVER_FAULTED: u8 = 4;
-/// The clock unreadable, by its place in [`CLOCKS`].
-const CLOCK_UNREADABLE: usize = 3;
-
-impl Readings {
-    fn at(position: (i32, i32)) -> Self {
-        Self {
-            heading: 37.0,
-            pitch: 0,
-            roll: 0,
-            calibration: 100,
-            disturbed: false,
-            stopped: None,
-            upright: false,
-            zone: 1,
-            clock: 0,
-            chosen: None,
-            supply: 0,
-            level: 87,
-            fix: true,
-            spinning: false,
-            position,
-            receiver: 0,
-            failing: None,
-            absent: None,
-        }
-    }
-
-    /// Whether the RTC can be read, which the mesh takes UTC from without GPS.
-    fn rtc_readable(&self) -> bool {
-        let (_, stopped, readable) = CLOCKS[self.clock()];
-        readable && !stopped
-    }
-
-    /// The clock's state, by its place in [`CLOCKS`]. One that did not answer at start-up stays
-    /// unreadable, and the parts below stay as silent.
-    fn clock(&self) -> usize {
-        match self.absent {
-            Some(Part::Clock) => CLOCK_UNREADABLE,
-            _ => self.clock,
-        }
-    }
-
-    fn stopped(&self) -> Option<CompassSensor> {
-        match self.absent {
-            Some(Part::Motion) => Some(CompassSensor::Motion),
-            Some(Part::Magnet) => Some(CompassSensor::Magnetometer),
-            _ => self.stopped,
-        }
-    }
-
-    fn receiver(&self) -> u8 {
-        match self.absent {
-            Some(Part::Gnss) => RECEIVER_FAULTED,
-            _ => self.receiver,
-        }
-    }
-
-    fn fix(&self) -> bool {
-        self.fix && self.absent != Some(Part::Gnss)
-    }
-
-    fn compass(&self) -> CompassView {
-        if let Some(sensor) = self.stopped() {
-            return CompassView::without(sensor);
-        }
-        CompassView {
-            live: true,
-            calibration_percent: self.calibration,
-            heading_decidegrees: (self.calibration >= 100 && !self.upright)
-                .then(|| (self.heading.rem_euclid(360.0) * 10.0).round() as u16 % 3600),
-            pitch_deg: self.pitch.clamp(-90, 90) as i8,
-            roll_deg: self.roll.clamp(-128, 127) as i8,
-            disturbed: self.disturbed,
-            stopped: None,
-        }
-    }
-
-    fn zone_state(&self) -> ZoneState {
-        if let Some(chosen) = self.chosen {
-            return chosen;
-        }
-        ZONES[self.zone].map_or(ZoneState::default(), |(name, mode)| ZoneState {
-            mode,
-            zone: octowhere_ui::tz::DATABASE.find(name).map(|zone| zone.id),
-        })
-    }
-
-    /// The sensor task's snapshot at UTC second `utc`, the receiver having last answered at
-    /// `answered` on the device's clock.
-    fn sensors(&self, utc: i64, answered: Option<u64>) -> Sensors {
-        let (gnss, stopped, readable) = CLOCKS[self.clock()];
-        let (fix, receiver) = (self.fix(), self.receiver());
-        Sensors {
-            clock: ClockState {
-                utc: readable.then_some(utc),
-                set_from_gnss: gnss,
-                stopped,
-            },
-            zone: self.zone_state(),
-            battery: (self.absent != Some(Part::Power)).then(|| self.battery()),
-            gnss: Gnss {
-                fix,
-                in_use: if fix { 9 } else { 0 },
-                in_view: if self.absent == Some(Part::Gnss) {
-                    0
-                } else {
-                    14
-                },
-                // The firmware keeps the last fix's position while there is none.
-                position: (self.absent != Some(Part::Gnss)).then_some(self.position),
-                hdop_milli: fix.then_some(1_100),
-                health: GnssHealth {
-                    recovering: receiver > 0,
-                    failed_resets: receiver.saturating_sub(1),
-                    last_response: answered,
-                    last_fix: answered.filter(|_| fix),
-                },
-            },
-        }
-    }
-
-    fn battery(&self) -> Battery {
-        let (present, usb, charging) = SUPPLIES[self.supply];
-        let level = if present { self.level } else { 0 };
-        Battery {
-            present,
-            percent: level,
-            millivolts: if present { millivolts(level) } else { 0 },
-            charging,
-            usb,
-        }
-    }
-
-    fn get(&self, reading: Reading) -> f64 {
-        match reading {
-            Reading::Heading => f64::from(self.heading.rem_euclid(360.0)),
-            Reading::Pitch => f64::from(self.pitch),
-            Reading::Roll => f64::from(self.roll),
-            Reading::Calibration => f64::from(self.calibration),
-            Reading::Disturbed => f64::from(u8::from(self.disturbed)),
-            Reading::Stopped => match self.stopped() {
+    fn get(self, device: &Device) -> f64 {
+        let readings = &device.board.readings;
+        match self {
+            Self::Heading => f64::from(readings.heading()),
+            Self::Pitch => f64::from(readings.pitch),
+            Self::Roll => f64::from(readings.roll),
+            Self::Calibration => f64::from(readings.calibration),
+            Self::Disturbed => f64::from(u8::from(readings.disturbed)),
+            Self::Stopped => match readings.stopped() {
                 None => 0.0,
                 Some(CompassSensor::Motion) => 1.0,
                 Some(CompassSensor::Magnetometer) => 2.0,
             },
-            Reading::Upright => f64::from(u8::from(self.upright)),
-            Reading::Zone => self.zone as f64,
-            Reading::Clock => self.clock() as f64,
-            Reading::Supply => self.supply as f64,
-            Reading::Fix => f64::from(u8::from(self.fix())),
-            Reading::Spinning => f64::from(u8::from(self.spinning)),
-            Reading::Level => f64::from(self.level),
-            Reading::Receiver => f64::from(self.receiver()),
-            Reading::Absent => self.failing.map_or(0.0, |part| {
+            Self::Upright => f64::from(u8::from(readings.upright)),
+            Self::Zone => readings.zone as f64,
+            Self::Clock => readings.clock() as f64,
+            Self::Supply => readings.supply as f64,
+            Self::Fix => f64::from(u8::from(readings.fix())),
+            Self::Spinning => f64::from(u8::from(readings.spinning)),
+            Self::Level => f64::from(readings.level),
+            Self::Receiver => f64::from(readings.receiver()),
+            Self::Absent => device.failing.map_or(0.0, |part| {
                 let at = Part::ALL.iter().position(|&other| other == part);
                 at.map_or(0.0, |at| (at + 1) as f64)
             }),
         }
     }
 
-    fn set(&mut self, reading: Reading, value: f64) {
+    fn set(self, device: &mut Device, value: f64) {
         let index = |len: usize| (value.max(0.0) as usize).min(len - 1);
-        match reading {
-            Reading::Heading => self.heading = value as f32,
-            Reading::Pitch => self.pitch = value as i32,
-            Reading::Roll => self.roll = value as i32,
-            Reading::Calibration => self.calibration = value.clamp(0.0, 100.0) as u8,
-            Reading::Disturbed => self.disturbed = value != 0.0,
-            Reading::Stopped => {
-                self.stopped = match value as i32 {
+        let readings = &mut device.board.readings;
+        match self {
+            Self::Heading => readings.heading = value as f32,
+            Self::Pitch => readings.pitch = value as i32,
+            Self::Roll => readings.roll = value as i32,
+            Self::Calibration => readings.calibration = value.clamp(0.0, 100.0) as u8,
+            Self::Disturbed => readings.disturbed = value != 0.0,
+            Self::Stopped => {
+                readings.stopped = match value as i32 {
                     1 => Some(CompassSensor::Motion),
                     2 => Some(CompassSensor::Magnetometer),
                     _ => None,
                 }
             }
-            Reading::Upright => self.upright = value != 0.0,
-            Reading::Zone => {
-                self.zone = index(ZONES.len());
-                self.chosen = None;
+            Self::Upright => readings.upright = value != 0.0,
+            Self::Zone => {
+                readings.zone = index(ZONES.len());
+                readings.chosen = None;
             }
-            Reading::Clock => self.clock = index(CLOCKS.len()),
-            Reading::Supply => self.supply = index(SUPPLIES.len()),
-            Reading::Fix => self.fix = value != 0.0,
-            Reading::Spinning => self.spinning = value != 0.0,
-            Reading::Level => self.level = value.clamp(0.0, 100.0) as u8,
-            Reading::Receiver => {
-                self.receiver = value.clamp(0.0, f64::from(RECEIVER_FAULTED)) as u8;
+            Self::Clock => readings.clock = index(CLOCKS.len()),
+            Self::Supply => readings.supply = index(SUPPLIES.len()),
+            Self::Fix => readings.fix = value != 0.0,
+            Self::Spinning => readings.spinning = value != 0.0,
+            Self::Level => readings.level = value.clamp(0.0, 100.0) as u8,
+            Self::Receiver => {
+                readings.receiver = value.clamp(0.0, f64::from(RECEIVER_FAULTED)) as u8;
             }
-            Reading::Absent => {
-                self.failing = (value as usize)
+            Self::Absent => {
+                device.failing = (value as usize)
                     .checked_sub(1)
                     .and_then(|at| Part::ALL.get(at).copied());
             }
         }
-    }
-}
-
-/// A key held down: when it went down, and whether it has already reported a long press.
-#[derive(Default)]
-struct Held(Option<(u64, bool)>);
-
-impl Held {
-    /// The press `down` makes at `now`: long once held a second, short if let go before.
-    fn press(&mut self, down: bool, now: u64) -> Option<Key> {
-        match (down, self.0) {
-            (true, None) => self.0 = Some((now, false)),
-            (true, Some((since, false))) if now - since >= KEY_LONG_US => {
-                self.0 = Some((since, true));
-                return Some(Key::Long);
-            }
-            (false, Some((_, long))) => {
-                self.0 = None;
-                return (!long).then_some(Key::Short);
-            }
-            _ => {}
-        }
-        None
     }
 }
 
@@ -457,30 +186,19 @@ struct Device {
     /// What the page paints: the framebuffer moved by the pixel shift, as RGBA.
     rgba: Vec<[u8; 4]>,
     shift: Point,
-    readings: Readings,
+    board: Board,
+    /// The part that does not answer at the next start-up.
+    failing: Option<Part>,
     /// The page's clock when the device started, in µs, so that the stage's clock starts at 1
     /// on a device with no node to take its clock from.
     origin: Option<u64>,
-    next_motion: u64,
-    next_sensors: u64,
-    samples_fast: bool,
-    readings_changed: bool,
-    sensors_changed: bool,
     redraw: bool,
-    power_key: Held,
-    boot_key: Held,
-    /// When the pointer went down while the controller watched for gestures.
-    pressed_at: Option<u64>,
-    /// The start-up's reports not yet stepped in.
-    reports: Vec<(Report, u64)>,
     powered_off: bool,
     /// The stage's time at the last step.
     now: u64,
     /// What the last step sent the panel, as the display core's flush would: x, y, width and
     /// height, on the panel.
     flushed: Vec<[i32; 4]>,
-    /// When PWR went down while powered off, on the page's clock.
-    power_on_since: Option<u64>,
     /// A mesh with no radio behind it, whose other device pairs with whatever this one asks,
     /// for a device with no air around it.
     scripted: Option<Mesh>,
@@ -488,8 +206,6 @@ struct Device {
     /// many times its messages.
     seen: u32,
     messages_seen: u32,
-    /// When the GNSS receiver last answered, on the device's clock.
-    answered: Option<u64>,
     /// Where the scripted members stand, about which they walk, and which is heard next and when.
     places: Vec<(u8, (i32, i32))>,
     next_heard: (usize, u64),
@@ -525,8 +241,8 @@ fn messages() -> &'static mut MessagesView {
 impl Device {
     fn new(
         start_up: bool,
-        readings: Readings,
-        scripted: Option<Mesh>,
+        (readings, failing): (Readings, Option<Part>),
+        mut scripted: Option<Mesh>,
         messages: &'static mut MessagesView,
     ) -> Self {
         let peripherals = PeripheralState {
@@ -550,41 +266,35 @@ impl Device {
         };
         messages.clear();
         stage.use_messages(messages);
-        // A device started on the clock face has no self-test to fail.
         let readings = Readings {
-            absent: readings.failing.filter(|_| start_up),
+            chosen: None,
+            absent: None,
             ..readings
         };
+        let board = if start_up {
+            Board::starting(readings, failing)
+        } else {
+            Board::new(readings)
+        };
+        if let Some(mesh) = &mut scripted {
+            mesh.view_mut().radio = board.readings.absent != Some(Part::Radio);
+        }
         Self {
             stage,
             fb: FB::boxed(),
             rgba: vec![[0, 0, 0, 0xff]; WIDTH * HEIGHT],
             shift: Point::zero(),
-            readings,
+            board,
+            failing,
             origin: None,
-            next_motion: 0,
-            next_sensors: 0,
-            samples_fast: false,
-            readings_changed: true,
-            sensors_changed: true,
             redraw: true,
-            power_key: Held::default(),
-            boot_key: Held::default(),
-            pressed_at: None,
-            reports: if start_up {
-                boot_reports(readings.absent)
-            } else {
-                Vec::new()
-            },
             powered_off: false,
             now: 0,
             flushed: Vec::new(),
-            power_on_since: None,
             places: scripted.as_ref().map_or_else(Vec::new, places),
             scripted,
             seen: 0,
             messages_seen: 0,
-            answered: None,
             next_heard: (0, HEARD_EVERY_US),
             said: 0,
         }
@@ -593,10 +303,7 @@ impl Device {
     /// Starts the device again, through the start-up when `start_up`, as a reset does, keeping
     /// its readings but the zone the settings chose.
     fn reset(&mut self, start_up: bool) {
-        let readings = Readings {
-            chosen: None,
-            ..self.readings
-        };
+        let readings = (self.board.readings, self.failing);
         let seen = self.seen;
         let messages = self.stage.take_messages().unwrap_or_else(messages);
         let scripted = self.scripted.as_ref().map(|mesh| {
@@ -637,8 +344,7 @@ impl Device {
 
     /// Lets go of every control without the press it would make.
     fn release_controls(&mut self) {
-        (self.power_key, self.boot_key) = (Held::default(), Held::default());
-        self.pressed_at = None;
+        self.board.release_controls();
     }
 
     /// Steps the stage at the page's time `page_us`, or at `clock` on the device's node when
@@ -653,19 +359,12 @@ impl Device {
     ) -> Stepped {
         let mut stepped = Stepped::default();
         if self.powered_off {
-            if !held.power {
-                self.power_on_since = None;
-                return stepped;
+            if self.board.powers_on(held.power, page_us) {
+                self.reset(true);
+                self.board.powered_on();
+                // The node starts again with it, from zero on its clock.
+                stepped.powered = Some(true);
             }
-            let since = *self.power_on_since.get_or_insert(page_us);
-            if page_us - since < POWER_ON_US {
-                return stepped;
-            }
-            self.reset(true);
-            // The power controller took that press, and the firmware never sees it.
-            self.power_key = Held(Some((0, true)));
-            stepped.powered = Some(true);
-            // The node starts again with it, from zero on its clock.
             return stepped;
         }
         let now = match clock {
@@ -673,104 +372,19 @@ impl Device {
             None => page_us - *self.origin.get_or_insert(page_us) + 1,
         };
         self.now = now;
-        if self.readings.spinning {
-            self.readings.heading += SPIN_STEP;
-            self.readings_changed = true;
-        }
-        let motion_due = now >= self.next_motion || self.readings_changed;
-        if motion_due {
-            let period = if self.samples_fast {
-                FAST_SAMPLE_US
-            } else {
-                SLOW_SAMPLE_US
-            };
-            self.next_motion = now + period;
-            self.readings_changed = false;
-        }
-        let sensors_due = now >= self.next_sensors || self.sensors_changed;
-        if sensors_due {
-            self.next_sensors = now + SENSOR_PERIOD_US;
-            self.sensors_changed = false;
-        }
-        let boot = match self.reports.last() {
-            Some(&(report, at)) if now >= at * 1_000 => {
-                self.reports.pop();
-                Some(report)
-            }
-            _ => None,
-        };
-        let touch = if held.cover {
-            Some(Touch::Cover)
-        } else if self.readings.absent == Some(Part::Touch) {
-            // The firmware reads no touch from a controller that did not answer.
-            None
-        } else if self.stage.watches_for_wake() {
-            // The controller's gesture mode reports a tap as the finger lifts, and no contacts.
-            match (contact, self.pressed_at) {
-                (Some(_), None) => {
-                    self.pressed_at = Some(now);
-                    None
-                }
-                (None, Some(at)) => {
-                    self.pressed_at = None;
-                    (now - at < TAP_US).then_some(Touch::Gesture(TouchGesture::Tap))
-                }
-                _ => None,
-            }
-        } else {
-            self.pressed_at = None;
-            Some(Touch::Contacts([contact, None]))
-        };
         self.hear_members(now);
         if let Some(scripted) = &mut self.scripted {
-            if scripted.step(now) {
-                let mut view = scripted.view().clone();
-                view.radio = self.readings.absent != Some(Part::Radio);
-                self.stage.set_mesh(view);
-            }
-            if scripted.messages_changed() {
-                self.stage.update_messages(|messages| {
-                    messages.copy_from(scripted.messages());
-                    true
-                });
-            }
+            scripted.show(&mut self.stage, now);
         }
-        let update = self.stage.step(Input {
-            now,
-            touch,
-            motion: motion_due.then(|| Motion {
-                compass: self.readings.compass(),
-            }),
-            sensors: sensors_due.then(|| {
-                if self.readings.receiver() == 0 {
-                    self.answered = Some(now);
-                }
-                self.readings.sensors(utc, self.answered)
-            }),
-            boot,
-            key: self.power_key.press(held.power, now),
-            boot_key: self.boot_key.press(held.boot, now),
-        });
-        self.samples_fast = update.samples_fast;
+        let input = self.board.input(&self.stage, now, utc, contact, held);
+        let update = self.stage.step(input);
+        self.board.apply(&self.stage, &update);
         stepped.sound = update.sound;
         if let Some(request) = update.mesh {
             match &mut self.scripted {
                 Some(scripted) => scripted.request(request, now),
                 None => stepped.mesh = Some(request),
             }
-        }
-        if update.recalibrate {
-            self.readings.calibration = 0;
-            self.readings_changed = true;
-        }
-        if let Some(Store::ManualZone(_) | Store::AutomaticZone | Store::Clear) = update.store {
-            // As the sensor task takes the choice and reports it from then on.
-            let zone = self.stage.peripherals().clock.zone();
-            self.readings.chosen = Some(ZoneState {
-                zone: zone.zone.or(self.readings.zone_state().zone),
-                ..zone
-            });
-            self.sensors_changed = true;
         }
         if update.power_off {
             self.powered_off = true;
@@ -891,14 +505,6 @@ fn places(mesh: &Mesh) -> Vec<(u8, (i32, i32))> {
     group.members().filter_map(stands).collect()
 }
 
-/// Which of the board's controls are held.
-#[derive(Clone, Copy)]
-struct Controls {
-    power: bool,
-    boot: bool,
-    cover: bool,
-}
-
 /// The simulated air several devices share, and the log lines the page has not taken.
 struct Air {
     paced: Paced,
@@ -930,7 +536,7 @@ impl World {
         let Some(air) = &self.air else {
             return;
         };
-        let silent = |n: usize| self.devices[n].readings.absent == Some(Part::Radio);
+        let silent = |n: usize| self.devices[n].board.readings.absent == Some(Part::Radio);
         for from in 0..self.devices.len() {
             for to in (0..self.devices.len()).filter(|&to| to != from) {
                 let reach = if silent(from) || silent(to) {
@@ -970,14 +576,11 @@ fn set_panic_hook() {
     }));
 }
 
-/// Device `n`'s readings from the last run, or new ones where it stands.
-fn readings_from(last: Option<&World>, n: usize) -> Readings {
+/// Device `n`'s readings and failing part from the last run, or new ones where it stands.
+fn readings_from(last: Option<&World>, n: usize) -> (Readings, Option<Part>) {
     last.and_then(|world| world.devices.get(n)).map_or_else(
-        || Readings::at(position(n)),
-        |device| Readings {
-            chosen: None,
-            ..device.readings
-        },
+        || (Readings::at(position(n)), None),
+        |device| (device.board.readings, device.failing),
     )
 }
 
@@ -1086,7 +689,7 @@ pub extern "C" fn step(page_ms: f64, utc: f64, x: f64, y: f64, down: u32, contro
                 cover: selected && controls & 4 != 0,
             };
             let clock = world.air.as_ref().map(|air| {
-                let readings = &device.readings;
+                let readings = &device.board.readings;
                 air.paced.sense(
                     n,
                     readings.fix().then_some(readings.position),
@@ -1362,11 +965,11 @@ pub extern "C" fn place(n: u32, east: f64, north: f64) {
     with_world(|world| {
         if let Some(device) = world.devices.get_mut(n as usize) {
             let (per_north, per_east) = degrees_per_metre();
-            device.readings.position = (
+            device.board.readings.position = (
                 DUBLIN.0 + (north * per_north) as i32,
                 DUBLIN.1 + (east * per_east) as i32,
             );
-            device.sensors_changed = true;
+            device.board.sensors_changed();
         }
     });
 }
@@ -1380,7 +983,7 @@ pub extern "C" fn describe_places() {
         let mut text = std::mem::take(&mut world.text);
         text.clear();
         for (n, device) in world.devices.iter().enumerate() {
-            let (east, north) = metres(device.readings.position);
+            let (east, north) = metres(device.board.readings.position);
             let _ = writeln!(text, "at\t{}\t{east:.0}\t{north:.0}", n + 1);
         }
         let mesh = world.devices[world.selected].stage.mesh();
@@ -1561,7 +1164,7 @@ pub extern "C" fn calls_open() -> u32 {
 /// touch.
 #[unsafe(no_mangle)]
 pub extern "C" fn touch_absent() -> u32 {
-    with(|device| u32::from(device.readings.absent == Some(Part::Touch)))
+    with(|device| u32::from(device.board.readings.absent == Some(Part::Touch)))
 }
 
 /// What the last step flushed, as [`flushed_count`] runs of x, y, width and height on the
@@ -1625,7 +1228,7 @@ pub extern "C" fn set(reading: u32, value: f64) {
         let Some(&reading) = Reading::ALL.get(reading as usize) else {
             return;
         };
-        device.readings.set(reading, value);
+        reading.set(device, value);
         match reading {
             Reading::Zone
             | Reading::Clock
@@ -1633,9 +1236,9 @@ pub extern "C" fn set(reading: u32, value: f64) {
             | Reading::Level
             | Reading::Fix
             | Reading::Receiver => {
-                device.sensors_changed = true;
+                device.board.sensors_changed();
             }
-            _ => device.readings_changed = true,
+            _ => device.board.compass_changed(),
         }
     });
 }
@@ -1647,6 +1250,6 @@ pub extern "C" fn get(reading: u32) -> f64 {
     with(|device| {
         Reading::ALL
             .get(reading as usize)
-            .map_or(f64::NAN, |&reading| device.readings.get(reading))
+            .map_or(f64::NAN, |&reading| reading.get(device))
     })
 }

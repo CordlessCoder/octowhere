@@ -11,6 +11,7 @@ use octowhere_ui::ui::{
         RecoveryPhase, RecoveryView, Refusal, Refused, RemovalStage, RemovalView, Request, Role,
         Thread, Unremovable,
     },
+    stage::Stage,
 };
 
 const SECOND: Micros = 1_000_000;
@@ -749,6 +750,19 @@ impl Sim {
     fn answer(&mut self, answer: Answer) {
         self.view.answered += 1;
         self.view.answer = Some(answer);
+    }
+
+    /// Moves the other device on to `now`, and shows `stage` what changed since the last call.
+    pub fn show(&mut self, stage: &mut Stage, now: Micros) {
+        if self.step(now) {
+            stage.set_mesh(self.view.clone());
+        }
+        if self.messages_changed() {
+            stage.update_messages(|messages| {
+                messages.copy_from(&self.messages);
+                true
+            });
+        }
     }
 
     /// Moves the other device on to `now`. Returns whether the view changed since the last

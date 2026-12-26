@@ -110,7 +110,9 @@ initialization or peripheral mappings.
 - `crates/octowhere-ui-script/` steps a stage on a simulated clock for tests, renders and the
   simulators (`Driver`), and links one to a mesh node outside it (`MeshLink`). Its `sim` is a
   mesh for the host, which answers the group screens' requests with a scripted device on the
-  other side of a pairing and synthetic names and positions. It is a crate of its own so that
+  other side of a pairing and synthetic names and positions. Its `board` is the simulators' board:
+  synthetic readings, the keys and the touch controller, as the firmware's tasks would hand them
+  on. It is a crate of its own so that
   the firmware does not link it; `octowhere-ui`'s tests and examples take it as a
   dev-dependency.
 - `firmware/src/main.rs` starts the board: the heaps, the executors, and `bring_up`, which

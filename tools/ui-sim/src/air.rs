@@ -2,8 +2,7 @@
 //! lines it prints to the terminal.
 
 use octowhere_sim::air::Paced;
-
-use crate::device::Readings;
+use octowhere_ui_script::board::Readings;
 
 /// The most log lines kept, which a long run would otherwise grow without end.
 const LINES_KEPT: usize = 10_000;
@@ -51,7 +50,7 @@ impl Air {
     pub fn sense(&self, n: usize, readings: &Readings) {
         self.paced.sense(
             n,
-            readings.fix.then_some(readings.position),
+            readings.fix().then_some(readings.position),
             readings.rtc_readable(),
         );
     }

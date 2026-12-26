@@ -55,7 +55,8 @@
 //! - Up / Down: pitch; Q / E: roll, 5° a press, 1° with Shift.
 //! - C: calibration through none, part-way and complete. T: the screen stood near vertical or
 //!   not, which withholds the heading.
-//! - D: magnetic disturbance on or off. L: sensors live or silent.
+//! - D: magnetic disturbance on or off. L: the compass's sensors through answering, the motion
+//!   sensor stopped, and the magnetometer stopped.
 //! - Z: the clock's zone, through unknown, automatic in Dublin, and chosen by hand in New York
 //!   and Kolkata. R: the clock, through set from GNSS, running unconfirmed, stopped and
 //!   unreadable.
@@ -98,7 +99,10 @@ use octowhere_ui::{
     chrome::{Clip, FB},
     ui::{shift, stage::Stage},
 };
-use octowhere_ui_script::{self as script, Driver};
+use octowhere_ui_script::{
+    self as script, Driver,
+    board::{Controls, Readings},
+};
 
 mod air;
 mod buttons;
@@ -110,7 +114,7 @@ mod scenes;
 mod trace;
 
 use air::Air;
-use device::{Controls, Device, Readings};
+use device::Device;
 
 pub const WIDTH: usize = LCD_WIDTH as usize;
 pub const HEIGHT: usize = LCD_HEIGHT as usize;
@@ -597,7 +601,7 @@ fn interact(mut window: Window, layout: Layout, options: Options) {
             };
             Device::new(
                 options.masked,
-                Readings::new(octowhere_sim::air::position(n)),
+                Readings::at(octowhere_sim::air::position(n)),
                 label,
                 air.is_none(),
             )
@@ -746,7 +750,7 @@ fn interact(mut window: Window, layout: Layout, options: Options) {
                 Controls::default()
             };
             if let Some(air) = &air {
-                air.sense(n, &device.readings);
+                air.sense(n, &device.board.readings);
                 if let Some((view, seen)) = air.paced.sim.view_since(n, device.seen) {
                     device.seen = seen;
                     device.stage.set_mesh(view);
