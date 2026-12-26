@@ -209,6 +209,12 @@ fn read_slot(id: u8, value: &[u8]) -> Option<Slot> {
     (at == id).then_some(slot)
 }
 
+/// The part of a stored value after its version, for an encoding to fill.
+fn body<const N: usize>(value: &mut [u8; MESH_BUFFER]) -> &mut [u8; N] {
+    const { assert!(N < MESH_BUFFER) };
+    value[1..].first_chunk_mut().expect("the buffer holds it")
+}
+
 /// The key of what is kept for a member to catch it up: `group.kept.` and its id in two digits,
 /// which sorts after `group` and before the members' keys.
 fn kept_key(id: u8) -> [u8; 13] {
@@ -572,15 +578,11 @@ impl Store {
                     transaction.write(KEY_SEQUENCE, &value[..5]).await
                 }
                 GroupWrite::Rekey(rekey) => {
-                    let mut bytes = [0; rekey::STORED_MAX];
-                    let len = rekey.encode(&mut bytes);
-                    value[1..1 + len].copy_from_slice(&bytes[..len]);
+                    let len = rekey.encode(body(&mut value));
                     transaction.write(KEY_REKEY, &value[..1 + len]).await
                 }
                 GroupWrite::Group(group, rekey) => {
-                    let mut header = [0; STORED_HEADER_LEN];
-                    group.encode_stored_header(&mut header);
-                    value[1..1 + STORED_HEADER_LEN].copy_from_slice(&header);
+                    group.encode_stored_header(body(&mut value));
                     let mut written = transaction
                         .write(KEY_GROUP, &value[..1 + STORED_HEADER_LEN])
                         .await;
@@ -592,9 +594,7 @@ impl Store {
                             write_member(&mut transaction, &mut stored, id, group.slot(id)).await;
                     }
                     if let (Ok(()), Some(rekey)) = (&written, rekey) {
-                        let mut bytes = [0; rekey::STORED_MAX];
-                        let len = rekey.encode(&mut bytes);
-                        value[1..1 + len].copy_from_slice(&bytes[..len]);
+                        let len = rekey.encode(body(&mut value));
                         written = transaction.write(KEY_REKEY, &value[..1 + len]).await;
                     }
                     written
@@ -610,9 +610,7 @@ impl Store {
                 }
                 GroupWrite::Kept { id, row: None } => transaction.delete(&kept_key(*id)).await,
                 GroupWrite::Notes(notes) => {
-                    let mut bytes = [0; notes::STORED_MAX];
-                    let len = notes.encode(&mut bytes);
-                    value[1..1 + len].copy_from_slice(&bytes[..len]);
+                    let len = notes.encode(body(&mut value));
                     transaction.write(KEY_NOTES, &value[..1 + len]).await
                 }
                 GroupWrite::Leave => {
