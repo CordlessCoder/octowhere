@@ -834,3 +834,26 @@ fn a_long_name_and_text_stay_in_their_toast() {
         assert_eq!((past, crossed), (0, 0), "private: {private}");
     }
 }
+
+#[test]
+fn send_to_scrolled_to_its_end_still_lists_the_group_once_members_leave() {
+    let mut driver = start(false);
+    let now = driver.now();
+    driver.mesh = Some(Sim::new(Some(sim::group(20, now))));
+    driver.wait(100_000);
+    open_messages(&mut driver);
+    tap(&mut driver, 233, 426);
+    assert_eq!(child(&driver), Some(Child::Recipients));
+    for _ in 0..8 {
+        driver.swipe(Point::new(233, 380), Point::new(233, 140), 250_000);
+        driver.wait(300_000);
+    }
+    assert!(!texts(&driver).iter().any(|text| text == "GROUP"));
+    driver.mesh = Some(Sim::new(Some(sim::group(3, driver.now()))));
+    driver.wait(SECOND);
+    assert!(
+        texts(&driver).iter().any(|text| text == "GROUP"),
+        "{:?}",
+        texts(&driver)
+    );
+}

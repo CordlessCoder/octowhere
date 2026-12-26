@@ -517,6 +517,21 @@ impl Drawer {
         (row.intersection(&VIEWPORT) == row).then_some(row)
     }
 
+    /// How far `child`'s list scrolls at most, for one that scrolls.
+    fn most(&self, child: Child, mail: &Mail) -> Option<i32> {
+        let (content, height) = match child {
+            Child::Thread(thread) => (
+                scroll::height(messages::thread_rows(thread, mail)),
+                messages::viewport(thread, mail).size.height as i32,
+            ),
+            Child::Recipients => (scroll::height(messages::picker_rows(mail)), VIEWPORT_HEIGHT),
+            Child::Phrases(_) => (scroll::height(messages::phrase_rows()), VIEWPORT_HEIGHT),
+            Child::Review => (messages::review_scroll(self.reviewing?.as_str(), mail), 0),
+            _ => return None,
+        };
+        Some((content - height).max(0))
+    }
+
     fn handle_child(
         &mut self,
         child: Child,
@@ -528,22 +543,7 @@ impl Drawer {
         if child == Child::Draft {
             return self.handle_draft(event, mail);
         }
-        let content = match child {
-            Child::Thread(thread) => Some((
-                scroll::height(messages::thread_rows(thread, mail)),
-                messages::viewport(thread, mail).size.height as i32,
-            )),
-            Child::Recipients => {
-                Some((scroll::height(messages::picker_rows(mail)), VIEWPORT_HEIGHT))
-            }
-            Child::Phrases(_) => Some((scroll::height(messages::phrase_rows()), VIEWPORT_HEIGHT)),
-            Child::Review => self
-                .reviewing
-                .map(|text| (messages::review_scroll(text.as_str(), mail), 0)),
-            _ => None,
-        };
-        if let Some((content, height)) = content {
-            let max = (content - height).max(0);
+        if let Some(most) = self.most(child, mail) {
             match *event {
                 GestureEvent::DragStart(drag) => {
                     self.grab = if drag.offset().y.abs() >= drag.offset().x.abs() {
@@ -554,7 +554,7 @@ impl Drawer {
                 }
                 GestureEvent::DragMove(drag) | GestureEvent::DragEnd(drag) => {
                     if let Grab::Scroll(from) = self.grab {
-                        self.child_scroll.follow(&drag, from, max);
+                        self.child_scroll.follow(&drag, from, most);
                     }
                     if matches!(event, GestureEvent::DragEnd(_)) {
                         self.grab = Grab::None;
@@ -773,6 +773,8 @@ impl Drawer {
             if self.child_scroll.offset == 0 {
                 self.child_scroll.anchor = None;
             }
+        } else if let Some(most) = self.child.and_then(|child| self.most(child, mail)) {
+            self.child_scroll.offset = self.child_scroll.offset.min(most);
         }
         let inbox = scroll::height(messages::inbox_rows(mail));
         self.scroll[1].offset = self.scroll[1]
