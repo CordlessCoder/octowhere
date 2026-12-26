@@ -193,6 +193,12 @@ impl Page {
         font: &FontdueRenderer<'static, Color>,
         target: &mut D,
     ) -> Result<(), D::Error> {
+        let pattern = match self {
+            Self::Group(_) => return Ok(()),
+            Self::Clear(_) => Pattern::Hazard,
+            _ => Pattern::Barcode,
+        };
+        backdrop::draw(pattern, target)?;
         match self {
             Self::Brightness(editor) => editor.draw(accents, font, target),
             Self::Device(page) => page.draw(peripherals, accents, font, target),
@@ -212,7 +218,7 @@ pub fn hint(text: &str) -> Text {
     Text::new(text, Face::Mono, 14, chrome::GRAY)
 }
 
-/// The settings' backdrop, and the common title, page label, action and status icon.
+/// The settings' title, the page's label, its action and its icon.
 pub fn draw_cap<D: CoverageTarget<Color = Color>>(
     section: &str,
     button: &str,
@@ -233,7 +239,6 @@ pub fn draw_cap_around_icon<D: CoverageTarget<Color = Color>>(
     font: &FontdueRenderer<'static, Color>,
     target: &mut D,
 ) -> Result<(), D::Error> {
-    backdrop::draw(Pattern::Barcode, target)?;
     draw_heading("SETTINGS", section, font, target)?;
     draw_button(button, BUTTON, false, font, target)
 }
@@ -710,7 +715,6 @@ impl Device {
         font: &FontdueRenderer<'static, Color>,
         target: &mut D,
     ) -> Result<(), D::Error> {
-        // The cap draws the backdrop, which keeps clear of the list.
         draw_cap(
             "DEVICE / 08",
             "BACK",
@@ -1356,11 +1360,15 @@ impl Clear {
         font: &FontdueRenderer<'static, Color>,
         target: &mut D,
     ) -> Result<(), D::Error> {
-        // The cap in full, but on the backdrop of what gives something up.
-        backdrop::draw(Pattern::Hazard, target)?;
-        draw_heading("SETTINGS", "CLEAR / 08", font, target)?;
-        draw_button("CANCEL", BUTTON, false, font, target)?;
-        ICON.draw(&CLEAR, chrome::ORANGE, accents.icon_rows, target)?;
+        draw_cap(
+            "CLEAR / 08",
+            "CANCEL",
+            &CLEAR,
+            chrome::ORANGE,
+            accents,
+            font,
+            target,
+        )?;
         draw_field(target)?;
         self.slide.draw(chrome::ORANGE, target)?;
         for (line, top) in WARNING.into_iter().zip([338, 356, 374]) {
