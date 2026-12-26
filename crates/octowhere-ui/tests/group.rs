@@ -696,6 +696,17 @@ fn quietest(coordinates: Option<(i32, i32)>) -> (Driver<'static>, u8) {
     (driver, id)
 }
 
+/// The list a member's page goes back to went with the group.
+#[test]
+fn back_from_a_member_leaves_for_the_group_screen_once_the_group_has_gone() {
+    let (mut driver, _) = quietest(None);
+    sim(&mut driver).view_mut().group = None;
+    driver.wait(100_000);
+    assert!(shows(&driver, "NOT LISTED"), "{:?}", shown(&driver));
+    tap(&mut driver, BACK.0, BACK.1);
+    assert!(shows(&driver, "NO GROUP"), "{:?}", shown(&driver));
+}
+
 #[test]
 fn a_members_page_writes_to_it() {
     let (mut driver, _) = quietest(None);

@@ -803,8 +803,13 @@ impl Flow {
     /// The buttons of what shows.
     fn controls(&self, mesh: &MeshView, memory: &Memory) -> Controls<Act> {
         let go = Act::Go;
-        let members = || Act::Go(Screen::Members(Roster::default()));
         let group = mesh.group.as_ref();
+        let members = || {
+            Act::Go(match group {
+                Some(_) => Screen::Members(Roster::default()),
+                None => Screen::Hub,
+            })
+        };
         match &self.screen {
             Screen::Hub => {
                 if let Some(recovery) = unseen_recovery(mesh, memory) {
