@@ -5,6 +5,7 @@
 mod cut;
 mod damage;
 mod entry;
+mod lists;
 mod opening;
 mod overlay;
 mod resting;
@@ -53,7 +54,8 @@ use crate::{
 use self::{
     cut::Cut,
     entry::{ClockSettled, CompassSettled},
-    overlay::{MembersFrom, TOAST_FOR, Toast, new_list},
+    lists::Lists,
+    overlay::{MembersFrom, TOAST_FOR, Toast},
     routing::Route,
     surface::Crossing,
 };
@@ -152,8 +154,8 @@ enum Drawn {
     Clock(clock_screen::Face),
     Panel((PeripheralState, usize)),
     Page(Page, second::Accents, PeripheralState),
-    /// The group screens' drawing, which is compared item by item.
-    Group(alloc::boxed::Box<List>),
+    /// A group screen, which compares its lists of this step and the last.
+    Group,
     /// The drawer's, open and at rest, which compares the drawer's lists of this step and the
     /// last.
     Drawer,
@@ -209,9 +211,8 @@ pub struct Stage {
     breath_due: Micros,
     breathing: bool,
     drawn: Option<Drawn>,
-    /// A group screen's list from before the last, which the next step fills again. A list is
-    /// several kilobytes, so the stack never holds one.
-    spare_list: Option<alloc::boxed::Box<List>>,
+    /// What a group screen draws, while one shows.
+    group_list: Lists,
     /// The pixels the last step changed. Boxed so the frame loop's stack never holds it.
     changed: alloc::boxed::Box<Dirty>,
     dial_footprint: DialFootprint,
@@ -231,8 +232,6 @@ pub struct Stage {
     code_landed: Option<u32>,
     /// What the firmware last published of the mesh, which the group screens show.
     mesh: alloc::boxed::Box<MeshView>,
-    /// When the group screen showing next changes on its own.
-    group_due: Option<Micros>,
     page_accents: second::Accents,
     /// The start-up sequence, until it hands over to the clock face.
     startup: Option<Startup>,
@@ -396,7 +395,7 @@ impl Stage {
             breath_due: 0,
             breathing: false,
             drawn: None,
-            spare_list: None,
+            group_list: Lists::default(),
             changed: alloc::boxed::Box::new(Dirty::new()),
             dial_footprint: DialFootprint::default(),
             clock_settled: None,
@@ -408,7 +407,6 @@ impl Stage {
             opened_row: None,
             code_landed: None,
             mesh: alloc::boxed::Box::default(),
-            group_due: None,
             page_accents: second::Accents::FULL,
             startup: None,
             startup_view: None,
@@ -613,7 +611,7 @@ impl Stage {
         let silent_lift = self.raw_touch[0].map(|_| self.touched_at + SILENT_LIFT);
         let page = self.page.as_ref().and_then(|(page, _)| page.next_change());
         let radio = self.radio_due.filter(|_| self.page.is_some());
-        let group = self.page.as_ref().and(self.group_due);
+        let group = self.page.as_ref().and(self.group_list.due());
         let toast = self
             .toast
             .filter(|toast| !self.stays(toast))
@@ -727,10 +725,7 @@ impl Stage {
 
     /// The text a group screen showed at the last step, for tests and tools to read.
     pub fn group_text(&self) -> impl Iterator<Item = &str> {
-        texts(match &self.drawn {
-            Some(Drawn::Group(list)) => Some(list),
-            _ => None,
-        })
+        texts(self.group_list.list())
     }
 
     /// The text the drawer showed at the last step, for tests and tools to read.
@@ -1160,8 +1155,8 @@ impl Stage {
         );
         full |= current != previous;
         let group_list = match &self.page {
-            Some((Page::Group(flow), _)) => {
-                let mut list = self.spare_list.take().unwrap_or_else(new_list);
+            Some((Page::Group(flow), _)) if !self.drawer_covers() => {
+                let mut list = self.group_list.blank();
                 flow.view(
                     &mut list,
                     &self.mesh,
@@ -1174,11 +1169,11 @@ impl Stage {
             }
             _ => None,
         };
-        self.group_due = group_list.as_ref().and_then(|list| list.due());
+        self.group_list.show(group_list);
         let next_before = self.drawer_next.take();
         let drawer_before = (self.build_drawer(now), next_before);
         let members_before = self.build_members(now);
-        self.track_damage(full, group_list, drawer_before, members_before);
+        self.track_damage(full, drawer_before, members_before);
         if self.members_list.is_none() {
             // Lists are kilobytes; a hidden face keeps none.
             self.members_spare = None;

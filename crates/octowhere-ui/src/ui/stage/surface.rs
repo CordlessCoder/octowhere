@@ -6,7 +6,7 @@ use embedded_graphics::{
     primitives::Rectangle,
 };
 
-use super::{Drawn, Stage};
+use super::Stage;
 use crate::{
     board,
     chrome::{self, Color, CoverageTarget, Window},
@@ -188,14 +188,15 @@ impl Stage {
                 &self.renderer,
                 target,
             ),
-            Surface::Page => match (&self.page, &self.drawn) {
-                (Some((Page::Group(_), _)), Some(Drawn::Group(list))) => {
-                    list.draw(&self.renderer, target)
-                }
-                (Some((Page::Group(_), _)) | None, _) => Ok(()),
-                (Some((page, _)), _) => {
+            Surface::Page => match &self.page {
+                Some((Page::Group(_), _)) => self
+                    .group_list
+                    .list()
+                    .map_or(Ok(()), |list| list.draw(&self.renderer, target)),
+                Some((page, _)) => {
                     page.draw(&self.peripherals, self.page_accents, &self.renderer, target)
                 }
+                None => Ok(()),
             },
             Surface::Drawer => self
                 .drawer_list

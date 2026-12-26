@@ -782,6 +782,36 @@ fn a_leaving_notice_does_not_stay_on_the_always_on_face() {
     assert_eq!(pixel(&driver, edge.x, edge.y), chrome::BLACK);
 }
 
+/// The step that closes the help page or the power-off confirmation over a group screen draws
+/// that screen, not black.
+#[test]
+fn a_group_screen_shows_as_soon_as_what_lay_over_it_closes() {
+    let over: [fn(&mut Driver); 2] = [
+        |driver| _ = driver.key(Key::Long),
+        |driver| driver.ask_power_off(),
+    ];
+    for open in over {
+        let mut driver = settled_on(Screen::Clock);
+        open_settings(&mut driver);
+        driver.swipe(Point::new(380, 250), Point::new(80, 250), 250_000);
+        driver.settle();
+        driver.tap(Cell::Group.bounds(466).center());
+        driver.settle();
+        let picture = |driver: &Driver| {
+            let mut fb = FB::boxed();
+            driver.stage.draw(&mut *fb);
+            fb
+        };
+        let before = picture(&driver);
+        open(&mut driver);
+        driver.wait(SECOND / 2);
+        assert!(differing(&picture(&driver), &before) > 0);
+        driver.cover();
+        assert!(driver.stage.help().is_none() && driver.stage.power_off().is_none());
+        assert_eq!(differing(&picture(&driver), &before), 0);
+    }
+}
+
 /// Leaving the group takes the panel in the slide's colour, and what came of it shows under it.
 #[test]
 fn a_slide_that_gives_something_up_floods_the_panel() {

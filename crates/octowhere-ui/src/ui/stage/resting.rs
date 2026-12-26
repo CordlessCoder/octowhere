@@ -1,6 +1,6 @@
 //! The screen timeout and the levels it steps through, the power key, waking, and powering off.
 
-use super::{Key, MINUTE, Stage, Touch, TouchGesture, Update, overlay::new_list, surface::Surface};
+use super::{Key, MINUTE, Stage, Touch, TouchGesture, Update, lists::new_list, surface::Surface};
 use octowhere_sound::Cue;
 
 use crate::ui::{

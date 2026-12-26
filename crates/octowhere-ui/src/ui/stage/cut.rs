@@ -8,7 +8,7 @@ use embedded_graphics::{
 };
 
 use super::{
-    Drawn, Stage,
+    Stage,
     surface::{Surface, WHOLE},
 };
 use crate::{
@@ -442,11 +442,11 @@ impl Stage {
                     self.draw_overlay(target);
                 }
             }
-            Kind::Paired => match &self.drawn {
+            Kind::Paired => match self.group_list.list() {
                 _ if step < paired::RESULT => {
                     paired::draw(step, &group::DONE, target).expect("drawing the tick failed")
                 }
-                Some(Drawn::Group(list)) => {
+                Some(list) => {
                     let (hollow, whole) = paired::result(step);
                     let color = if hollow {
                         chrome::shade(chrome::LIME, OUTLINE_LEVEL)
@@ -463,7 +463,7 @@ impl Stage {
                     )
                     .expect("drawing the result failed");
                 }
-                _ => {}
+                None => {}
             },
             Kind::Open { from, color } => {
                 let under = match from {

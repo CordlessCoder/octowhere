@@ -6,6 +6,7 @@ use embedded_graphics::{prelude::Point, primitives::Rectangle};
 use super::{
     Stage, Update,
     cut::From,
+    lists::new_list,
     routing::{Route, mirrored},
 };
 use crate::chrome::{self, Color};
@@ -85,12 +86,6 @@ impl MembersFrom {
             now,
         }
     }
-}
-
-/// An empty list on the heap, built outside the step so its frame never holds one.
-#[inline(never)]
-pub(super) fn new_list() -> alloc::boxed::Box<List> {
-    alloc::boxed::Box::default()
 }
 
 impl Stage {

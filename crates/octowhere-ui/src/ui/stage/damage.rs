@@ -9,16 +9,15 @@ use crate::ui::{
     group::layout::List,
     panel::{self, Cell},
     screens::{PeripheralState, Screen},
+    second::Page,
 };
 
 impl Stage {
-    /// Works out what the step changed, from what each settled screen showed before. A group
-    /// screen passes the list it draws this step, and the drawer the list it drew the step
-    /// before.
+    /// Works out what the step changed, from what each settled screen showed before. The drawer
+    /// passes the list it drew the step before.
     pub(super) fn track_damage(
         &mut self,
         full: bool,
-        group_list: Option<alloc::boxed::Box<List>>,
         (drawer_before, next_before): (
             Option<alloc::boxed::Box<List>>,
             Option<alloc::boxed::Box<List>>,
@@ -33,7 +32,7 @@ impl Stage {
         }
         let drawn = match (crossing, self.surface()) {
             // A group screen draws from its list on either side of the slab.
-            (Some(_), _) if pages => group_list.map(Drawn::Group),
+            (Some(_), _) if pages => self.group_list.list().map(|_| Drawn::Group),
             (Some(crossing), _) => Some(Drawn::Crossing(
                 crossing,
                 Sides {
@@ -43,15 +42,10 @@ impl Stage {
                 },
             )),
             (None, Surface::Drawer | Surface::DrawerRoot(_)) => Some(Drawn::Drawer),
-            (None, Surface::Page) => match (group_list, &self.page) {
-                (Some(list), _) => Some(Drawn::Group(list)),
-                (None, Some((page, _))) => Some(Drawn::Page(
-                    page.clone(),
-                    self.page_accents,
-                    self.peripherals,
-                )),
-                (None, None) => None,
-            },
+            (None, Surface::Page) => self.page.as_ref().map(|(page, _)| match page {
+                Page::Group(_) => Drawn::Group,
+                page => Drawn::Page(page.clone(), self.page_accents, self.peripherals),
+            }),
             // It keeps its own damage.
             (None, Surface::Help) => None,
             (None, Surface::Panel(page)) => Some(Drawn::Panel((self.peripherals, page))),
@@ -83,9 +77,8 @@ impl Stage {
             (Some(Drawn::Panel(before)), Some(Drawn::Panel(after))) => {
                 self.panel_damage(&before, after);
             }
-            (Some(Drawn::Group(before)), Some(Drawn::Group(after))) => {
-                after.damage(&before, &self.renderer, &mut self.changed);
-                self.spare_list = Some(before);
+            (Some(Drawn::Group), Some(Drawn::Group)) => {
+                self.group_list.damage(&self.renderer, &mut self.changed);
             }
             (Some(Drawn::Drawer), Some(Drawn::Drawer)) => {
                 match (&drawer_before, &self.drawer_list) {
