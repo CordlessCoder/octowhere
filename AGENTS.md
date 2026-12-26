@@ -365,8 +365,8 @@ and a feature names one. The check rebuilds a temporary manifest with a stable c
 
 Measure the flash image with `espflash save-image`, not the section totals. `xtensa-esp-elf-size`
 counts bytes that alignment padding absorbs, and the two disagree by a wide margin on this target.
-The image is currently 1,844,992 bytes, 11.78% of the 15,663,104-byte app partition that
-`partitions.csv` gives it (the plain build at `6cc9087`; it was 1,841,904 at `a5b7a23`,
+The image is currently 1,963,760 bytes, 12.54% of the 15,663,104-byte app partition that
+`partitions.csv` gives it (the plain build at `2d4c90e`; it was 1,844,992 at `6cc9087`, 1,841,904 at `a5b7a23`,
 1,841,408 at `9d0f999`, which dropped the slots, 1,846,208 at `0d2c723`, 1,840,576 at `a691310`,
 1,840,544 at `96bcb72`,
 1,839,344 at `407e1bf`, before
@@ -861,7 +861,7 @@ errata workaround, are in [`docs/hardware-notes.md`](docs/hardware-notes.md).
   in the RAM the second-stage bootloader frees after boot (`#[esp_hal::ram(reclaimed)]`), and
   128 KiB as a static in `.bss`. Core 0's stack is whatever DRAM `.data` and `.bss` leave,
   119,556 bytes at `7f1fc4c`, 87,788 with the sound, which took 5,768, and 80,580 with the motion, help
-  and crash recovery (`9ec5130`), and 96,340 since the start-up left the tasks' polls (below);
+  and crash recovery (`9ec5130`), and 97,668 since the start-up left the tasks' polls (below);
   `_stack_end_cpu0` and `_stack_start_cpu0` in the ELF give it
   exactly. The tasks' futures are statics, so the stack shrinks as they grow. It was about
   19 KiB with the whole heap in `.bss`, and the clock face overflowed it. The mesh's work took
@@ -889,12 +889,11 @@ errata workaround, are in [`docs/hardware-notes.md`](docs/hardware-notes.md).
   so `Pairing::start_transfer` went from 5,344 to 320.
   A value made in a poll and moved on takes room in that poll's frame and in the task's static
   for as long as the task runs. So the firmware's `start` and the node's `Mesh::started` hold
-  what only the start-up needs, in frames of their own (18,688 and 10,272 bytes) that are gone
+  what only the start-up needs, in frames of their own (18,848 and 11,024 bytes) that are gone
   before the rest goes deep. That took `async_main`'s poll from 17,360 to 2,176 and the radio
-  task's from 15,600 to 6,016, and 24 KB off the statics. By the calls in the ELF, thread mode
-  now goes 16,896 bytes deep and the radio task 26,032 on top of it, about 43 KB of 96,340 with
-  nothing for interrupts or calls through pointers, against about 68 KB of 80,324 before. Not
-  yet measured on a board.
+  task's from 15,600 to 6,016, and 24 KB off the statics. By the calls in the ELF at `2d4c90e`, the
+  frame loop goes 22,960 bytes deep and the radio task 28,432 on top of it, about 51 KB of 97,668
+  with nothing for interrupts or calls through pointers. Not yet measured on a board.
   This lists the largest frames, from the
   root:
 
