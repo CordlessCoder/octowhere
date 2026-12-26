@@ -1037,6 +1037,16 @@ mod tests {
     }
 
     #[test]
+    fn a_text_that_stays_past_one_that_goes_keeps_its_own_box() {
+        let mut list = built(&[100, 200, 300]);
+        let stay = [list.marks[1].area(), list.marks[2].area()];
+        let changed = rebuild(&mut list, &[200, 300]);
+        assert!(!changed.contains(stay[0].center()) && !changed.contains(stay[1].center()));
+        assert_eq!([list.marks[0].area(), list.marks[1].area()], stay);
+        assert!(rebuild(&mut list, &[200, 300]).is_empty());
+    }
+
+    #[test]
     fn a_pattern_is_damaged_past_a_text_that_leaves_it() {
         let mut list = built(&[100, 300]);
         let clear = list.clears()[1];
