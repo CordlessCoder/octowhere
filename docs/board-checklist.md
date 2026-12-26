@@ -1,6 +1,6 @@
 # First run on two boards
 
-Everything since `c0bd9bd` has run only on a PC. This is one sitting with two boards, A and B, the
+Everything since `ccd38bb` has run only on a PC. This is one sitting with two boards, A and B, the
 most important first, so stopping early still leaves the parts that matter most checked. It gathers
 the "to see on a board" lists of [the backlog](../context/BACKLOG.md) and [what is not yet
 verified](verification.md#not-yet-verified).

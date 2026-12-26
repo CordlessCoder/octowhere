@@ -4,7 +4,7 @@ What the mesh costs on contention with every node holding a fix, as it does outd
 channel's use, a flood, and a removal, today and with the changes the review proposed. The
 owner decided on them on 2026-10-07. Nothing here ran on a board.
 
-Every run is `octowhere-sim` at `384f3fd` on `bench/contention-review`, which adds switches to
+Every run is `octowhere-sim` at `e263da2` on `bench/contention-review`, which adds switches to
 the firmware's own code whose defaults are the firmware's. The tests are
 `crates/octowhere-sim/tests/channel_load.rs` and `relay_cost.rs` there, both ignored, and their
 headers have the commands. `tools/channel-load.py` and `tools/relay-*.py` print the tables.

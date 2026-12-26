@@ -18,16 +18,16 @@ uv run tools/startup-timing-summary.py <out-dir>
 
 | Directory | What it is |
 | --- | --- |
-| `before/` | `89ba403`, master's `88b4f8f` with the marks, flashed at espflash's default 40 MHz; five boots on each board |
+| `before/` | `60d2a46`, master's `9a4c5a9` with the marks, flashed at espflash's default 40 MHz; five boots on each board |
 | `steps/flash-80mhz/` | The same code flashed at 80 MHz; three boots on 1A38 |
 | `steps/one-pass/` | With the members and the kept rows read by range |
 | `steps/early-reset/` | With the panel's reset pulsed by core 0 before the reads, and the identity made after core 1 starts |
-| `after/` | `d6fe523`, master's `57f427d` with the marks, flashed at 80 MHz; five boots on each board |
+| `after/` | `a468cee`, master's `4812d48` with the marks, flashed at 80 MHz; five boots on each board |
 | `reset-check/` | Whether the panel's reset pulse resets the controller (`startup-te-check`), and a one-off build without the pulse |
-| `bus-checks/` | Master's `9210fa9` with the marks, the checks run on `BUS_EXECUTOR`; five boots on each board |
-| `frames/` | The frame loop's first 48 steps, and the joined checks' polls (`d1ecedc`), with the checks in thread mode on `d6fe523` and on `BUS_EXECUTOR` on `9210fa9`; three boots on each board, and two on 1A38 for the polls |
+| `bus-checks/` | Master's `3d8434f` with the marks, the checks run on `BUS_EXECUTOR`; five boots on each board |
+| `frames/` | The frame loop's first 48 steps, and the joined checks' polls (`76dfe57`), with the checks in thread mode on `a468cee` and on `BUS_EXECUTOR` on `3d8434f`; three boots on each board, and two on 1A38 for the polls |
 
-`summary.txt` is the summary script over all of them. The step runs came before `89ba403`, which
+`summary.txt` is the summary script over all of them. The step runs came before `60d2a46`, which
 logs `main`'s start in µs; in theirs it is in the timer's ticks, 16 to the µs.
 
 Medians in ms:
@@ -123,7 +123,7 @@ at about the same time as before (1,231 ms against 1,238 on 1A38):
 Every check passed in every boot. The magnetometer's took 343 to 346 ms in all ten, 69% of its
 deadline, against 29% before.
 
-The checks on the bus executor. `9210fa9` runs `bring_up` as a task on `BUS_EXECUTOR`, which
+The checks on the bus executor. `3d8434f` runs `bring_up` as a task on `BUS_EXECUTOR`, which
 preempts thread mode, so the self-test's frames no longer hold the checks up. Each check took
 about what it took alone again: the clock's 1.1 ms, the magnetometer's 149, the radio's 2.1.
 The last ended at 1,014 ms instead of 1,231, held by the GNSS module's settle, 1 s from the
@@ -145,7 +145,7 @@ on each board (`frames/summary.txt`):
 | Gap between wakes, median | 9.6 | 15.8 |
 | Gap between wakes, longest | 30.1 | 46.0 |
 
-`66ea3af` then gave the radio's check 200 ms again, as the clock's has. The first frame was
+`29d950c` then gave the radio's check 200 ms again, as the clock's has. The first frame was
 flushed at 779 ms either way. The second, which lights the panel, took 46 ms to step and draw
 instead of 24, so the panel lit at 823 ms instead of 790 on 1A38, and at 814 instead of 781 on
 1C1C. The owner saw no difference in the self-test's frames.

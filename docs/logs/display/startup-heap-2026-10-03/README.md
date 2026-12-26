@@ -8,13 +8,13 @@ draw are logged.
 
 The same two commits were built on three bases:
 
-- **Before**, `fc2847b` (kept as `bench/startup-heap-before`): the identity's title in two
+- **Before**, `5331a0f` (kept as `bench/startup-heap-before`): the identity's title in two
   buffers, and the fault screen's knockout gathering each glyph.
-- **After**, `00db111`: the knockout painting rows as they arrive (`4708868`), the title replayed
-  a glyph at a time from recorded runs (`3a774d1`), and the scatter's damage worked out in one pass
-  (`c933578`).
-- **Rows**, `94d6bcf`: the title's glyphs replayed together a row at a time, since reverted
-  (`c1fda52`).
+- **After**, `2ac03a0`: the knockout painting rows as they arrive (`83ecba9`), the title replayed
+  a glyph at a time from recorded runs (`83b2663`), and the scatter's damage worked out in one pass
+  (`b1eff0a`).
+- **Rows**, `3b84a81`: the title's glyphs replayed together a row at a time, since reverted
+  (`59255ab`).
 
 Each build ran for 240 s on each board, one board at a time, about 17 replays. The figures pool
 charging and not; `tools/startup-handover-summary.py` on the bench branch splits them. "Over" is
@@ -43,7 +43,7 @@ that touches them.
   the decoding, not the order in which the framebuffer's rows are walked. The owner chose to keep
   the recorded title for the 55 KB of heap it saves during the start-up (2026-10-03).
 - **The identity's settled step** takes about 0.2 ms longer. It works out its scatter's marks
-  through the code `c933578` restructured, the only change on its path.
+  through the code `b1eff0a` restructured, the only change on its path.
 - **The clock's step**, where the scatter's damage moved to one pass, and **the card** are
   unchanged.
 

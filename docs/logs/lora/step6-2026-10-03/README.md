@@ -9,7 +9,7 @@ its boot. The boards started as a group of two, `1a38` at id 0 ("Dredge") and `1
 
 ## Leaving
 
-`leave-1a38.log` and `leave-1c1c.log`, on the first build of leaving, before `060efd8`.
+`leave-1a38.log` and `leave-1c1c.log`, on the first build of leaving, before `59ec93b`.
 
 - **Telling the group.** `1c1c` left at 758.6 s: the write took 20 ms, and it sent its gone
   record in its next two slots, at 763.5 s and 808.5 s, then forgot the group. `1a38` took the
@@ -26,7 +26,7 @@ its boot. The boards started as a group of two, `1a38` at id 0 ("Dredge") and `1
 ## Messages
 
 `messages-1a38.log`, `messages-1c1c.log` and `messages-restart-1c1c.log`, on a build of
-the message work before `1a2509f`, without removal.
+the message work before `df57927`, without removal.
 
 - **To the whole group.** `1a38` queued text at 281.8 s; its first message stored the end of
   its first block of sequence numbers (`Sequence(65)`, 29 ms) and went out in its next slot,
@@ -41,7 +41,7 @@ the message work before `1a2509f`, without removal.
 
 ## Removing a member
 
-`remove-1a38.log` and `remove-1c1c.log`, on a build of the removal work before `1a2509f`, which
+`remove-1a38.log` and `remove-1c1c.log`, on a build of the removal work before `df57927`, which
 still sent the removal notice before the switch. With two boards, `1a38` first enrols a
 phantom, a member no device stands behind (`pair-inject phantom`), so that `1c1c` is a member
 left to tell when `1a38` removes it.
@@ -63,12 +63,12 @@ left to tell when `1a38` removes it.
 - **The old key dropped.** `1c1c` heard `1a38` on the new key and dropped the old one at
   839.4 s, `1a38` at 1010.1 s. Each stored the removal's state at each step: pending, one old
   key, none.
-- **The removal notice** went to the phantom before the switch on this build. `1a2509f` sends
+- **The removal notice** went to the phantom before the switch on this build. `df57927` sends
   it only after the switch (see below).
 
 ## Removing a member, cleanly
 
-`remove-again-1a38.log` and `remove-again-1c1c.log`, on `1a2509f`, which sends the removal
+`remove-again-1a38.log` and `remove-again-1c1c.log`, on `df57927`, which sends the removal
 notice after the switch. Both boards restarted with the group at generation 1, and `1a38`
 enrolled a second phantom, which took id 2, the id the first one's gone record held.
 
@@ -114,7 +114,7 @@ The same logs, from 878 s on `1c1c`, after it left its old group and paired agai
 
 ## After the review
 
-`fixes-1a38.log`, `fixes-restart-1a38.log` and `fixes-1c1c.log`, on `0cfb166`, which closes
+`fixes-1a38.log`, `fixes-restart-1a38.log` and `fixes-1c1c.log`, on `da9f280`, which closes
 the gaps a review of step 6 found. `1c1c` left the group it had kept by declining, and `1a38`
 added it again at its old id (`returning: true`).
 
@@ -191,7 +191,7 @@ learned of the removal late.
 
 ## Declining after a switch both boards made
 
-`final-1a38.log`, `final-1c1c.log` and `final-restart-1c1c.log`, on the build of `14b8402`.
+`final-1a38.log`, `final-1c1c.log` and `final-restart-1c1c.log`, on the build of `2cb0da9`.
 `1c1c` first left the group it had kept by declining, and paired again at id 1
 (`returning: true`).
 

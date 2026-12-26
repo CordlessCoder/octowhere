@@ -1,7 +1,7 @@
 # Our peripheral drivers against crates.io (2026-10-06)
 
 The firmware's own drivers compared with the crates.io drivers for the same chips, at master
-`8e44764`. Out of scope: SX127x and TCA9554 (forks we keep), and QMI8658 (`ph-qmi8658`, from
+`db58077`. Out of scope: SX127x and TCA9554 (forks we keep), and QMI8658 (`ph-qmi8658`, from
 crates.io already). The candidates were downloaded and read, never built or run. Line citations
 point into each crate's published source.
 
@@ -69,7 +69,7 @@ The firmware uses:
 - `power_off`: interrupts disabled and cleared, then REG10 bit 0.
 
 What the board taught:
-- The chip answers 0x4A. This is inferred from a check that has passed since `630e870`.
+- The chip answers 0x4A. This is inferred from a check that has passed since `b014418`.
 - Interrupts are disabled and cleared before soft power-off, because IRQ low can power the board back on.
 - REG10 bit 3 is never written, since PWROK drives CHIP_PU.
 - TS stays off, because there is no thermistor.

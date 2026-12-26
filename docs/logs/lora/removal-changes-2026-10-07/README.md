@@ -1,11 +1,11 @@
 # A removal with the 2026-10-07 changes, in the simulator
 
-The removal changes the owner chose on 2026-10-07, as built on master (`ae5cad7` to `1ee970c`):
+The removal changes the owner chose on 2026-10-07, as built on master (`a9ba0d9` to `d97c159`):
 no acknowledgements of key messages, a message never sent ahead of one sent again, a catch-up
 drawn within 5 s, no rest after the remover's own key messages, and a message sent again once.
 Every node holds a fix that stays put. Nothing here ran on a board.
 
-Every run is `octowhere-sim` on `bench/removal-changes` (`3f99dd5`), master with the step 7 and
+Every run is `octowhere-sim` on `bench/removal-changes` (`d2eb2f6`), master with the step 7 and
 review benches carried over and their switches defaulting to the firmware. The test is
 `crates/octowhere-sim/tests/relay_cost.rs`, whose header has the command, and
 `tools/relay-removal.py` and `tools/removal-cutoff.py` there print the tables. The shapes are

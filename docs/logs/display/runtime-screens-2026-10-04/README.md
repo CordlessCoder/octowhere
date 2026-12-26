@@ -22,9 +22,9 @@ are in milliseconds; the heap peak is the internal heap's, sampled at each draw.
 
 | File | What it is |
 | --- | --- |
-| `before.txt`, `before-phases.txt` | A whole run at `a54b8eb`, before the changes below. Every phase showed the screen it is named for. |
-| `after.txt`, `after-phases.txt` | A run at `981a6c6`. From `inbox` on, the pager had moved to the compass, so those phases are not the screens named; the rest are. |
-| `member-face-items-before.txt`, `-after.txt` | The member face's full draws by kind of item, before `80ac3cd` and after `0cc1cd0` |
+| `before.txt`, `before-phases.txt` | A whole run at `3cc88d8`, before the changes below. Every phase showed the screen it is named for. |
+| `after.txt`, `after-phases.txt` | A run at `2c4a5ea`. From `inbox` on, the pager had moved to the compass, so those phases are not the screens named; the rest are. |
+| `member-face-items-before.txt`, `-after.txt` | The member face's full draws by kind of item, before `71604ad` and after `f1586fb` |
 
 What the runs showed:
 
@@ -35,17 +35,17 @@ What the runs showed:
 - The member face drew a full frame in 315 ms without a fix of its own and in about 123 ms
   with one, so a page swipe into it ran at about three frames a second. The coordinates
   card's outline, drawn as a path, took 205 ms of the 315: a path scanned the whole
-  rectangle inside it. Four fills draw the same pixels (`80ac3cd`). Each arc of the ring took
+  rectangle inside it. Four fills draw the same pixels (`71604ad`). Each arc of the ring took
   27 to 29 ms, with an angle found at every pixel though only the arc's ends need one
-  (`80ac3cd`), and the grid's lines 52 to 54 ms, with a square root and a division at every
-  pixel (`0cc1cd0`). The face now draws
+  (`71604ad`), and the grid's lines 52 to 54 ms, with a square root and a division at every
+  pixel (`f1586fb`). The face now draws
   a full frame in 82 to 88 ms without a fix and 89 to 99 ms with one: the grid 35 to 40 ms,
   the arcs 16 to 30 ms, the text 12 to 17 ms. Renders before and after match but for 4 pixels
   in seven member-face renders, by at most 8 of 255.
 - The frame loop stepped without waiting while the charging gauge or the drawer's halftone
   moved, though neither changes faster than the panel shows frames: about 400 passes a second
   on the clock face while charging, which took about half of core 0, and 137 a second with
-  the drawer at rest, at 4.5 ms each. Stepped once a panel frame (`981a6c6`), the clock face
+  the drawer at rest, at 4.5 ms each. Stepped once a panel frame (`2c4a5ea`), the clock face
   makes 51 passes a second and the drawer 44. They drew 93 and 219 frames over the phase,
   against 94 and 257 before.
 - The internal heap's peak was 119,936 bytes of 196,608, with the drawer open while messages

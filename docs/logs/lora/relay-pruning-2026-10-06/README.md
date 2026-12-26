@@ -9,7 +9,7 @@ packet does. The 2026-10-07 review of the protocol on contention measured with f
 removal in the spread-out groups took 16 to 21 minutes at the median, and a single message in
 `grid2x8` 97 s against 2.7.
 
-Every run is `octowhere-sim` at `8bded71` on `bench/relay-pruning`, each node the firmware's
+Every run is `octowhere-sim` at `3792cc1` on `bench/relay-pruning`, each node the firmware's
 own node on virtual time, four seeds a shape. The test is `crates/octowhere-sim/tests/relay_cost.rs`
 there, and its header has the command; the table scripts are that branch's `tools/relay-*.py`.
 

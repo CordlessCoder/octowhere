@@ -1,8 +1,8 @@
 # Settings draw on the target, 2026-09-26
 
 The S1 overview and D3 inner screens were measured on the ESP32-S3 at 240 MHz. The source is
-`bench/settings-draw` at `51e7c2e`, based on `d856420`, with the settings implementation
-snapshot at `691cf6c`. The feature is `settings-draw-bench`; ordinary builds leave it off.
+`bench/settings-draw` at `9b2b307`, based on `53efecb`, with the settings implementation
+snapshot at `43d88b6`. The feature is `settings-draw-bench`; ordinary builds leave it off.
 The raw defmt capture is [settings-draw-2026-09-26.log](settings-draw-2026-09-26.log).
 
 Each case draws the same settled state 120 times into alternating PSRAM framebuffers while core 1

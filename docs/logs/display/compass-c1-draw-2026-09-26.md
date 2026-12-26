@@ -1,9 +1,9 @@
 # C1 compass draw on the target, 2026-09-26
 
 The C1 compass was measured on the ESP32-S3 at 240 MHz. The source is
-`bench/compass-c1` at `99f3624`, based on committed master `b0e1bef`. Commit
-`dd701be` carries the C1 source snapshot; `fbbf6fd` adds the feature-gated
-measurement, and `99f3624` primes both framebuffers before the partial-draw
+`bench/compass-c1` at `4ad2b2b`, based on committed master `ef31a91`. Commit
+`6201abe` carries the C1 source snapshot; `a777d69` adds the feature-gated
+measurement, and `4ad2b2b` primes both framebuffers before the partial-draw
 case. The raw defmt capture is
 [compass-c1-draw-2026-09-26.log](compass-c1-draw-2026-09-26.log).
 

@@ -5,7 +5,7 @@ contends for the channel, and whether a message lost on a chain's last hop needs
 its own without it. Measured on master after the removal changes, every node holding a fix.
 Nothing here ran on a board.
 
-Every run is `octowhere-sim` on `bench/removal-changes` (`70a0265`). `relay_cost.rs` takes
+Every run is `octowhere-sim` on `bench/removal-changes` (`8354135`). `relay_cost.rs` takes
 `RELAY_COST_ROTATION`, as `table::BENCH_ROTATION` reads it: `0` the firmware's rotation, `1`
 none, and `4` and `6` at most two and four entries of it a packet. `RELAY_COST_FOLLOW_UP=n`
 follows a packet that carried messages to a neighbour expected to pass nothing on with another
@@ -23,7 +23,7 @@ the review's flood files have them.
 | `floods/flood-*.jsonl` | one group message on all seventeen shapes, four seeds, the same settings |
 | `built8-rot1.jsonl`, `built8-rot6.jsonl` | the removal set of `docs/logs/lora/removal-changes-2026-10-07/` without the rotation, and capped at four |
 | `built8-rot1-x2.jsonl`, `-x4` | without the rotation, the switch two and four rounds further off |
-| `built-final8.jsonl` | the removal set on master as built at `26c7f41`, with both decisions below, on `bench/removal-changes` at `fc33f8e` |
+| `built-final8.jsonl` | the removal set on master as built at `705b02c`, with both decisions below, on `bench/removal-changes` at `64160c3` |
 
 What the runs showed:
 
@@ -52,9 +52,9 @@ What the runs showed:
   worst group switched after the group, over eight seeds, and none was cut off for more than
   135 s.
 
-The owner decided on 2026-10-07: drop the rotation (`2d83a3c`), build no last-hop repair, and
+The owner decided on 2026-10-07: drop the rotation (`0f37d35`), build no last-hop repair, and
 add four rounds to the switch only when a remaining member is not the remover's neighbour
-(`26c7f41`). As built, a single message on every shape matched the benched runs without the
+(`705b02c`). As built, a single message on every shape matched the benched runs without the
 rotation exactly. A removal (`built-final8.jsonl`): 32 in reach had every key message within
 15 s, the switch still 5¼ minutes off; the spread-out groups took 265 to 410 s at the median
 with the switch 8¼ minutes off, and at most 13 members in one group, over eight seeds,

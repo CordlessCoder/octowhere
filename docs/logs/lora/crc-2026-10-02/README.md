@@ -8,10 +8,10 @@ read them, two at a time, after `xz -dk`.
 
 | Run | Bench | Sync word | Power | 24 hears 28 | 28 hears 24 |
 | --- | --- | --- | --- | --- | --- |
-| 1, bytes | `a74bcff` | `0x12` | +17 dBm | 7 CRC errors of 1,348 | 5 of 1,278 |
-| 2, channel monitor | `964ebfb` | `0x6C` | +17 dBm | 11 of 1,384 | 0 of 1,382 |
-| 3, sender's activity | `151432b` | `0x6C` | +17 dBm | 18 of 1,339 | 0 of 1,336 |
-| 4, low power | `5eb74b0` | `0x6C` | +2 dBm | 0 of 1,339 | 0 of 1,336 |
+| 1, bytes | `924a212` | `0x12` | +17 dBm | 7 CRC errors of 1,348 | 5 of 1,278 |
+| 2, channel monitor | `94f339a` | `0x6C` | +17 dBm | 11 of 1,384 | 0 of 1,382 |
+| 3, sender's activity | `c175b52` | `0x6C` | +17 dBm | 18 of 1,339 | 0 of 1,336 |
+| 4, low power | `05d0250` | `0x6C` | +2 dBm | 0 of 1,339 | 0 of 1,336 |
 
 - At +17 dBm the packets arrive at about -21 dBm. A failing packet arrives as strong as the rest
   but with its SNR down from about 6.8 to 3 dB, 1 to 20 bits flipped across several 5-symbol

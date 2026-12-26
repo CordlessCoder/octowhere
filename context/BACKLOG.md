@@ -51,7 +51,7 @@ until the feature set is complete, because profiling an incomplete firmware pric
 - Simulate several boards on the host, the next step (owner, 2026-10-03). The plan is the
   owner's doc "Simulating several boards"
   (https://claude.ai/code/artifact/a4ba14e7-4007-415c-ad9c-e42dd61cc83b); its essentials:
-  - Step 1, seams, is built (2026-10-04, `471e8f7` on). The node is `octowhere-node`'s `Mesh`,
+  - Step 1, seams, is built (2026-10-04, `f4df4e0` on). The node is `octowhere-node`'s `Mesh`,
     behind the crate's nightly `run` feature, generic over a `Radio`, a `Time`, a `Random`
     source, a `Device` (the fix, GPS and RTC time, and the screens it publishes its view to), a
     `GroupStore` whose writes can fail, a source of `Commands`, and the allocator its two large
@@ -73,7 +73,7 @@ until the feature set is complete, because profiling an incomplete firmware pric
     seed, members enrolled while records are asked for, the two missed switches, a removal
     declined after its switch and kept across a restart, a restart mid-removal, and pairing a
     device in. The pairing scenario found the pairing loop spinning once its write was saved
-    (fixed in `8b312ef`). Then rival removals: in reach, through a relay, in two parts apart
+    (fixed in `93f18b8`). Then rival removals: in reach, through a relay, in two parts apart
     that each switch before they meet, and a restart before the losing remover removes again.
     Parts apart never settled on one key, in none of 30 seeds; they settle in all of 60 now,
     28 to 69 minutes after they meet. The fixes and the owner's choices of 2026-10-04 are in
@@ -92,13 +92,13 @@ until the feature set is complete, because profiling an incomplete firmware pric
   - Board tests stay for RF (CRC overload up close), the radio's DIO0 quirk, I2C bus contention
     and slot latency, interrupt timing, flash stalls, and the GNSS module sticking.
 - The design agent's 2026-10-04 hand-off, which the owner approved, is built (2026-10-04, up
-  to `9d7311d`): `octowhere-mesh-runtime-handoff-2026-10-04/` (local, like the design files;
+  to `a4b5c5f`): `octowhere-mesh-runtime-handoff-2026-10-04/` (local, like the design files;
   start at its `IMPLEMENTATION-HANDOFF.md`). It answers the round the owner handed off on
   2026-10-03 (`design/handoffs/MESH-FEATURES-ROUND-BRIEF-2026-10-03.md`). What it asked back
   went to the design agent as `context/design-captures-2026-10-04.7z` (local, ignored by git),
   and the 2026-10-05 hand-off answered part of it. What is left of each part is under it, in
   its section 7's order:
-  - Events, done (`66dc772`): the drawer, its details and management, dismissal, toasts that
+  - Events, done (`c174e3d`): the drawer, its details and management, dismissal, toasts that
     wake a resting screen, the unread arc, and the GNSS module's health from its task
     (`SCREEN-DESIGN-BRIEF.md`, "Events as built"; on a board in
     `docs/logs/display/events-2026-10-04/`).
@@ -107,10 +107,10 @@ until the feature set is complete, because profiling an incomplete firmware pric
     nodes merged (`SCREEN-DESIGN-BRIEF.md`, "Member face as built"; on a board in
     `docs/logs/display/members-2026-10-04/`, with `fix-inject` standing in for fixes). Open:
     - Turning the face redraws it whole each degree, 82 to 99 ms a draw on a board after
-      `80ac3cd` and `0cc1cd0` (it was 315 ms without a fix of its own): the grid 35 to 40 ms,
+      `71604ad` and `f1586fb` (it was 315 ms without a fix of its own): the grid 35 to 40 ms,
       the ring's arcs 16 to 30 ms, the text 12 to 17 ms
       (`docs/logs/display/runtime-screens-2026-10-04/`). The strokes have since come to measure
-      only the pixels they can cover (`2f7559b`, 2026-12-25), for the grid 9,600 a draw against
+      only the pixels they can cover (`294c551`, 2026-12-25), for the grid 9,600 a draw against
       26,800. On the host the grid took 0.07 ms against 0.28 and the whole draw a little over
       half; no board has timed it. To: run `bench/member-face-draw` (`member-face-bench`), which
       logs the old strokes and the new beside each other, then judge the turn with a calibrated
@@ -148,15 +148,15 @@ until the feature set is complete, because profiling an incomplete firmware pric
     - The plain image grew 54,432 bytes over messages and removals, to 1,835,136. Check whether
       it crossed into padding before blaming the code ("Binary size" in `AGENTS.md`).
   - The consistency rules and the cost on a board, done (2026-10-04): the drawer's buttons take
-    taps over 40 px (`a54b8eb`); the member face draws a full frame in under 100 ms, from 315
-    without a fix and 123 with one (`80ac3cd`,
-    `0cc1cd0`); the charging gauge and the drawer's halftone step once a panel frame, where they
-    kept the frame loop stepping without a wait (`981a6c6`); the costs and the heap in
+    taps over 40 px (`3cc88d8`); the member face draws a full frame in under 100 ms, from 315
+    without a fix and 123 with one (`71604ad`,
+    `f1586fb`); the charging gauge and the drawer's halftone step once a panel frame, where they
+    kept the frame loop stepping without a wait (`2c4a5ea`); the costs and the heap in
     `docs/logs/display/runtime-screens-2026-10-04/`.
   BOOT and outlined text stay deferred (the hand-off). Not the design agent's: the rule that
   settles rival removals, now the lower remover's id (owner, 2026-10-04; `LORA-PROTOCOL.md`,
   "Two at once").
-- Shorten settings saves further, if the remaining pause shows. Since `bde7924` each write is
+- Shorten settings saves further, if the remaining pause shows. Since `c1487ea` each write is
   programmed rather than rewriting its sector, and a save holds the display core for about
   23 ms at the median, 85 ms at most, from 272 and 2,011 ms (`bench/settings-save`,
   2026-10-01). Erases are nearly all of it: 1 to 7 a save, about 11 ms each. Holding the core
@@ -173,7 +173,7 @@ until the feature set is complete, because profiling an incomplete firmware pric
   call overhead rather than memory, on every screen. Since the multi-field scatter, the
   step also tracks each mark's kind and tests the glass per point, and its settled median
   rose from 1.84 to 2.28 ms; testing the glass as a column range per row and reusing the
-  static lower field's work are the candidates. `c933578` dropped its two small allocations a
+  static lower field's work are the candidates. `b1eff0a` dropped its two small allocations a
   call.
   For the draw, drawing from the step's shown bitset or walking the damage's spans per grid
   row would replace the per-point `Clip::visible`. The clear could skip undamaged rows or
@@ -188,7 +188,7 @@ until the feature set is complete, because profiling an incomplete firmware pric
     word, or eight bytes of coverage at a time each beat the pixel-at-a-time write alone on
     the device and lost to it in the frame, for a reason not found. Without the writes, the
     name and the line still took about 3.7 and 3.2 ms beyond rasterizing: turning the raster
-    into coverage rows, gathering and combining them. `4708868` paints each row as it
+    into coverage rows, gathering and combining them. `83ecba9` paints each row as it
     arrives instead of gathering it, and these figures predate it. Damaging only the band
     and the hatch, the only parts that change between frames, is the other lever.
     `bench/fault-draw` times each part (`fault-draw-bench`), and at start-up the row write
@@ -212,7 +212,7 @@ until the feature set is complete, because profiling an incomplete firmware pric
   pointer: that crash-looped the board. esp-hal keeps a guard word 60 bytes above the end
   (`__stack_chk_guard`), and from `esp_hal::init` on a write to it is an exception, which is the
   likely cause. `bench/stack-watermark` starts above it.
-- Speed up the identity's title (owner, 2026-10-03). Since `3a774d1` the title is kept as
+- Speed up the identity's title (owner, 2026-10-03). Since `83b2663` the title is kept as
   recorded runs of coverage (`chrome::Recording`, `TITLE_BYTES` in `ui/identity.rs`) rather than
   two buffers, which saves 55 KB of the start-up's heap, and the owner chose to keep that. But
   the runs are decoded on every frame that draws the title, and the identity's opening, frames 0
@@ -286,13 +286,13 @@ until the feature set is complete, because profiling an incomplete firmware pric
 - Try the `esp-hal-1.3` branch on a board, and measure light sleep there. It mends light sleep's
   high floor and its deadlock (`POWER-INVESTIGATION.md`, "What esp-hal 1.3.0 changes").
 - Close what the 2026-10-03 security review of the mesh left open. It found seven defects,
-  confirmed by host tests, and the fixes since are in the history from `0999a8a` to `6750e8d`.
+  confirmed by host tests, and the fixes since are in the history from `1ad7ae7` to `c768d4c`.
   The three left after those were staged in `crates/octowhere-sim/tests/security.rs`, each
   beside a control without the fault, and fixed on the owner's choices of 2026-10-04: a clock
-  started without UTC ranks below any started from it (`1b20686`); a node whose RTC holds the
+  started without UTC ranks below any started from it (`aff7e06`); a node whose RTC holds the
   time refuses a timebase more than 5 minutes off it, and a large move waits for a second
-  packet that agrees (`fb96de6`); and only a member's signed word ends the wait for it, with
-  catch-ups paced rather than capped and refused for a packet far from the clock (`46d0656`).
+  packet that agrees (`4d258c0`); and only a member's signed word ends the wait for it, with
+  catch-ups paced rather than capped and refused for a packet far from the clock (`cf24b69`).
   The protocol has each. What is left of them:
   - A replay of two recorded packets still moves a clock, within 5 minutes where the node's
     RTC holds the time and anywhere where it does not. Jamming does more harm.
@@ -307,8 +307,8 @@ until the feature set is complete, because profiling an incomplete firmware pric
   [`ui-firmware-review/README.md`](ui-firmware-review/README.md): 112 findings, with the ones to
   take first. Its eight bugs are fixed (2026-10-04), and the rest state machine, the giant-glyph
   bound and most of the dead code (2026-10-05); the README lists what is left of those.
-- Left by the mesh and node clean-up of 2026-10-05 (`0a25c3d` to `3a9d42e`; its plan is in git
-  at `55167be`), for whenever the code is touched anyway: `Group` mixes replicated data with
+- Left by the mesh and node clean-up of 2026-10-05 (`7c3f5b0` to `45c1bda`; its plan is in git
+  at `f978e56`), for whenever the code is touched anyway: `Group` mixes replicated data with
   send bookkeeping; positional bools (`Message::private` takes eight arguments) and `Clock`'s
   `(i64, i64)` tuples; mixed byte orders (do not churn; pick one for new formats);
   `seal`/`open` and `seal_bound`/`open_bound` could be one pair. Once, in its board run
@@ -435,26 +435,26 @@ until the feature set is complete, because profiling an incomplete firmware pric
     with `bench/crowded-screens` (`docs/logs/display/crowded-screens-2026-10-08/`). Turning,
     the crowded face redraws whole in 111 ms at the median, with a 24 ms step, against 82 to
     99 ms with one other member. The member face is no longer built under the open drawer
-    (`cbd6451`), which took a step scrolling the events from 36.3 to 24.5 ms at the median
+    (`2696e7f`), which took a step scrolling the events from 36.3 to 24.5 ms at the median
     where it changed the panel, and from 20.5 to 8.5 ms where it did not. Nor does the face
-    count as showing there (`3e21df5`), so the motion task samples slowly under the drawer.
+    count as showing there (`3d64a5f`), so the motion task samples slowly under the drawer.
     The drawer then steps the same over the member face and the clock face. Open:
-    - The breathing scatter steps the stage only when its breath changes (`f2c2cd5`), and the
-      charging gauge only while the clock face shows (`1e55502`). The scatter's damage comes
-      from the levels at which its marks change (`39e72d1`), the clock face is laid out again
-      only when more than its breath changes (`aa09532`), and a list keeps the boxes its scatter
-      keeps clear of (`e38e9c3`). A breath step that changes nothing takes 2.1 ms at rest on the
+    - The breathing scatter steps the stage only when its breath changes (`5a53d64`), and the
+      charging gauge only while the clock face shows (`92fd14f`). The scatter's damage comes
+      from the levels at which its marks change (`46d7d1f`), the clock face is laid out again
+      only when more than its breath changes (`45c912c`), and a list keeps the boxes its scatter
+      keeps clear of (`79201c4`). A breath step that changes nothing takes 2.1 ms at rest on the
       clock face and 4.1 in the still drawer, against 8.3 and 9.8, and stepping takes 53 and
       101 ms of each second. A mark changes at 21 of the 64 breath levels on the clock face and
       at 45 in the drawer, so stepping only at those would leave about 4 breath steps a second
       on the clock face and 9 in the drawer, of about 13. While the drawer's list moves, its
       scatter's damage comes from the points its moved clear boxes cover, and the list keeps
-      every item's bounds (`929400a`, `a7d8081`): a scrolling step that changed the panel takes
+      every item's bounds (`14b2acc`, `1275fe6`): a scrolling step that changed the panel takes
       about 12 ms at p95, against 26 to 28. While charging, the gauge steps the clock face every
       panel frame; the boards have no battery, so that was not measured.
     - The member face samples motion every 20 ms, and the face is kept while nothing it shows
-      moved (`e81ec08`). The frame loop steps for a sample only when the stage asks for it
-      (`6614789`), so at rest it steps 6.5 times a second, against about 40, for 76 ms of each
+      moved (`ecaa03d`). The frame loop steps for a sample only when the stage asks for it
+      (`687c1e4`), so at rest it steps 6.5 times a second, against about 40, for 76 ms of each
       second, against 129 with each sample stepped and 468 with the face built every step.
       Most steps left build the face again, at about 14 ms. What makes those builds is not yet
       measured: an age ticking, the mesh's view, or the sensor task's snapshot, whose whole

@@ -1,8 +1,8 @@
 # Shuffled slots, refreshing devices and a founder's wait, 2026-10-03
 
 Five runs on the two bench boards, indoors, with no GNSS fix, on firmware built with
-`pair-inject`, `touch-inject` and `rtc-inject`: master `6f21f3a` for the first two runs, and
-with `9c8949e` for the rest. Commands came from `tools/pair-inject.py`, the screens were driven
+`pair-inject`, `touch-inject` and `rtc-inject`: master `f507d28` for the first two runs, and
+with `474801f` for the rest. Commands came from `tools/pair-inject.py`, the screens were driven
 and read back with `tools/touch-inject.py`, and `tools/rtc-inject.py` set the RTCs. The logs are
 named by the hardware address each board printed, and are xz-compressed. Times are each board's
 own, from its boot. `screens.png` is the boards' own framebuffers, in the order below.
@@ -29,7 +29,7 @@ its own root, `1a38` root 0 and `1c1c` root 1, on clocks too far apart to hear e
 - **First try** (`refresh-first-*.log`). A refresh on `1c1c` heard `1a38` 8 s in and took its
   timebase, and reported `heard=0x00000001`. Taking up the timebase ended its sweep, as it ends a
   first sweep, so it stopped listening throughout after 8 s, and its end was shown 20 s late,
-  at the next window. `9c8949e` keeps a refresh's sweep to its end and wakes for it.
+  at the next window. `474801f` keeps a refresh's sweep to its end and wakes for it.
 - **From the lower side** (`refresh-lower-*.log`). A refresh on `1c1c` ran from 146.845 s to
   281.846 s, 135.000 s. It took `1a38`'s timebase at 172.5 s and swept on to its end:
   `heard=0x00000001`, nothing learned.

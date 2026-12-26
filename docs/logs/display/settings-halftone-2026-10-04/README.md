@@ -1,8 +1,8 @@
 # The settings panel's frames with its halftone under the rows, 2026-10-04
 
-`4ef2956` runs the settings panel's halftone under its rows, whose text then blends over the
+`d8b8e8f` runs the settings panel's halftone under its rows, whose text then blends over the
 marks instead of assuming a black background. These runs compare it with the commit before,
-`8225080`, each built with `--features touch-inject,timing-log`. `drive.sh` flashed each build
+`29e4047`, each built with `--features touch-inject,timing-log`. `drive.sh` flashed each build
 to `1a38` and, from 12 s after the boot reports, opened the panel, dragged between its pages six
 times, closed it and opened it again, with the same touches each time. `timing-log` logs each
 frame's step and draw together. `phases.py` splits the drive by time into the panel opening, the

@@ -8,8 +8,8 @@ at id 0, `1c1c` at id 1, and a phantom at id 2, a member no device stands behind
 
 ## Booting with a stored signed group
 
-On the build of `00db111`, both boards booted with that group and played the start-up through,
-where the build of `6750e8d` had panicked 5.44 s after boot. Each held 61,400 bytes of the
+On the build of `2ac03a0`, both boards booted with that group and played the start-up through,
+where the build of `c768d4c` had panicked 5.44 s after boot. Each held 61,400 bytes of the
 internal heap once its parts were up, the glyph raster's 35,436 among them. Their RTCs had lost
 the time while the boards were unplugged (`rtc-1a38.log`, `rtc-1c1c.log`), and
 `tools/rtc-inject.py` set it on both before the run. Without a time, a node roots its clock near
@@ -47,9 +47,9 @@ boards kept generation 0's key and sent a packet under it in their sweep rounds,
 The cause was in `Rekey::switch`. Each old key waits for the members not yet heard on a newer
 one. When `1a38` switched to generation 1, the phantom at id 3 was still a member, so generation
 0's key waited for ids 1 and 3. The switch to generation 2 removed id 3 but left its place in that
-wait, and a removed member is never heard again. `d6b9389` drops a removed member from every old
+wait, and a removed member is never heard again. `0b2dcf3` drops a removed member from every old
 key's wait at the switch that removes it, and from what was stored when the mesh starts.
 
-`fix-1a38.log` and `fix-1c1c.log`, on the build of `d6b9389`: both boards booted at generation 2
+`fix-1a38.log` and `fix-1c1c.log`, on the build of `0b2dcf3`: both boards booted at generation 2
 holding no old key (`old keys=0`). Over 14 minutes they heard each other and passed through five
 sweep rounds between them, and neither sent under an old key.

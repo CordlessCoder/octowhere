@@ -8,15 +8,15 @@ its own board's restart, and 1C:1C's clock started about 8 s after 1A:38's.
 
 | Log | What it holds |
 | --- | --- |
-| `busy-1a38.log`, `busy-1c1c.log` | `5e9ecd0`: every channel check found the channel busy, and neither board sent |
+| `busy-1a38.log`, `busy-1c1c.log` | `44e031b`: every channel check found the channel busy, and neither board sent |
 | `busy-status-1a38.log` | The same on 1A:38, with each check's `DIO0`, interrupt flags, modem status, RSSI and mode (`[DIAG]`) |
-| `1a38.log`, `1c1c.log` | `23ff8d9`'s check, with the `[DIAG]` lines: the boards meet, a private and a group message, a phantom's removal |
+| `1a38.log`, `1c1c.log` | `4c1bd51`'s check, with the `[DIAG]` lines: the boards meet, a private and a group message, a phantom's removal |
 
 What the runs showed:
 
-- At `5e9ecd0` the modem status read `0x04` at every check, RX on-going, with nothing on the
+- At `44e031b` the modem status read `0x04` at every check, RX on-going, with nothing on the
   air: that bit holds throughout continuous receive. Every check backed off, about 490 times
-  on each board in four minutes, and no packet went. `23ff8d9` takes only a preamble detected,
+  on each board in four minutes, and no packet went. `4c1bd51` takes only a preamble detected,
   the modem synchronised or a header read as a packet under way.
 - With that, each board sent its first packet as its first sweep ended, 137 s after booting,
   and 1C:1C took 1A:38's clock from it. Idle, the status read `0x04` or `0x24`, the second

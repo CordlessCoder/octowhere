@@ -7,15 +7,15 @@ hardware addresses. `1a38` joined each time and `1c1c` added. The logs are xz-co
 
 | Run | Firmware | What happened |
 | --- | --- | --- |
-| 1, FIFO limit | `9ffc064` with frame logging | Discovery, keys and code went through; the 173-byte part never left `1c1c` |
-| 2, paired | `5e34e0d` | A group founded, the joining device stored and confirmed, the mesh running under the group's key |
-| 3, restart and rename | `5e34e0d` | `1a38` restarted in the group; its new name reached `1c1c` through a member record |
-| 4, member writes, returning | `822177f` | A rename stored as one member's key; leave and rejoin as a returning device; a reported mismatch; a last pairing that leaves both in the group |
+| 1, FIFO limit | `b7f2795` with frame logging | Discovery, keys and code went through; the 173-byte part never left `1c1c` |
+| 2, paired | `732e3c6` | A group founded, the joining device stored and confirmed, the mesh running under the group's key |
+| 3, restart and rename | `732e3c6` | `1a38` restarted in the group; its new name reached `1c1c` through a member record |
+| 4, member writes, returning | `1e10b96` | A rename stored as one member's key; leave and rejoin as a returning device; a reported mismatch; a last pairing that leaves both in the group |
 
 - **The FIFO limit.** The radio driver without its `half_duplex` feature splits the radio's FIFO
   between transmit and receive and refuses a packet over 128 bytes. Loading the part failed every
   second for 30 s, with nothing logged, and `1c1c` ended with the outcome unknown while `1a38`
-  waited. The fix (`5e34e0d`) gives a packet the whole 256 bytes, and a failed load now warns.
+  waited. The fix (`732e3c6`) gives a packet the whole 256 bytes, and a failed load now warns.
   The mesh's own packets would have met the same limit at four positions beside a member
   record, or ten without one.
 - **Discovery and the code.** `1c1c` heard `1a38`'s announcement within 2 s every time. The
@@ -36,7 +36,7 @@ hardware addresses. `1a38` joined each time and `1c1c` added. The logs are xz-co
   | What was stored | Time |
   | --- | --- |
   | The whole group at the end of a pairing | 16 to 123 ms |
-  | The whole group for one renamed member, before `822177f` | 96 and 179 ms |
+  | The whole group for one renamed member, before `1e10b96` | 96 and 179 ms |
   | One member's record, after it | 21 ms |
   | The device's name | 35 and 57 ms |
   | Leaving the group | 31 and 235 ms |

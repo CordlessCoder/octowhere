@@ -1,7 +1,7 @@
-# Firmware review at b8ab7ca
+# Firmware review at 57a0c86
 
 Partition: `firmware/src/` (all), `firmware/Cargo.toml`, `host-tests/`, `crates/octowhere-peripherals`,
-`crates/octowhere-motion`. Paths are relative to the worktree at `b8ab7ca`, line numbers at that commit.
+`crates/octowhere-motion`. Paths are relative to the worktree at `57a0c86`, line numbers at that commit.
 
 Not re-reported: steps 12 and 13 of `MESH-CLEANUP-PLAN.md` (the group header's and slots' flash
 encoding in `settings.rs`), step 4's `MESH_VERSION` comment, and step 6's `1 << id` sites in
@@ -314,7 +314,7 @@ bugs were reproduced with throwaway host programs outside both checkouts
 - Category: Work and stack
 - Weight: high
 - What: The frame loop runs inside async_main's task poll, so that poll's frame sits under every step and draw. The frame is 15,920 bytes. The frame loop's own poll adds 4,976 and `Stage::advance` 3,472, and a `BUS_EXECUTOR` task preempts on top of that (the radio task's poll is 15,824). The poll includes boot-only code inlined into it: the partition-table read and its MD5 check, the ekv mount and loads, the identity's SHA-512, `queue_group_write` and `blank_view`. Their buffers are boot locals that a non-inlined callee would release on return: the 3,072-byte partition table, and 32 `Option<Slot>` of at least the 127 bytes of a member record's fields each, over 4 KB. What share of the 15,920 bytes they take was not measured.
-- Evidence: From the release build at b8ab7ca, with the plan's frame listing:
+- Evidence: From the release build at 57a0c86, with the plan's frame listing:
   ```text
   15920  420b2540 <<embassy_executor::raw::TaskStorage<octowhere::__async_main_task::...>>::poll>   entry a1, 0x3e30
   15824  42113578 <<...TaskStorage<octowhere::__radio_task_task::...>>::poll>

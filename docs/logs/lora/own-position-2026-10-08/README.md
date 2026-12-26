@@ -10,10 +10,10 @@ stamped a second after the second its packet started in. A packet carries no ent
 its own base timestamp, so the position was left out. A real fix cannot do this: its stamp is
 set at the sighting that moves the mesh's clock to that second.
 
-Board 1C:1C ran `bench/own-position`, master at `60ffb36` with one log line per sent packet
+Board 1C:1C ran `bench/own-position`, master at `7e8a4e4` with one log line per sent packet
 giving its own position's stamp, the packet's base and whether the position went in, built with
-`pair-inject`, `fix-inject` and `rtc-inject`. `fe86be6` is the build before the fix, `fdcd845`
-the build with it, which stamps a stand-in fix with the mesh's own second. 1A:38 ran `de04556`
+`pair-inject`, `fix-inject` and `rtc-inject`. `aa8d887` is the build before the fix, `6cafc77`
+the build with it, which stamps a stand-in fix with the mesh's own second. 1A:38 ran `a0745c9`
 and only listened. `tools/rtc-inject.py now` set 1C:1C's RTC and `tools/fix-inject.py --mesh`
 gave it a fix. The fix moved 50 m and back every 40 s, so that the board had news for a packet
 each round. Turning the fix off and on again pinned the offset afresh, at another point in the
@@ -21,8 +21,8 @@ RTC's second; each such phase is counted apart.
 
 | Log | What it holds |
 | --- | --- |
-| `before-1c1c.log` | `fe86be6`: three phases, re-pinned at 752 s and 1,209 s |
-| `after-1c1c.log` | `fdcd845`: three phases, re-pinned at 211 s and 377 s |
+| `before-1c1c.log` | `aa8d887`: three phases, re-pinned at 752 s and 1,209 s |
+| `after-1c1c.log` | `6cafc77`: three phases, re-pinned at 211 s and 377 s |
 
 What the run showed:
 
@@ -37,4 +37,4 @@ What the run showed:
 - 1C:1C failed the CRC of two packets it received in the first run. Nothing else warned, and
   neither board restarted.
 
-Master stamps the stand-in fix with the mesh's second from `3430b0c` on.
+Master stamps the stand-in fix with the mesh's second from `3eafe12` on.

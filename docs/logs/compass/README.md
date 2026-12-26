@@ -26,7 +26,7 @@ Files:
   and a lot of tilting. Replaying its raw samples since the last recalibration showed the
   min/max z offset 9.7 µT out and a sphere fit 2.6 µT out, against the pose fit.
 - `fusion-…` is with the gyro fusion and sphere-fit calibration, the build committed as
-  `58dec8a`. Its `[COMPASS]` lines include the learned gyro offset.
+  `839cb71`. Its `[COMPASS]` lines include the learned gyro offset.
 - `magnet-…` is with the adaptive calibration. A strong magnet was used to force several bad
   calibrations, each restarted with a tap. Then, with the calibration done at offset
   (9.1, 19.7, 42.1) µT while the magnet was near, the board was turned through every orientation.

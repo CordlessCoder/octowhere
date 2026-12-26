@@ -204,7 +204,7 @@ initialization or peripheral mappings.
 - [`context/HARDWARE-VERIFICATION.md`](context/HARDWARE-VERIFICATION.md) lists open hardware
   questions from static review. They are questions, not confirmed defects.
 - [`context/ui-firmware-review/`](context/ui-firmware-review/README.md) is the 2026-10-04
-  code-quality review of the UI crate and the firmware at `b8ab7ca`: its brief, each
+  code-quality review of the UI crate and the firmware at `57a0c86`: its brief, each
   reviewer's findings, and in the README the bugs verified and the findings to take first.
 - [`context/driver-comparison-2026-10-06.md`](context/driver-comparison-2026-10-06.md) weighs
   the drivers we wrote for the touch controller, PMIC, RTC, magnetometer, panel and GNSS
@@ -352,17 +352,17 @@ and a feature names one. The check rebuilds a temporary manifest with a stable c
 Measure the flash image with `espflash save-image`, not the section totals. `xtensa-esp-elf-size`
 counts bytes that alignment padding absorbs, and the two disagree by a wide margin on this target.
 The image is currently 1,844,992 bytes, 11.78% of the 15,663,104-byte app partition that
-`partitions.csv` gives it (the plain build at `07b449c`; it was 1,841,904 at `06b85db`,
-1,841,408 at `a75dcfe`, which dropped the slots, 1,846,208 at `e1b7176`, 1,840,576 at `def9052`,
-1,840,544 at `da358ab`,
-1,839,344 at `dca8b71`, before
-the scan line's read buffer, 1,845,216 at `4abb8d6`,
-1,847,216 after the mesh clean-up, `3a9d42e`, 1,846,768
-once the firmware moved into `firmware/`, 1,848,064 at `03cc818`, and at `58ea45c` 1,835,136, and
+`partitions.csv` gives it (the plain build at `6cc9087`; it was 1,841,904 at `a5b7a23`,
+1,841,408 at `9d0f999`, which dropped the slots, 1,846,208 at `0d2c723`, 1,840,576 at `a691310`,
+1,840,544 at `96bcb72`,
+1,839,344 at `407e1bf`, before
+the scan line's read buffer, 1,845,216 at `089383e`,
+1,847,216 after the mesh clean-up, `45c1bda`, 1,846,768
+once the firmware moved into `firmware/`, 1,848,064 at `75eef9d`, and at `91b72a4` 1,835,136, and
 1,837,792 with the inject features).
 Since the move, panic locations name the local crates by absolute path, as they always named
 registry crates, so the size moves a little with the checkout's path: a worktree with a longer
-one built 96 bytes more. `b06d686` alone added
+one built 96 bytes more. `860d1f6` alone added
 36.8 KB to it while its functions grew by about 1 KB, so most of that is likely padding the
 image crossed into. Measure from `firmware/` with `espflash save-image --chip esp32s3
 --flash-size 16mb --partition-table partitions.csv <elf> <out>`; without those two options it
@@ -461,7 +461,7 @@ its settled fields with a turning synthetic heading and logs every draw's time
 `bench/flush-shift`, which times flushes on core 1 with no wait for TE, whole and in regions,
 at each pixel shift position, beside the region flush from before pixel shift
 (`flush-shift-bench`, summarised by `tools/flush-shift-summary.py`), on the driver before its
-crate at `f5102d5` and on the crate at `0d3c617` (results in
+crate at `fa55d07` and on the crate at `a4eaf81` (results in
 `docs/logs/display/co5300-crate-2026-10-05/`); and `bench/co5300-controls`, which steps the
 panel through the crate's other controls, 6 s each, and counts TE pulses in each mode
 (`co5300-controls-bench`); and `bench/settings-save`,
@@ -485,7 +485,7 @@ read two nodes' logs; results in `docs/logs/lora/crc-2026-10-02/`. And `bench/jt
 over the USB JTAG with the core running and halted; the result is in `context/BACKLOG.md`. And
 `bench/stack-watermark` paints core 0's stack at boot and logs the deepest it has been used
 every 15 s (`stack-watermark-bench`, with the inject features to drive the boards), on master
-since `6b4cca0`; results under "Memory". And `bench/ui-allocations` counts the stage's heap requests on the host, the
+since `77d644c`; results under "Memory". And `bench/ui-allocations` counts the stage's heap requests on the host, the
 largest, the sizes asked most and the most held at once, through every start-up, on the faces
 and through the settings panel and the screens it opens, counting only the stage's own steps
 and draws (`crates/octowhere-ui/tests/heap_requests.rs`); results in `context/BACKLOG.md`. And
@@ -529,7 +529,7 @@ tracker a stand-in fix once per boot, for a board with no sky, and deletes the s
 boot to clear it after (`reference-position-bench`, `reference-position-forget`); results in
 `docs/logs/gnss/reference-position-2026-10-13/`.
 And `bench/member-face-draw` turns the member
-face with 1, 4 and 31 others placed, drawn by the strokes as they were before `2f7559b` and as they
+face with 1, 4 and 31 others placed, drawn by the strokes as they were before `294c551` and as they
 are, and logs the medians of the whole draw and of each kind of part (`member-face-bench`, which
 needs no fix, compass or second board; `cargo run --release -p octowhere-ui --features face-bench
 --example face_bench` runs it on the host). It has not run on a board. And `bench/power` steps the
@@ -843,8 +843,8 @@ errata workaround, are in [`docs/hardware-notes.md`](docs/hardware-notes.md).
 - The internal heap is 192 KiB, from two `esp_alloc::heap_allocator!` calls in `start`: 64 KiB
   in the RAM the second-stage bootloader frees after boot (`#[esp_hal::ram(reclaimed)]`), and
   128 KiB as a static in `.bss`. Core 0's stack is whatever DRAM `.data` and `.bss` leave,
-  119,556 bytes at `da41826`, 87,788 with the sound, which took 5,768, and 80,580 with the motion, help
-  and crash recovery (`32665db`), and 96,340 since the start-up left the tasks' polls (below);
+  119,556 bytes at `7f1fc4c`, 87,788 with the sound, which took 5,768, and 80,580 with the motion, help
+  and crash recovery (`9ec5130`), and 96,340 since the start-up left the tasks' polls (below);
   `_stack_end_cpu0` and `_stack_start_cpu0` in the ELF give it
   exactly. The tasks' futures are statics, so the stack shrinks as they grow. It was about
   19 KiB with the whole heap in `.bss`, and the clock face overflowed it. The mesh's work took
@@ -860,15 +860,15 @@ errata workaround, are in [`docs/hardware-notes.md`](docs/hardware-notes.md).
   and a pairing's welcome now live on the heap: the radio task's poll takes 11,808 bytes,
   `Mesh::pair` 6,448 and `Mesh::run` 2,608, and the largest frames left are leaves,
   `Group::restore` 6,000, Ed25519's `verify` 5,392 and `Group::clone` 5,136. Painted again at
-  `7311c7c` (2026-10-05), the deepest use was 42,892 bytes of 105,068 after the start-up and
+  `6c0639f` (2026-10-05), the deepest use was 42,892 bytes of 105,068 after the start-up and
   52,472 through a pairing with the group screens drawn, a message each way and a removal, on
   both boards. With the member face, messages
   and removals (2026-10-04) the radio task's poll takes 14,576 bytes and `Stage::advance`
-  3,200, and core 0's stack is 107,068 bytes; after that day's security fixes (`03cc818`) the
-  radio task's poll takes 15,824, and after the mesh clean-up (`3a9d42e`) 16,384, with
-  `async_main`'s 15,840; keeping key messages in flash (`e1b7176`) took them to 14,864 and
-  16,096, and contention (`a75dcfe`) the radio task's to 14,912, and pacing the repairs
-  (`874d599`) to 15,328, and hearing relays as acknowledgements (`07b449c`) to 15,376. The clean-up took a pairing's copy of the group off its receive path,
+  3,200, and core 0's stack is 107,068 bytes; after that day's security fixes (`75eef9d`) the
+  radio task's poll takes 15,824, and after the mesh clean-up (`45c1bda`) 16,384, with
+  `async_main`'s 15,840; keeping key messages in flash (`0d2c723`) took them to 14,864 and
+  16,096, and contention (`9d0f999`) the radio task's to 14,912, and pacing the repairs
+  (`e640912`) to 15,328, and hearing relays as acknowledgements (`6cc9087`) to 15,376. The clean-up took a pairing's copy of the group off its receive path,
   so `Pairing::start_transfer` went from 5,344 to 320.
   A value made in a poll and moved on takes room in that poll's frame and in the task's static
   for as long as the task runs. So the firmware's `start` and the node's `Mesh::started` hold

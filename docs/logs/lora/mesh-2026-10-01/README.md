@@ -1,6 +1,6 @@
 # Two-board mesh run, 2026-10-01
 
-Firmware `e575fa5` (the mesh's first build, with per-round logs) on both boards, indoors on one
+Firmware `eb6d961` (the mesh's first build, with per-round logs) on both boards, indoors on one
 bench, neither with a fix. Node 24 is the board with MAC `44:1b:f6:86:1a:38`; node 28 is
 `44:1b:f6:86:1c:1c`, whose `DIO0` does not reach GPIO44, so it polls the radio's flags 1 ms apart.
 Node 24 was started about 140 s before node 28, so node 28's first sweep would span node 24's
@@ -26,7 +26,7 @@ first floor round. Each log's times are from its own boot.
 - Without a fix neither had a position, so every packet was 30 bytes: the header and the
   neighbours record. Each listed the other.
 - The reported RSSI is not the packets'. At zero SNR and above the driver read the channel's
-  RSSI after the packet had ended, which is the noise; `e8b42af` fixed it. The packets themselves
+  RSSI after the packet had ended, which is the noise; `d07e3b5` fixed it. The packets themselves
   arrive at about -22 to -32 dBm (`../pa-2026-10-01/`).
 - The two CRC errors were 405 s apart, at the same place in the round. Their cause was not looked
   into.

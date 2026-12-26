@@ -1,6 +1,6 @@
 # The removal changes on two boards, 2026-10-07
 
-Boards 1A:38 (id 0, Dredge) and 1C:1C (id 1, Roger Roger) ran master at `de04556`, built with
+Boards 1A:38 (id 0, Dredge) and 1C:1C (id 1, Roger Roger) ran master at `a0745c9`, built with
 `pair-inject`, `fix-inject` and `rtc-inject`: the five removal changes, the hourly airtime
 ledger, the position rotation dropped and the longer lead for members out of reach, none of
 which a board had run before. Their group came back from flash at generation 17. Neither RTC

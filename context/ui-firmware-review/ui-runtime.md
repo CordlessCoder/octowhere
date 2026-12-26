@@ -1,10 +1,10 @@
-# ui-runtime review, base b8ab7ca
+# ui-runtime review, base 57a0c86
 
 Partition: `crates/octowhere-ui/src/ui/stage.rs`, `ui/group/` (all), `ui/drawer/` (all), `ui/events.rs`,
 `ui/members.rs`, `ui/slide.rs`, the tests `stage.rs`, `group.rs`, `drawer.rs`, `members.rs`,
 `messages.rs`, `removals.rs`, `common/mod.rs`, and the render examples `events.rs`, `group.rs`,
 `members.rs`, `messages.rs`, `removals.rs`. Paths below are relative to the worktree
-`/home/me/.claude/jobs/173b5f0c/tmp/review-b8ab7ca`; `ui/` means `crates/octowhere-ui/src/ui/`.
+`/home/me/.claude/jobs/173b5f0c/tmp/review-57a0c86`; `ui/` means `crates/octowhere-ui/src/ui/`.
 
 The four bugs were reproduced on the host. The reproducers live outside both checkouts, in a
 scratch crate that depends on the worktree's `octowhere-ui` by path:

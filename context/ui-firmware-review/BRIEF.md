@@ -7,8 +7,8 @@ has been reviewed for code quality before.
 
 ## Base
 
-- **Commit `b8ab7ca`** (master). Read the code in the worktree checked out there:
-  `/home/me/.claude/jobs/173b5f0c/tmp/review-b8ab7ca`. Cite paths relative to it and line
+- **Commit `57a0c86`** (master). Read the code in the worktree checked out there:
+  `/home/me/.claude/jobs/173b5f0c/tmp/review-57a0c86`. Cite paths relative to it and line
   numbers at that commit.
 - The main checkout (`/home/me/Projects/Rust/octowhere`) is being edited while you work
   (`crates/octowhere-node`). Do not read code from it, and do not run cargo there.
@@ -92,7 +92,7 @@ Each finding, ranked most important first within its category:
 
 ```text
 ### <short title>
-- Where: path:line (at b8ab7ca), and any others
+- Where: path:line (at 57a0c86), and any others
 - Category: one of the above
 - Weight: high | medium | low (how much it costs a reader or a change today)
 - What: one or two sentences, concrete

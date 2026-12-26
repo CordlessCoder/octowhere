@@ -1,10 +1,10 @@
 # Which PA pin the antenna is on, 2026-10-01
 
-`bench/mesh-pa` at `c07e836` (`mesh-pa-bench`), on both boards on one bench, the same two as
+`bench/mesh-pa` at `09d0f9f` (`mesh-pa-bench`), on both boards on one bench, the same two as
 `../mesh-2026-10-01/`. Every round each node sends with the next of four settings and names it in
 the header's slot-phase byte: 0 is `PA_BOOST` at +17 dBm, 1 `PA_BOOST` at +2 dBm, 2 `RFO` at
 +14 dBm, 3 `RFO` at 0 dBm. Packet strength is from `RegPktRssiValue`, as the driver reads it since
-`e8b42af`.
+`d07e3b5`.
 
 | Setting | Node 24 hears 28 | Node 28 hears 24 |
 | --- | --- | --- |

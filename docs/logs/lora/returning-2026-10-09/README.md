@@ -1,6 +1,6 @@
 # A returning device on two boards, 2026-10-09
 
-Both boards ran `96f5050`, which added the welcome's returning byte (version 4 of the pairing
+Both boards ran `5953bf0`, which added the welcome's returning byte (version 4 of the pairing
 frames), with `pair-inject`, `fix-inject` and `rtc-inject`. 1A38 is member 0 and 1C1C member 1.
 `1a38.log` and `1c1c.log` are each board's capture from its reset.
 

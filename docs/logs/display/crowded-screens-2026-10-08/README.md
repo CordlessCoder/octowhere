@@ -18,20 +18,20 @@ uv run tools/crowded-screens-summary.py <log>
 ```
 
 The script drives the board over the USB JTAG through the phases below and gives it a fix. The
-board ran `c17cbac`, master at `60ffb36` with the bench, and for the third run `369d846`, which
-adds master's `cbd6451`: the member face is no longer built under the open drawer. The fourth
-and fifth runs added to `369d846` master's `3e21df5`, which stops the face under the open drawer
+board ran `7bd0741`, master at `7e8a4e4` with the bench, and for the third run `a75cfb7`, which
+adds master's `2696e7f`: the member face is no longer built under the open drawer. The fourth
+and fifth runs added to `a75cfb7` master's `3d64a5f`, which stops the face under the open drawer
 counting as showing, so that the motion task samples slowly there and turning no longer keeps
-the screen lit. The sixth run added to that build master's `f2c2cd5`, which steps the breathing
-scatter only when its breath changes, and the seventh master's `e81ec08`, which keeps the member
+the screen lit. The sixth run added to that build master's `5a53d64`, which steps the breathing
+scatter only when its breath changes, and the seventh master's `ecaa03d`, which keeps the member
 face from one step to the next while what it is built from stays the same. The eighth added
-`39e72d1`, which finds the scatter's damage between two breaths from the levels at which each of
-its marks changes, instead of comparing every mark at both. The ninth added `aa09532`, which
-lays the clock face out again only when more than its breath changes, and the tenth `e38e9c3`,
+`46d7d1f`, which finds the scatter's damage between two breaths from the levels at which each of
+its marks changes, instead of comparing every mark at both. The ninth added `45c912c`, which
+lays the clock face out again only when more than its breath changes, and the tenth `79201c4`,
 which keeps the boxes a list's scatter keeps clear of once worked out, and shares them with the
-list built after it while the two hold the same items. The eleventh added `929400a`, which finds
-the scatter's damage where its clear boxes move from the points they cover, and `a7d8081`, which
-keeps every item's bounds in a breathing list. The twelfth added `6614789`, with which the frame
+list built after it while the two hold the same items. The eleventh added `14b2acc`, which finds
+the scatter's damage where its clear boxes move from the points they cover, and `1275fe6`, which
+keeps every item's bounds in a breathing list. The twelfth added `687c1e4`, with which the frame
 loop steps for a motion sample only when the stage asks for it. A step is the stage's step, from
 the frame loop's wake; a draw is the drawing into the framebuffer, for the steps that changed
 pixels; a flush is the transfer that followed. Each summary gives a phase's steps twice: all of
@@ -43,7 +43,7 @@ heap in bytes.
 | --- | --- |
 | `over-members.txt`, `over-members-phases.txt` | The drawer opened over the member face, where it is opened from on the face |
 | `over-clock.txt`, `over-clock-phases.txt` | The same run with the drawer opened over the clock face |
-| `over-members-fixed.txt`, `over-members-fixed-phases.txt` | The first run again on `369d846` |
+| `over-members-fixed.txt`, `over-members-fixed-phases.txt` | The first run again on `a75cfb7` |
 | `over-members-covered.txt`, `over-members-covered-phases.txt` | The first run again with the face under the open drawer no longer counting as showing |
 | `over-clock-covered.txt`, `over-clock-covered-phases.txt` | The same build with the drawer opened over the clock face |
 | `over-members-breath.txt`, `over-members-breath-phases.txt` | The fourth run again with the breathing scatter stepped only when its breath changes |
@@ -70,7 +70,7 @@ What the runs showed:
   different amounts. Scrolling the events over the clock face, the steps that changed the panel
   took 22.9 ms at the median and the others 8.9 ms. A median over all of a phase's steps moves
   with how many of each a run made, so the points below compare the two kinds apart.
-- Before `cbd6451`, a step in the drawer cost about 12 to 13 ms more over the member face than
+- Before `2696e7f`, a step in the drawer cost about 12 to 13 ms more over the member face than
   over the clock face, whether it changed the panel or not. Scrolling the events, the steps
   that changed it took 36.3 ms against 22.9, and the others 20.5 against 8.9. The runs differ
   only in the face underneath, and the stage built the member face's list every step even under

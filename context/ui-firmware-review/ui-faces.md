@@ -1,7 +1,7 @@
-# ui-faces review of `crates/octowhere-ui` at b8ab7ca
+# ui-faces review of `crates/octowhere-ui` at 57a0c86
 
-Reviewer: ui-faces. Worktree `/home/me/.claude/jobs/173b5f0c/tmp/review-b8ab7ca`; paths below are
-relative to it, line numbers at `b8ab7ca`. No build was run; every count comes with its command.
+Reviewer: ui-faces. Worktree `/home/me/.claude/jobs/173b5f0c/tmp/review-57a0c86`; paths below are
+relative to it, line numbers at `57a0c86`. No build was run; every count comes with its command.
 
 Counts: Bugs 2, Structure 3, Duplication 11, Names and types 6, Unstated invariants and magic
 numbers 5, Comments 4, Tests 4, Work and stack 2, Public surface 2. Total 39.

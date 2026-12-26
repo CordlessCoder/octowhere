@@ -1,9 +1,9 @@
 # The CO5300 crate on the board, 2026-10-05
 
-Board 1A:38. The flush logs are `bench/flush-shift` at `f5102d5`, on `8f9c10b`, the driver
-before its crate, and at `0d3c617`, on the crate. Each is 16 rounds of the bench, every case
+Board 1A:38. The flush logs are `bench/flush-shift` at `fa55d07`, on `c8e1b2a`, the driver
+before its crate, and at `a4eaf81`, on the crate. Each is 16 rounds of the bench, every case
 64 flushes timed on the display core with no wait for TE. `controls.log` is
-`bench/co5300-controls` at `3864947`. `reads-5mhz.log` is the same branch at `6742ac5`, which
+`bench/co5300-controls` at `28bbcbd`. `reads-5mhz.log` is the same branch at `92765bb`, which
 reads known registers on both reply lines at 5 MHz.
 
 The flush, median of the rounds' medians:

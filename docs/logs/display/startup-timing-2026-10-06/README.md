@@ -10,11 +10,11 @@ plugging it back in; `tools/startup-timing-cold.sh` read their marks over the US
 `tools/startup-timing-read.py`, which does not reset the board, since a serial capture would.
 The boards have no battery, so a cold start also clears the RTC.
 
-- `before/`: `63e1422`. The clock, touch, IMU and magnetometer checked in turn beside the GNSS
+- `before/`: `9b48769`. The clock, touch, IMU and magnetometer checked in turn beside the GNSS
   module's 1 s settle, then the GNSS module configured, then the radio.
 - `after/`: the four checked together, with the GNSS probe inside the same join. It cost core
   0's stack 4,240 bytes and was not kept.
-- `after-final/`: `5211f16`, the four together and the GNSS probe after the join.
+- `after-final/`: `f00c88d`, the four together and the GNSS probe after the join.
 - `gnss-warm/`: on top of that, the settle counted from the timer's start instead of after the
   I/O expander's reset, and the GNSS check passing at its first read, with `gnss_task`
   configuring the module afterwards.

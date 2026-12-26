@@ -6,7 +6,7 @@ carries the traffic. This document is the agreed design. Steps 1 to 4 and 6 of t
 below are implemented, on contention since 2026-10-05, which dropped step 5; step 7 closed on
 2026-10-07. [`AGENTS.md`](../AGENTS.md), "Radio", says how it is built.
 
-The first version of this design (commit `e57fe0a`) was eight nodes and positions only. The owner
+The first version of this design (commit `f747fdd`) was eight nodes and positions only. The owner
 extended it on 2026-09-29 to 32 nodes, messages and private messages, moved it to band O, and kept
 fixed slots over contention. On 2026-10-05 the owner moved it to contention; the `tdma` branch
 holds the slots as they were built (see "Medium access").
@@ -104,7 +104,7 @@ on any a neighbour lacks; see "Messages".
 
 Contention, CSMA/CA, on continuous receive (owner, 2026-10-05). It replaced GPS-anchored slots,
 for message latency and to drop the slot timing. The slots, their shuffle, the listening windows
-and the notices are on the `tdma` branch, at `146fd7a`, with this document as it described them.
+and the notices are on the `tdma` branch, at `6a398e4`, with this document as it described them.
 A node in a group keeps its receiver on throughout and sends when it has something to say and
 the channel is clear (`octowhere-node`'s `access`).
 

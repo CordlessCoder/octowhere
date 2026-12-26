@@ -1,6 +1,6 @@
 # The mesh on two boards after the clean-up, 2026-10-05
 
-Boards 1A:38 (id 0, Dredge) and 1C:1C (id 1, Roger Roger) ran master at `7311c7c`, built with
+Boards 1A:38 (id 0, Dredge) and 1C:1C (id 1, Roger Roger) ran master at `6c0639f`, built with
 `fix-inject`, `touch-inject`, `pair-inject` and `rtc-inject`: the 2026-10-04 security fixes,
 the mesh clean-up and the CO5300 crate, none of which a board had run before. Neither had a
 fix or RTC time, so `tools/rtc-inject.py` set 1C:1C's RTC and `tools/fix-inject.py --mesh` made
@@ -39,8 +39,8 @@ What the run showed:
 
 ## The fixes, the same afternoon
 
-Both boards then ran `e1b7176`, with the same inject features, which keeps the key messages of
-members still waited for in flash (`14fd37f` before it stops the adder waiting for a member it
+Both boards then ran `0d2c723`, with the same inject features, which keeps the key messages of
+members still waited for in flash (`bbfe628` before it stops the adder waiting for a member it
 pairs back in). 1C:1C was again the GPS root, with its RTC set; in the second run 1A:38's RTC
 was set too.
 
@@ -58,7 +58,7 @@ was set too.
   stored message.
 - 1C:1C missed the switch to 16 the same way, then left, with 1A:38 deaf too so that the
   gone record would not end its wait. Paired back in, 1C:1C was a member again, and 1A:38
-  dropped the old key 5 s after the pairing ended. Before `14fd37f` it kept it for a day.
+  dropped the old key 5 s after the pairing ended. Before `bbfe628` it kept it for a day.
 - In the first run neither board heard the other in 20 minutes, though 1A:38 swept twice. With
-  this morning's build on both, 1C:1C heard 1A:38 within 7 minutes; with `e1b7176` again and
+  this morning's build on both, 1C:1C heard 1A:38 within 7 minutes; with `0d2c723` again and
   RTC time on both, they heard each other within 8. Nothing in the logs explains the first run.

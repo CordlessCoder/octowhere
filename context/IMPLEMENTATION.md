@@ -1,6 +1,6 @@
 # Implementation brief
 
-Base commit: `7612743727ff67a3bd805534dfd41cb37930fa37`.
+Base commit: `b40dd2a2393176a0b87f1f6a79c849c21a36ad3f`.
 Review and change the current working tree, not a checkout of the base commit.
 Existing edits in Cargo.toml, Cargo.lock and src/main.rs belong to the user.
 Do not revert them. Do not commit, flash hardware or publish changes.

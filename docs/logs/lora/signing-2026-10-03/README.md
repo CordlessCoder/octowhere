@@ -7,16 +7,16 @@ each board printed, and are xz-compressed. Times are each board's own, from its 
 
 ## A stack overflow at pairing
 
-The first run, on the build of `8250656`, has no log: the second run below wrote over it. `1a38`
+The first run, on the build of `6501cc8`, has no log: the second run below wrote over it. `1a38`
 panicked 9.44 s after boot, as it took the joining device's first key exchange: `async fn` resumed
 after completion, in the touch task's future, a static that core 0's stack had grown into.
 Signatures doubled a group to about 5 KB, and every frame that held or moved one grew with it:
-the radio task's poll took 27,056 bytes and `Mesh::pair` 21,504. `d0bc123` keeps a group's records
+the radio task's poll took 27,056 bytes and `Mesh::pair` 21,504. `ac16610` keeps a group's records
 and a pairing's welcome on the heap, and those frames came to 11,792 and 6,448.
 
 ## Signed records
 
-`signed-1a38.log` and `signed-1c1c.log`, on the build of `d0bc123`.
+`signed-1a38.log` and `signed-1c1c.log`, on the build of `ac16610`.
 
 - **A new identity.** Each board read the X25519 secret it had stored as its Ed25519 seed, which
   gave it a new identity. Their member records, in the old layout, did not read back, so both
@@ -37,7 +37,7 @@ and a pairing's welcome on the heap, and those frames came to 11,792 and 6,448.
 
 ## A start-up panic with a stored signed group
 
-`start-up-panic-1a38.log` and `start-up-panic-1c1c.log`, on the build of `6750e8d`, meant for two
+`start-up-panic-1a38.log` and `start-up-panic-1c1c.log`, on the build of `c768d4c`, meant for two
 missed switches and their catch-up, which never started. Both boards booted with the group the
 run above stored and panicked 5.44 s after boot: the global allocator could not serve fontdue's
 glyph raster (`Lines::new`), on the identity's first frame.
@@ -48,5 +48,5 @@ grew to 34,968 bytes alongside them. esp-alloc serves the internal heap's two re
 signed group stored, about 5 KB more was in use at boot (27,812 bytes, against 22,676 with an
 unsigned one): the title's first buffer no longer fitted the first region, and neither region had
 a block left for the raster. The run above booted in no group, so it never met this.
-`dfcc637` makes the raster at its largest first thing at boot, so it never grows.
+`75afb2d` makes the raster at its largest first thing at boot, so it never grows.
 `bench/ui-allocations` counts the stage's heap requests on the host.

@@ -2,7 +2,7 @@
 
 The 2026-10-04 hand-off's removal screens, between board 1A:38 (id 0, Dredge) and 1C:1C (id 1,
 Roger Roger), with a phantom member that `tools/pair-inject.py phantom` enrolled on 1A:38 as a
-third. Both ran `d4e759c` built with `fix-inject`, `touch-inject` and `pair-inject`.
+third. Both ran `8bc000b` built with `fix-inject`, `touch-inject` and `pair-inject`.
 `tools/fix-inject.py --mesh` gave 1C:1C GPS time from its RTC, and 1A:38 took it at 575 s.
 1A:38 removed the first phantom and then 1C:1C through its screens, and the second phantom by
 command; 1C:1C was driven through its screens. `tools/touch-inject.py` sent the touches and
@@ -30,10 +30,10 @@ What the run showed:
 - A switch that can still be declined comes back after a restart. 1C:1C held one from an
   earlier run, with almost 19 hours left to decline it; once its timebase came, it listed it
   as an event, read, with DECLINE.
-- The build before `d4e759c` had not listed it half a minute after the timebase came, before
+- The build before `8bc000b` had not listed it half a minute after the timebase came, before
   the board had sent or heard a packet: nothing published the view when the timebase
-  arrived. `d4e759c` publishes it then. The build before `f95af2f` showed it unread, as news;
-  `f95af2f` keeps a removal first seen switched quiet.
+  arrived. `8bc000b` publishes it then. The build before `1e9a786` showed it unread, as news;
+  `1e9a786` keeps a removal first seen switched quiet.
 - REMOVE's slide sent `RemoveDevice` with the phantom's fingerprint (`1a38.log`, 749 s), and
   1C:1C learned the request (`1c1c.log`, 747 s; each log counts from its own board's
   restart). Both switched to generation 6.

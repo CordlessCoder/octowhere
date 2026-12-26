@@ -1,6 +1,6 @@
 # Start-up and the clock's entry after it, on the target, 2026-10-01
 
-Measured on `bench/startup-handover` at `bd19af6`, based on master `776a3ad`, with
+Measured on `bench/startup-handover` at `bd19af6`, based on master `77314e5`, with
 `startup-handover-bench`. Summarised by `uv run tools/startup-handover-summary.py` on that branch
 from the raw capture, [startup-handover-2026-10-01.log](startup-handover-2026-10-01.log).
 
