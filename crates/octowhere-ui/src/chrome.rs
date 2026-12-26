@@ -1141,22 +1141,20 @@ impl<'f, C: PixelColor> FontdueRenderer<'f, C> {
     }
 }
 
-impl<C: PixelColor + RgbColorExt> FontdueRenderer<'_, C> {
-    fn union_rect(a: Rectangle, b: Rectangle) -> Rectangle {
-        if a.is_zero_sized() {
-            return b;
-        }
-        if b.is_zero_sized() {
-            return a;
-        }
-        Rectangle::with_corners(
+/// The smallest rectangle around both, leaving out one with no area.
+#[must_use]
+pub fn union(a: Rectangle, b: Rectangle) -> Rectangle {
+    match (a.bottom_right(), b.bottom_right()) {
+        (Some(a_end), Some(b_end)) => Rectangle::with_corners(
             a.top_left.component_min(b.top_left),
-            a.bottom_right()
-                .unwrap()
-                .component_max(b.bottom_right().unwrap()),
-        )
+            a_end.component_max(b_end),
+        ),
+        (None, _) => b,
+        (_, None) => a,
     }
+}
 
+impl<C: PixelColor + RgbColorExt> FontdueRenderer<'_, C> {
     /// Where [`draw_rotated`](Self::draw_rotated) starts each glyph's pen, relative to `center`
     /// and before turning, with the glyph's metrics.
     fn rotated_pens<'s>(
@@ -1418,7 +1416,7 @@ impl<C: PixelColor + RgbColorExt> FontdueRenderer<'_, C> {
         self.glyphs_on_baseline(text, origin)
             .filter(|(_, _, metrics)| metrics.width > 0 && metrics.height > 0)
             .fold(Rectangle::zero(), |bounds, (_, corner, metrics)| {
-                Self::union_rect(
+                union(
                     bounds,
                     Rectangle::new(
                         corner,

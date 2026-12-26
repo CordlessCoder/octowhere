@@ -446,16 +446,7 @@ impl Tokens {
     fn bounds(&self, font: &FontdueRenderer<'static, Color>) -> Rectangle {
         self.placed(font)
             .map(|(text, style, pen)| revealed_bounds(&style, text, pen))
-            .filter(|bounds| !bounds.is_zero_sized())
-            .reduce(|a, b| {
-                Rectangle::with_corners(
-                    a.top_left.component_min(b.top_left),
-                    a.bottom_right()
-                        .unwrap_or(a.top_left)
-                        .component_max(b.bottom_right().unwrap_or(b.top_left)),
-                )
-            })
-            .unwrap_or(Rectangle::zero())
+            .fold(Rectangle::zero(), chrome::union)
     }
 
     fn draw<D: CoverageTarget<Color = Color>>(

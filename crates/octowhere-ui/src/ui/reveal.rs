@@ -5,7 +5,7 @@
 use embedded_graphics::{prelude::Point, primitives::Rectangle};
 
 use super::text;
-use crate::chrome::{Color, CoverageTarget, FontdueRenderer};
+use crate::chrome::{Color, CoverageTarget, FontdueRenderer, union};
 
 /// How much of a revealed line shows: its first `glyphs` characters, then a block where the
 /// next will be if `block`.
@@ -89,20 +89,8 @@ pub fn revealed_bounds(
     if text.is_empty() {
         return ink;
     }
-    let blocks = block(style, text, pen, 0);
-    let last = block(style, text, pen, text.len() - 1);
-    let blocks = Rectangle::with_corners(
-        blocks.top_left,
-        last.bottom_right().unwrap_or(blocks.top_left),
-    );
-    // Text that is only spaces has no ink, and an empty box sits at the origin.
-    if ink.is_zero_sized() {
-        return blocks;
-    }
-    let top_left = ink.top_left.component_min(blocks.top_left);
-    let bottom_right = ink
-        .bottom_right()
-        .unwrap_or(top_left)
-        .component_max(blocks.bottom_right().unwrap_or(top_left));
-    Rectangle::with_corners(top_left, bottom_right)
+    [0, text.len() - 1]
+        .map(|index| block(style, text, pen, index))
+        .into_iter()
+        .fold(ink, union)
 }
