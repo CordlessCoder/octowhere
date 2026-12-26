@@ -13,7 +13,7 @@ use heapless::String;
 
 use super::{
     clock::ClockView,
-    clock_screen::{MONTHS, Mode, WEEKDAYS},
+    clock_screen::{MONTHS, Mode, WEEKDAYS, dashes, two},
     screens::{self, Battery},
     text::{self, style},
 };
@@ -137,18 +137,8 @@ impl View {
             ),
             State::Stopped | State::NoData => (None, None),
         };
-        let two = |value: u8| {
-            let mut text = String::new();
-            _ = write!(text, "{value:02}");
-            text
-        };
         let time = clock.map_or_else(
-            || {
-                [
-                    String::try_from("--").unwrap(),
-                    String::try_from("--").unwrap(),
-                ]
-            },
+            || [dashes(), dashes()],
             |(hour, minute)| [two(hour), two(minute)],
         );
         Self {

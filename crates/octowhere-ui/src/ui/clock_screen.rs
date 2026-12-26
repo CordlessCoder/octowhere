@@ -469,13 +469,13 @@ pub(crate) const MONTHS: [&str; 12] = [
     "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC",
 ];
 
-fn two(value: u8) -> String<2> {
+pub(super) fn two(value: u8) -> String<2> {
     let mut text = String::new();
     _ = write!(text, "{value:02}");
     text
 }
 
-fn dashes() -> String<2> {
+pub(super) fn dashes() -> String<2> {
     String::try_from("--").unwrap()
 }
 
