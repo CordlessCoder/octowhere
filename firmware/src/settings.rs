@@ -123,10 +123,20 @@ pub struct Saved {
 
 pub use crate::settings_queue::Write;
 
+/// The seed this device's keys come from, as stored.
+#[derive(Clone, Copy, Default)]
+pub enum Seed {
+    Stored([u8; 32]),
+    #[default]
+    Missing,
+    /// The flash failed, and may give it at the next start.
+    Unread,
+}
+
 /// The mesh's state as stored.
 #[derive(Default)]
 pub struct MeshSaved {
-    pub seed: Option<[u8; 32]>,
+    pub seed: Seed,
     pub name: Option<Name>,
     pub group: Option<Box<Group>>,
     pub sequence: Option<u32>,
@@ -476,9 +486,19 @@ impl Store {
                 let (key, own, generation) = decode_stored_header(&group)?;
                 Group::restore(key, generation, own, slots)
             });
-            let seed = value(KEY_IDENTITY)
-                .await
-                .and_then(|seed| seed.as_slice().try_into().ok());
+            let mut stored = [0; 33];
+            let seed = match transaction.read(KEY_IDENTITY, &mut stored).await {
+                Ok(33) if stored[0] == MESH_VERSION => {
+                    let mut seed = [0; 32];
+                    seed.copy_from_slice(&stored[1..]);
+                    Seed::Stored(seed)
+                }
+                Err(ReadError::Flash(_)) => {
+                    warn!("[SETTINGS] {=[u8]:a} unreadable", KEY_IDENTITY);
+                    Seed::Unread
+                }
+                Ok(_) | Err(_) => Seed::Missing,
+            };
             let name = value(KEY_NAME).await.and_then(|name| Name::new(&name));
             let sequence = value(KEY_SEQUENCE)
                 .await

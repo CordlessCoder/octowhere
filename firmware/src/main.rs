@@ -395,14 +395,17 @@ fn start(spawner: Spawner) -> (&'static mut Stage, display::Frames, Rest) {
 fn mesh_start(saved: settings::MeshSaved) -> mesh::Start {
     let mac = esp_hal::efuse::base_mac_address();
     let mac: [u8; 6] = mac.as_bytes()[..6].try_into().expect("a six-byte MAC");
-    let seed = saved.seed.or_else(|| {
-        let seed = mesh::random::<32>()?;
-        info!("[MESH] made this device's key pair");
-        if saves::queue_group(settings::GroupWrite::Identity(seed)).is_none() {
-            warn!("[MESH] the key pair could not be queued to store");
-        }
-        Some(seed)
-    });
+    let seed = match saved.seed {
+        settings::Seed::Stored(seed) => Some(seed),
+        // One for this run alone, which leaves the stored one for the next.
+        settings::Seed::Unread => mesh::random(),
+        settings::Seed::Missing => mesh::random().inspect(|&seed| {
+            info!("[MESH] made this device's key pair");
+            if saves::queue_group(settings::GroupWrite::Identity(seed)).is_none() {
+                warn!("[MESH] the key pair could not be queued to store");
+            }
+        }),
+    };
     let seed = seed.unwrap_or_else(|| {
         // Without a random source the device cannot pair; this key is never stored.
         warn!("[MESH] no random source for a key pair");
