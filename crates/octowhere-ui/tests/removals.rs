@@ -192,6 +192,21 @@ fn a_removal_asked_for_offers_nothing_until_the_mesh_answers() {
     );
 }
 
+/// The frame loop steps on for a decline's slide let go short until it is back.
+#[test]
+fn a_decline_let_go_short_slides_back() {
+    let mut driver = start();
+    incoming(&mut driver, 30 * SECOND);
+    tap(&mut driver, RIGHT);
+    let path: Vec<Point> = (0..=10)
+        .map(|step| HANDLE + Point::new(step * 10, 0))
+        .collect();
+    driver.stroke(&path);
+    assert!(driver.stage.is_animating());
+    driver.wait(400_000);
+    assert!(!driver.stage.is_animating());
+}
+
 /// A request of this device's that loses to another says so where it counted down.
 #[test]
 fn a_removal_that_loses_says_so_on_its_own_screen() {

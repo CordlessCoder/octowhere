@@ -351,11 +351,6 @@ impl Drawer {
         )
     }
 
-    #[must_use]
-    pub fn is_moving(&self) -> bool {
-        self.roots.is_moving()
-    }
-
     /// Acts on a gesture, and returns what the stage should do.
     pub fn handle(
         &mut self,

@@ -819,7 +819,6 @@ impl Stage {
         self.pager.is_moving()
             || self.sheet.pages.is_moving()
             || self.drawer_sheet.pages.is_moving()
-            || self.drawer.as_ref().is_some_and(Drawer::is_moving)
             || self.grid.is_moving()
             || self.fading
             || self.fade.is_some()
@@ -1004,7 +1003,7 @@ impl Stage {
                 radio: self.mesh.radio,
                 font: &self.renderer,
             };
-            drawer.step(&self.events, &mail, now);
+            self.fading |= drawer.step(&self.events, &mail, now);
             if let Some(messages) = self.messages.as_deref() {
                 self.coverage
                     .retain(|id| messages.get(id).is_some_and(|message| message.unread));
