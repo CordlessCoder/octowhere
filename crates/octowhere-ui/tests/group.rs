@@ -10,7 +10,8 @@ use octowhere_ui::{
     chrome::{self, Clip, Dirty, FB},
     ui::{
         group::view::{
-            Done, End, MeshView, MessagesView, Phase, Position, Reason, Refusal, Refused, Role,
+            Done, End, MeshView, MessagesView, PairingView, Phase, Position, Reason, Refusal,
+            Refused, Request, Role,
         },
         rest::{Rest, Timeout},
         screens::{Gnss, GnssHealth, PeripheralState, Screen},
@@ -337,6 +338,42 @@ fn stop_reports_a_mismatch_or_declines() {
         tap(&mut driver, x, 353);
         assert_eq!(phase(&driver), Some(Phase::Ended(end)));
     }
+}
+
+/// Until the mesh ends a pairing stopped at the code, nothing more can be asked of it.
+#[test]
+fn a_pairing_stopped_at_the_code_asks_the_mesh_once() {
+    let mut driver = hub_on(MeshView {
+        radio: true,
+        ..MeshView::default()
+    });
+    let asked = Rc::new(RefCell::new(Vec::new()));
+    let seen = Rc::clone(&asked);
+    driver.observe(move |_, update, _| seen.borrow_mut().extend(update.mesh));
+    tap(&mut driver, 156, 353);
+    tap(&mut driver, 233, 353);
+    driver.stage.update_mesh(|mesh| {
+        mesh.sessions = 1;
+        mesh.pairing = Some(PairingView {
+            session: 1,
+            role: Role::Add,
+            phase: Phase::Compare { code: 482_913 },
+            deadline: None,
+            candidates: heapless::Vec::new(),
+            peer: None,
+            peer_name: None,
+            group: None,
+        });
+    });
+    driver.wait(100_000);
+    tap(&mut driver, 132, 115);
+    tap(&mut driver, 156, 353);
+    assert!(!shows(&driver, "STOP"), "{:?}", shown(&driver));
+    tap(&mut driver, 132, 115);
+    tap(&mut driver, 156, 353);
+    driver.swipe(Point::new(130, 353), Point::new(340, 353), 400_000);
+    driver.wait(300_000);
+    assert_eq!(*asked.borrow(), [Request::Add, Request::Mismatch]);
 }
 
 #[test]

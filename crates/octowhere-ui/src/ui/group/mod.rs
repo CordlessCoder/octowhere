@@ -334,7 +334,7 @@ impl Session {
         now: Micros,
         request: &mut Option<Request>,
     ) {
-        let Some(pairing) = self.view(mesh).filter(|_| !self.stop) else {
+        let Some(pairing) = self.view(mesh).filter(|_| !self.stop && !self.cancelled) else {
             return;
         };
         match pairing.phase {
@@ -391,6 +391,8 @@ impl Session {
                 [action(label, ACTION, act)].into()
             }
             (Some(_), _) => [action("BACK TO GROUP", ACTION, hub())].into(),
+            // The mesh has yet to end it.
+            _ if self.cancelled => Controls::new(),
             _ if self.stop => [
                 nav("BACK", Act::Stop(false)),
                 action("MISMATCH", ACTIONS[0], Act::End(Request::Mismatch)),
@@ -400,7 +402,6 @@ impl Session {
             // Too late to cancel: the group is being stored.
             (_, Some(Phase::Storing | Phase::Finishing)) => Controls::new(),
             (_, Some(Phase::Compare { .. })) => [nav("STOP", Act::Stop(true))].into(),
-            _ if self.cancelled => Controls::new(),
             _ => [nav("CANCEL", Act::End(Request::Cancel))].into(),
         }
     }
@@ -795,7 +796,6 @@ impl Flow {
             (Act::Stop(stop), Screen::Pairing(session)) => session.stop = stop,
             (Act::End(end), Screen::Pairing(session)) => {
                 *request = Some(end);
-                session.stop = false;
                 session.cancelled = true;
             }
             (Act::Stop(_) | Act::End(_), _) => {}
@@ -911,7 +911,9 @@ impl Flow {
                 ]
                 .into()
             }
-            Screen::RemoveConfirm { id, .. } => {
+            Screen::RemoveConfirm {
+                id, asked: None, ..
+            } => {
                 let member = || go(Screen::member(*id));
                 if group.is_none_or(|group| group.member(*id).is_none()) {
                     return [nav("BACK", member())].into();
@@ -999,9 +1001,10 @@ impl Flow {
             }
             Screen::Pairing(session) => session.controls(mesh),
             // The keyboard has its own, and a slide let go has none while the mesh answers.
-            Screen::Name { .. } | Screen::LeaveSlide { .. } | Screen::JoinSlide { .. } => {
-                Controls::new()
-            }
+            Screen::Name { .. }
+            | Screen::RemoveConfirm { .. }
+            | Screen::LeaveSlide { .. }
+            | Screen::JoinSlide { .. } => Controls::new(),
         }
     }
 

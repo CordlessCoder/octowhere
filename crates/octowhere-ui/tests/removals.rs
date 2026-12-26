@@ -175,6 +175,23 @@ fn removing_a_member_takes_a_slide_then_counts_down_to_its_switch() {
     );
 }
 
+/// Until the mesh answers a slide let go, there is nothing to press.
+#[test]
+fn a_removal_asked_for_offers_nothing_until_the_mesh_answers() {
+    let mut driver = start();
+    ridge(&mut driver);
+    tap(&mut driver, REMOVE);
+    assert!(group_shows(&driver, "CANCEL"));
+    // From here on nothing answers.
+    driver.mesh = None;
+    slide(&mut driver, 236);
+    assert!(
+        group_shows(&driver, "SLIDE TO REMOVE") && !group_shows(&driver, "CANCEL"),
+        "{:?}",
+        group_shown(&driver)
+    );
+}
+
 /// A request of this device's that loses to another says so where it counted down.
 #[test]
 fn a_removal_that_loses_says_so_on_its_own_screen() {
