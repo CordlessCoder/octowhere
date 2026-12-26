@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{Buffers, differing};
+use common::{Buffers, differing, unannounced};
 use embedded_graphics::prelude::Point;
 use octowhere_ui::{
     chrome::FB,
@@ -308,4 +308,28 @@ fn the_drawers_damage_redraws_what_changed() {
     driver.wait(SECOND);
     health(&mut driver, false, 0);
     driver.wait(6 * SECOND);
+}
+
+#[test]
+fn a_receivers_detail_says_when_either_of_its_ages_changes() {
+    let mut driver = start();
+    driver.wait(100 * SECOND);
+    let now = driver.now();
+    driver.sensors(Sensors {
+        gnss: Reading {
+            health: GnssHealth {
+                recovering: true,
+                last_response: Some(now - 5 * SECOND),
+                last_fix: Some(now - 35 * SECOND),
+                ..GnssHealth::default()
+            },
+            ..Reading::default()
+        },
+        ..Sensors::default()
+    });
+    driver.wait(SECOND);
+    tap(&mut driver, 233, 360);
+    assert!(matches!(child(&driver), Some(Child::Event(_))));
+    // Both count minutes from the first on, half a minute apart.
+    assert_eq!(unannounced(&mut driver, 200 * SECOND), []);
 }

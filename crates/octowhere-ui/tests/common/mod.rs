@@ -9,8 +9,12 @@ use embedded_graphics::{
 };
 use octowhere_ui::{
     chrome::{Clip, Dirty, FB},
-    ui::stage::Stage,
+    ui::{
+        gesture::Micros,
+        stage::{Input, Stage},
+    },
 };
+use octowhere_ui_script::Driver;
 
 /// Two framebuffers drawn in turn as the frame loop draws them: each repaints the damage of the
 /// step before as well as its own, since it last saw the frame before that.
@@ -133,4 +137,31 @@ pub fn differing_within(a: &FB, b: &FB, radius: f32) -> usize {
                 .count()
         })
         .sum()
+}
+
+/// The changes to the drawer's text over `wait` that [`Stage::next_change`] had not said would
+/// come by then, each as when it came and what changed.
+pub fn unannounced(driver: &mut Driver, wait: Micros) -> Vec<(Micros, Vec<String>)> {
+    let text =
+        |driver: &Driver| -> Vec<String> { driver.stage.drawer_text().map(String::from).collect() };
+    let end = driver.now() + wait;
+    let mut late = Vec::new();
+    let (mut shown, mut due) = (text(driver), driver.stage.next_change());
+    while driver.now() < end {
+        driver.step(Input::default());
+        let now = driver.now();
+        let shows = text(driver);
+        if shows != shown && due.is_none_or(|due| due > now) {
+            let changed = shown.iter().zip(&shows).filter(|(was, is)| was != is);
+            late.push((
+                now,
+                changed.map(|(was, is)| format!("{was} -> {is}")).collect(),
+            ));
+        }
+        if shows != shown || due.is_some_and(|due| due <= now) {
+            due = driver.stage.next_change();
+        }
+        shown = shows;
+    }
+    late
 }

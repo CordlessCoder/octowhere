@@ -770,10 +770,6 @@ pub fn detail(list: &mut List, event: &Event, context: &Context) {
         29,
         look.color,
     ));
-    let ago = |at: Option<Micros>, suffix: &str| match at {
-        Some(at) => format(format_args!("{} {suffix}", age(now.saturating_sub(at)))),
-        None => line("NEVER"),
-    };
     match event.kind {
         Kind::Gnss(phase) => {
             let health = &context.gnss.health;
@@ -818,8 +814,15 @@ pub fn detail(list: &mut List, event: &Event, context: &Context) {
                 ),
             };
             parts::prose(list, &prose, 199);
-            let response = ago(health.last_response, "AGO");
-            let fix = ago(health.last_fix, "OLD");
+            let mut since = |at: Option<Micros>, suffix: &str| match at {
+                Some(at) => {
+                    let age = aged(list, now.saturating_sub(at), now);
+                    format(format_args!("{age} {suffix}"))
+                }
+                None => line("NEVER"),
+            };
+            let response = since(health.last_response, "AGO");
+            let fix = since(health.last_fix, "OLD");
             parts::figures(
                 list,
                 &[
@@ -833,9 +836,6 @@ pub fn detail(list: &mut List, event: &Event, context: &Context) {
                 parts::reason(list, "Available when resolved.");
             } else {
                 parts::button(list, FOOTER, "DISMISS", true);
-            }
-            if let Some(at) = health.last_response.or(health.last_fix) {
-                list.changes_at(now + age_due(now.saturating_sub(at)));
             }
         }
         Kind::Help(call) => {
