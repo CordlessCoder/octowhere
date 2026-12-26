@@ -106,7 +106,12 @@ impl<SPI: SpiDevice, V: Sx127xVariant> Sx127xLora<SPI, V> {
         if V::PA_CONFIG_MAX_POWER_SUPPORTED {
             pa_config |= PA_CONFIG_MAX_POWER_MASK;
         }
-        pa_config |= config.power & PA_CONFIG_OUTPUT_POWER_MASK;
+        let output = if config.use_rfo {
+            V::rfo_output(config.power)
+        } else {
+            config.power
+        };
+        pa_config |= output & PA_CONFIG_OUTPUT_POWER_MASK;
         self.write(PA_CONFIG, pa_config).await?;
         if config.use_rfo {
             self.write(V::PA_DAC, V::pa_dac(false)).await?;

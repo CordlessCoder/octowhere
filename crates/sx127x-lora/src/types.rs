@@ -633,10 +633,8 @@ impl TxConfig {
             if !validate::boost_power(power) {
                 return Err(InvalidInput);
             }
-            power -= 2;
-            if power > 17 {
-                power -= 3
-            }
+            // The high-power output starts 3 dB above the ordinary one.
+            power -= if high_power { 5 } else { 2 };
         }
         Ok(Self {
             high_power,

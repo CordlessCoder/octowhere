@@ -52,6 +52,8 @@ pub trait Sx127xVariant {
     fn low_frequency_mode(frequency: u32) -> bool;
     fn rssi_constant(frequency: u32) -> i16;
     fn pa_dac(high_power: bool) -> u8;
+    /// The output power field for `dbm` on RFO.
+    fn rfo_output(dbm: u8) -> u8;
     fn bandwidth_register_value(value: u8) -> Option<u8>;
     fn bandwidth_from_register(value: u8) -> u8;
 }
@@ -94,6 +96,9 @@ impl Sx127xVariant for Sx1272 {
     }
     fn pa_dac(high_power: bool) -> u8 {
         if high_power { 0x87 } else { 0x84 }
+    }
+    fn rfo_output(dbm: u8) -> u8 {
+        (dbm + 1).min(15)
     }
     fn bandwidth_register_value(value: u8) -> Option<u8> {
         match value {
@@ -151,6 +156,9 @@ impl Sx127xVariant for Sx1276 {
     }
     fn pa_dac(high_power: bool) -> u8 {
         if high_power { 0x07 } else { 0x04 }
+    }
+    fn rfo_output(dbm: u8) -> u8 {
+        dbm
     }
     fn bandwidth_register_value(value: u8) -> Option<u8> {
         (value <= 0x9).then_some(value)

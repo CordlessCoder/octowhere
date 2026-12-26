@@ -278,13 +278,31 @@ fn sx1272_rfo_power_does_not_set_reserved_pa_config_bits() {
     let mut sx1272 = Sx1272Lora::new(sx1272_spi()).unwrap();
     let config = TxConfig::new(OCP::default(), 14, PowerRamp::default(), true).unwrap();
     sx1272.configure_tx(config).unwrap();
-    assert_eq!(sx1272.spi.spi.registers[PA_CONFIG as usize], 14);
+    // The SX1272 gives a decibel less than the field.
+    assert_eq!(sx1272.spi.spi.registers[PA_CONFIG as usize], 15);
 
     let mut sx1276_spi = MockSpi::default();
     sx1276_spi.registers[VERSION as usize] = Sx1276::CHIP_VERSION;
     let mut sx1276 = sx127xlora::driver::Sx1276Lora::new(sx1276_spi).unwrap();
     sx1276.configure_tx(config).unwrap();
     assert_eq!(sx1276.spi.spi.registers[PA_CONFIG as usize], 0x7e);
+}
+
+/// The datasheet's output on PA_BOOST: 2 dBm plus the field, or 5 with the high-power DAC.
+#[test]
+fn boost_power_is_what_was_asked_for() {
+    for dbm in 2..=20 {
+        let mut driver = Sx1272Lora::new(sx1272_spi()).unwrap();
+        let config = TxConfig::new(OCP::default(), dbm, PowerRamp::default(), false).unwrap();
+        driver.configure_tx(config).unwrap();
+        let registers = &driver.spi.spi.registers;
+        let base = match registers[0x5a] {
+            0x87 => 5,
+            0x84 => 2,
+            other => panic!("PA_DAC is {other:#x}"),
+        };
+        assert_eq!(base + (registers[PA_CONFIG as usize] & 0xf), dbm);
+    }
 }
 
 #[test]
