@@ -168,20 +168,10 @@ impl Stage {
         let list = self.list(surface);
         screens::clear_around(list.and_then(List::painted), target)
             .expect("clearing the panel failed");
-        match surface {
-            Surface::Page
-                if self
-                    .page
-                    .as_ref()
-                    .is_some_and(|(page, _)| page.draws_itself()) =>
-            {
-                self.page.as_ref().map_or(Ok(()), |(page, _)| {
-                    page.draw(&self.peripherals, self.page_accents, &self.renderer, target)
-                })
-            }
-            _ => list.map_or(Ok(()), |list| list.draw(&self.renderer, target)),
+        if let Some(list) = list {
+            list.draw(&self.renderer, target)
+                .expect("drawing a screen failed");
         }
-        .expect("drawing a screen failed");
         self.draw_overlay_over(surface, target);
     }
 

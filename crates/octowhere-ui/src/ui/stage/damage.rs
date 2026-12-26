@@ -7,24 +7,15 @@ use super::{
     surface::{Crossing, Surface},
 };
 use crate::ui::{
-    clock_screen, compass_screen,
-    gesture::Micros,
-    group::layout::List,
-    motion::wipe::Slab,
-    panel,
-    screens::{PeripheralState, Screen},
-    second::{self, Page},
+    clock_screen, compass_screen, gesture::Micros, group::layout::List, motion::wipe::Slab, panel,
+    screens::Screen, second::Page,
 };
 
-/// A surface and its list, which is empty for a page that draws itself.
+/// A surface and its list.
 pub(super) struct Shown {
     pub(super) surface: Surface,
     pub(super) list: Box<List>,
-    own: Option<PageDrawn>,
 }
-
-/// What a page that draws itself was drawn from.
-type PageDrawn = (Page, second::Accents, PeripheralState);
 
 /// What the display showed after a step: a surface, and what a slab or an opening brings over it.
 #[derive(Clone, Copy, PartialEq)]
@@ -88,10 +79,7 @@ impl Stage {
     /// Builds `surface` in the list of `shown`, and marks what differs from what that held.
     fn build(&mut self, shown: Option<Shown>, surface: Surface, now: Micros) -> Shown {
         let kept = shown.as_ref().map(|shown| shown.surface) == Some(surface);
-        let (mut list, own) = shown.map_or_else(
-            || (new_list(), None),
-            |shown| (shown.list, shown.own.filter(|_| kept)),
-        );
+        let mut list = shown.map_or_else(new_list, |shown| shown.list);
         if surface == Surface::Face(Screen::Members) && kept && self.members_unchanged(&list, now) {
             #[cfg(debug_assertions)]
             self.check_kept_members(&list, now);
@@ -100,8 +88,7 @@ impl Stage {
             self.view(surface, &mut list, now);
             list.damage(&self.renderer, &mut self.changed);
         }
-        let own = self.track_own(surface, own);
-        Shown { surface, list, own }
+        Shown { surface, list }
     }
 
     /// Builds what `surface` shows into `list`, apart from its damage to keep each off the other's
@@ -152,30 +139,6 @@ impl Stage {
             }
             Surface::Panel(page) => panel::view(&self.peripherals, page, list),
         }
-    }
-
-    /// Marks what changed on a page that draws itself since it was drawn from `before`, and returns
-    /// what it is drawn from now.
-    fn track_own(&mut self, surface: Surface, before: Option<PageDrawn>) -> Option<PageDrawn> {
-        let (page, _) = self.page.as_ref().filter(|_| surface == Surface::Page)?;
-        if !page.draws_itself() {
-            return None;
-        }
-        let (accents, state) = (self.page_accents, self.peripherals);
-        match before {
-            Some((was, was_accents, was_state))
-                if was_accents == accents && !page.readings_changed(&was_state, &state) =>
-            {
-                if was != *page {
-                    match page.scroll_damage(&was) {
-                        Some(lines) => lines.iter().for_each(|&line| self.changed.add(line)),
-                        None => self.changed.make_full(),
-                    }
-                }
-            }
-            _ => self.changed.make_full(),
-        }
-        Some((page.clone(), accents, state))
     }
 
     /// Follows the readings the compass or the panel shows as `step` of its way to the always-on

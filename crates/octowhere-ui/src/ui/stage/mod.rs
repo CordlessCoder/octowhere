@@ -780,7 +780,7 @@ impl Stage {
                     compass: *compass,
                     ..self.peripherals
                 };
-                page.readings_changed(&self.peripherals, &after)
+                page.compass_changed(&self.peripherals, &after)
             }
             None => !self.sheet.is_closed(),
         };

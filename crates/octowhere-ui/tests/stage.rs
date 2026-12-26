@@ -1912,7 +1912,8 @@ fn a_settings_page_redraws_what_its_readings_change() {
     let mut zones = open_panel(Screen::Clock);
     tap_cell(&mut zones, panel::Cell::Zone);
     tap(&mut zones, 233, 233);
-    for mut driver in [device, offsets, zones] {
+    // The zones' names show no time, so nothing of theirs changes.
+    for (mut driver, redraws) in [(device, 5..45), (offsets, 5..45), (zones, 0..1)] {
         let name = format!("{:?}", driver.stage.page());
         let mut buffers = Buffers::new();
         let mut redrawn = 0;
@@ -1945,7 +1946,7 @@ fn a_settings_page_redraws_what_its_readings_change() {
             });
             redrawn += usize::from(!driver.stage.changed().is_empty());
         }
-        assert!((5..45).contains(&redrawn), "{redrawn} of 90 steps: {name}");
+        assert!(redraws.contains(&redrawn), "{redrawn} of 90 steps: {name}");
     }
 }
 

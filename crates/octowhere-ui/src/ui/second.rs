@@ -10,13 +10,13 @@ use heapless::String;
 use octowhere_sound::Volume;
 
 use super::{
-    backdrop::{self, Backdrop, Pattern},
+    backdrop::{Backdrop, Pattern},
     compass::CompassSensor,
     gesture::{GestureEvent, Micros},
     group::layout::{Align, Face, Line, List, Shape, Text, Vertical, format, line, rect},
     icon::{Glyph, Tile},
     panel,
-    picker::{self, Picker},
+    picker::Picker,
     rest::{AlwaysOn, Timeout, level_of},
     reveal::{Reveal, draw_revealed},
     screens::{Battery, PeripheralState, Radio},
@@ -169,35 +169,13 @@ impl Page {
         }
     }
 
-    /// Whether the page shows anything that differs between two readings.
+    /// Whether the page shows anything of the compass that differs between two readings.
     #[must_use]
-    pub fn readings_changed(&self, before: &PeripheralState, after: &PeripheralState) -> bool {
-        match self {
-            Self::Device(_) => {
-                Device::rows(before) != Device::rows(after) || before.volume != after.volume
-            }
-            Self::Picker(_) => picker::minute(before) != picker::minute(after),
-            _ => false,
-        }
+    pub fn compass_changed(&self, before: &PeripheralState, after: &PeripheralState) -> bool {
+        matches!(self, Self::Device(_)) && Device::rows(before) != Device::rows(after)
     }
 
-    /// The areas that alone differ from `before`, when a scrolling line is all that moved.
-    #[must_use]
-    pub fn scroll_damage(&self, before: &Self) -> Option<&'static [Rectangle; 2]> {
-        match (self, before) {
-            (Self::Picker(picker), Self::Picker(before)) => picker.scroll_damage(before),
-            _ => None,
-        }
-    }
-
-    /// Whether it draws itself, having no list.
-    #[must_use]
-    pub fn draws_itself(&self) -> bool {
-        matches!(self, Self::Picker(_))
-    }
-
-    /// Builds the page into `list`, but for a group's, which the stage builds, and one that draws
-    /// itself.
+    /// Builds the page into `list`, but for a group's, which the stage builds.
     pub fn view(&self, peripherals: &PeripheralState, accents: Accents, list: &mut List) {
         list.set_backdrop(Backdrop::Beside(Pattern::Barcode));
         match self {
@@ -205,30 +183,14 @@ impl Page {
             Self::Device(page) => page.view(peripherals, accents, list),
             Self::Clear(confirm) => confirm.view(accents, list),
             Self::Choose(chooser) => chooser.view(accents, list),
-            Self::Picker(_) | Self::Group(_) => {}
-        }
-    }
-
-    /// Draws a page that has no list.
-    pub fn draw<D: CoverageTarget<Color = Color>>(
-        &self,
-        peripherals: &PeripheralState,
-        accents: Accents,
-        font: &FontdueRenderer<'static, Color>,
-        target: &mut D,
-    ) -> Result<(), D::Error> {
-        match self {
-            Self::Picker(picker) => {
-                backdrop::draw(Pattern::Barcode, target)?;
-                picker.draw(peripherals, accents, font, target)
-            }
-            _ => Ok(()),
+            Self::Picker(picker) => picker.view(peripherals, accents, list),
+            Self::Group(_) => {}
         }
     }
 }
 
 /// The settings' title, the page's label and its button.
-fn view_cap(section: &str, button: &str, list: &mut List) {
+pub fn view_cap(section: &str, button: &str, list: &mut List) {
     view_heading("SETTINGS", section, list);
     view_button(button, list);
 }
@@ -252,7 +214,7 @@ fn view_button(label: &str, list: &mut List) {
     list.text(button_label(label, BUTTON, chrome::WHITE));
 }
 
-fn view_footer(label: &str, accents: Accents, list: &mut List) {
+pub fn view_footer(label: &str, accents: Accents, list: &mut List) {
     view_rule(370, list);
     let reveal = Reveal::of(accents.hint, label.len());
     list.text(hint(label).at(CENTER.x, 398).reveal(reveal));
@@ -261,31 +223,6 @@ fn view_footer(label: &str, accents: Accents, list: &mut List) {
 /// The small words a page explains itself in.
 pub fn hint(text: &str) -> Text {
     Text::new(text, Face::Mono, 14, chrome::GRAY)
-}
-
-/// The settings' title, the page's label, its action and its icon.
-pub fn draw_cap<D: CoverageTarget<Color = Color>>(
-    section: &str,
-    button: &str,
-    glyph: &Glyph,
-    icon: Color,
-    accents: Accents,
-    font: &FontdueRenderer<'static, Color>,
-    target: &mut D,
-) -> Result<(), D::Error> {
-    draw_cap_around_icon(section, button, font, target)?;
-    ICON.draw(glyph, icon, accents.icon_rows, target)
-}
-
-/// [`draw_cap`] without its icon, for a screen that draws something else there.
-fn draw_cap_around_icon<D: CoverageTarget<Color = Color>>(
-    section: &str,
-    button: &str,
-    font: &FontdueRenderer<'static, Color>,
-    target: &mut D,
-) -> Result<(), D::Error> {
-    draw_heading("SETTINGS", section, font, target)?;
-    draw_button(button, BUTTON, font, target)
 }
 
 /// The title, the section under it and the cap's rules.
@@ -352,18 +289,6 @@ pub fn button_label(label: &str, bounds: Rectangle, color: Color) -> Text {
 fn view_action(label: &str, bounds: Rectangle, color: Color, list: &mut List) {
     list.outline(bounds, color);
     list.text(button_label(label, bounds, color));
-}
-
-pub fn draw_slab<D: CoverageTarget<Color = Color>>(
-    top: i32,
-    bottom: i32,
-    color: Color,
-    target: &mut D,
-) -> Result<(), D::Error> {
-    target.fill_solid(
-        &Rectangle::new(Point::new(83, top), Size::new(300, (bottom - top) as u32)),
-        color,
-    )
 }
 
 pub fn in_top_cap(point: Point) -> bool {

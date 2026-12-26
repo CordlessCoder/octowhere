@@ -1,7 +1,7 @@
 //! The zone picker: an offset chosen by local time, then a zone at that offset.
 //! Its D3 layout is in `context/design/handoffs/IMPLEMENTATION-HANDOFF-CURRENT.md`.
 
-use alloc::{rc::Rc, vec::Vec};
+use alloc::vec::Vec;
 use core::fmt::Write as _;
 
 use embedded_graphics::{
@@ -15,16 +15,13 @@ use super::{
     clock::{DateTime, ZoneId},
     clock_screen,
     gesture::{GestureEvent, Micros},
-    group::layout::{Align, Face, Text, Vertical, format},
+    group::layout::{Align, Face, List, Text, Vertical, format, rect, upper},
     panel,
     screens::PeripheralState,
-    second::{self, Accents, Effects, Next, Store, TEXT_LEFT},
-    text::{self, style},
+    second::{self, Accents, Effects, ICON, Next, Store, TEXT_LEFT},
 };
 use crate::{
-    chrome::{
-        self, Color, CoverageTarget, FontdueRenderer, MONO_BOLD, MONO_HEAVY, OnBackground, Window,
-    },
+    chrome::{self, Color, FontdueRenderer},
     tz::DATABASE,
 };
 
@@ -52,18 +49,17 @@ const LINES: [Rectangle; 2] = [
 const SCROLL_HOLD: Micros = 1_200_000;
 const SCROLL_SPEED: f32 = 40.0;
 
-/// The lists are shared, so that the copy the stage keeps of what it drew costs no request.
 #[derive(Clone, Debug, PartialEq)]
 enum Step {
     /// The distinct offsets in force at `at`, ascending, in seconds: each one any zone keeps
     /// then, or during the year without a time. Their zones are listed for the same time, so
     /// that every offset has some.
-    Offset { offsets: Rc<[i32]>, at: Option<i64> },
+    Offset { offsets: Vec<i32>, at: Option<i64> },
     /// The zones at `offset`, in the order they are listed, which is nearest first when the
     /// position is known.
     Zone {
         offset: i32,
-        zones: Rc<[ZoneId]>,
+        zones: Vec<ZoneId>,
         nearest: bool,
     },
 }
@@ -149,11 +145,6 @@ fn time_of(peripherals: &PeripheralState) -> Option<i64> {
         .clock()
         .utc
         .filter(|_| !peripherals.clock.clock().stopped)
-}
-
-/// The minute that shows, which is all the picker takes from the readings as it draws.
-pub fn minute(peripherals: &PeripheralState) -> Option<i64> {
-    time_of(peripherals).map(|unix| unix.div_euclid(60))
 }
 
 /// A zone's offset at `unix`, or without a time, each offset it keeps during a year.
@@ -254,36 +245,11 @@ fn city(name: &str) -> String<32> {
     city
 }
 
-/// The selected zone's name and identifier lines' styles.
-fn line_styles(font: &FontdueRenderer<'static, Color>) -> [FontdueRenderer<'static, Color>; 2] {
-    [
-        style(font, chrome::BLACK, 37, MONO_HEAVY),
-        style(font, chrome::BLACK, 14, MONO_BOLD),
-    ]
-}
-
-/// Where each line's pen starts before it scrolls: the name centred on row 220 by its ink, the
-/// identifier's ink top on row 253, both from the lines' left.
-fn line_pens(font: &FontdueRenderer<'static, Color>, lines: &[String<48>; 2]) -> [Point; 2] {
-    let [big, small] = line_styles(font);
-    [
-        Point::new(
-            text::pen_x_for_ink_left(&big, &lines[0], TEXT_LEFT),
-            text::baseline_for_ink_middle(&big, &lines[0], 220.0),
-        ),
-        Point::new(
-            text::pen_x_for_ink_left(&small, &lines[1], TEXT_LEFT),
-            text::baseline_for_ink_top(&small, &lines[1], 253),
-        ),
-    ]
-}
-
 /// How far past its clip each line's ink reaches, or 0.
-fn overhang(font: &FontdueRenderer<'static, Color>, lines: &[String<48>; 2]) -> [i32; 2] {
-    let pens = line_pens(font, lines);
-    let styles = line_styles(font);
+fn overhang(font: &FontdueRenderer<'static, Color>, lines: &[Text; 2]) -> [i32; 2] {
     core::array::from_fn(|i| {
-        let ink = styles[i].baseline_bounds(&lines[i], pens[i]);
+        let style = lines[i].style(font);
+        let ink = style.baseline_bounds(&lines[i].text, lines[i].pen(&style));
         let end = LINES[i].top_left.x + LINES[i].size.width as i32;
         (ink.top_left.x + ink.size.width as i32 - end).max(0)
     })
@@ -322,10 +288,7 @@ impl Picker {
             .position(|&offset| offset >= current)
             .unwrap_or(offsets.len().saturating_sub(1));
         Self {
-            step: Step::Offset {
-                offsets: offsets.into(),
-                at,
-            },
+            step: Step::Offset { offsets, at },
             index,
             grabbed: None,
             fling: None,
@@ -400,7 +363,7 @@ impl Picker {
                     .unwrap_or(0);
                 self.step = Step::Zone {
                     offset,
-                    zones: zones.into(),
+                    zones,
                     nearest: position.is_some(),
                 };
                 self.fling = None;
@@ -410,10 +373,7 @@ impl Picker {
                 let offset = *offset;
                 let offsets = offsets_at(unix);
                 self.index = offsets.iter().position(|&each| each == offset).unwrap_or(0);
-                self.step = Step::Offset {
-                    offsets: offsets.into(),
-                    at: unix,
-                };
+                self.step = Step::Offset { offsets, at: unix };
                 self.fling = None;
                 Next::Stay
             }
@@ -460,26 +420,6 @@ impl Picker {
         self.scroll?.next
     }
 
-    /// The lines whose scroll alone tells `self` from `before`, if nothing else does.
-    #[must_use]
-    pub fn scroll_damage(&self, before: &Self) -> Option<&'static [Rectangle; 2]> {
-        fn still(picker: &Picker) -> (&Step, usize, Option<usize>, usize, Option<Scroll>) {
-            (
-                &picker.step,
-                picker.index,
-                picker.grabbed,
-                picker.flung_from,
-                picker.scroll.map(|scroll| Scroll {
-                    run: [0, 0],
-                    next: None,
-                    ..scroll
-                }),
-            )
-        }
-        (self.fling.is_none() && before.fling.is_none() && still(self) == still(before))
-            .then_some(&LINES)
-    }
-
     fn step_fling(&mut self, now: Micros) -> bool {
         let Some((travel, speed, last)) = self.fling else {
             return false;
@@ -504,21 +444,6 @@ impl Picker {
         self.fling.is_some()
     }
 
-    pub fn draw<D: CoverageTarget<Color = Color>>(
-        &self,
-        peripherals: &PeripheralState,
-        accents: Accents,
-        font: &FontdueRenderer<'static, Color>,
-        target: &mut D,
-    ) -> Result<(), D::Error> {
-        match &self.step {
-            Step::Offset { offsets, .. } => {
-                self.draw_offsets(offsets, peripherals, accents, font, target)
-            }
-            Step::Zone { .. } => self.draw_zones(peripherals, accents, font, target),
-        }
-    }
-
     fn neighbours(&self) -> [Option<usize>; 2] {
         [
             self.index.checked_sub(1),
@@ -526,41 +451,44 @@ impl Picker {
         ]
     }
 
-    fn draw_offsets<D: CoverageTarget<Color = Color>>(
+    pub(super) fn view(&self, peripherals: &PeripheralState, accents: Accents, list: &mut List) {
+        match &self.step {
+            Step::Offset { offsets, .. } => self.view_offsets(offsets, peripherals, accents, list),
+            Step::Zone { zones, nearest, .. } => {
+                self.view_zones(zones, *nearest, peripherals, accents, list);
+            }
+        }
+    }
+
+    fn view_offsets(
         &self,
         offsets: &[i32],
         peripherals: &PeripheralState,
         accents: Accents,
-        font: &FontdueRenderer<'static, Color>,
-        target: &mut D,
-    ) -> Result<(), D::Error> {
-        second::draw_cap(
-            "OFFSET / 01",
-            "CANCEL",
-            &panel::ZONE,
-            chrome::VIOLET,
-            accents,
-            font,
-            target,
-        )?;
-        second::draw_slab(189, 278, chrome::VIOLET, target)?;
+        list: &mut List,
+    ) {
+        second::view_cap("OFFSET / 01", "CANCEL", list);
+        list.tile(ICON, &panel::ZONE, chrome::VIOLET, accents.icon_rows);
+        list.fill(rect(83, 189, 383, 278), chrome::VIOLET);
         let unix = time_of(peripherals);
         let offset = offsets[self.index];
-        Text::new(&clock_at(unix, offset), Face::Heavy, 51, chrome::BLACK)
-            .on(chrome::VIOLET)
-            .at(TEXT_LEFT, 233)
-            .align(Align::Left)
-            .vertical(Vertical::Middle)
-            .draw(font, target)?;
+        list.text(
+            Text::new(&clock_at(unix, offset), Face::Heavy, 51, chrome::BLACK)
+                .on(chrome::VIOLET)
+                .at(TEXT_LEFT, 233)
+                .align(Align::Left)
+                .vertical(Vertical::Middle),
+        );
         for (text, x, align) in [
             ("UTC", 309, Align::Left),
             (&signed(offset), 378, Align::Right),
         ] {
-            Text::new(text, Face::Bold, 11, chrome::BLACK)
-                .on(chrome::VIOLET)
-                .at(x, 251)
-                .align(align)
-                .draw(font, target)?;
+            list.text(
+                Text::new(text, Face::Bold, 11, chrome::BLACK)
+                    .on(chrome::VIOLET)
+                    .at(x, 251)
+                    .align(align),
+            );
         }
         let faces = [(Face::Mono, 16), (Face::Sans, 18)];
         for ((neighbour, row), (face, size)) in
@@ -572,98 +500,82 @@ impl Picker {
                     clock_at(unix, offset),
                     signed(offset)
                 ));
-                Text::new(&line, face, size, chrome::GRAY)
-                    .at(TEXT_LEFT, row)
-                    .align(Align::Left)
-                    .vertical(Vertical::Middle)
-                    .draw(font, target)?;
+                list.text(
+                    Text::new(&line, face, size, chrome::GRAY)
+                        .at(TEXT_LEFT, row)
+                        .align(Align::Left)
+                        .vertical(Vertical::Middle),
+                );
             }
         }
-        target.fill_solid(&AUTO, chrome::WHITE)?;
-        second::button_label("AUTO", AUTO, chrome::BLACK)
-            .on(chrome::WHITE)
-            .draw(font, target)?;
-        second::draw_footer("DRAG OFFSET / TAP FOR ZONES", accents, font, target)
+        list.fill(AUTO, chrome::WHITE);
+        list.text(second::button_label("AUTO", AUTO, chrome::BLACK).on(chrome::WHITE));
+        second::view_footer("DRAG OFFSET / TAP FOR ZONES", accents, list);
     }
 
-    /// The selected zone's name and its identifier with the abbreviation, on the zone step.
-    fn zone_lines(&self, peripherals: &PeripheralState) -> Option<[String<48>; 2]> {
+    /// The selected zone's name, centred on row 220 by its ink, and its identifier with the
+    /// abbreviation, its ink's top on row 253, on the zone step and before either scrolls.
+    fn zone_lines(&self, peripherals: &PeripheralState) -> Option<[Text; 2]> {
         let Step::Zone { offset, zones, .. } = &self.step else {
             return None;
         };
         let zone = DATABASE.zone(zones[self.index]);
-        let mut name = String::new();
-        _ = name.push_str(&city(zone.name));
-        let mut line = String::<48>::new();
-        for c in zone.name.chars() {
-            _ = line.push(c.to_ascii_uppercase());
-        }
         let abbreviation = offsets_of(&zone, time_of(peripherals))
             .into_iter()
             .find(|each| each.utc_offset == *offset)
             .map_or("", |each| each.abbreviation);
-        _ = write!(line, "  {abbreviation}");
-        Some([name, line])
+        let identifier = format(format_args!("{}  {abbreviation}", upper(zone.name)));
+        let line = |text: &str, face, size, y| {
+            Text::new(text, face, size, chrome::BLACK)
+                .on(chrome::VIOLET)
+                .at(TEXT_LEFT, y)
+                .align(Align::Left)
+        };
+        Some([
+            line(&city(zone.name), Face::Heavy, 37, 220).vertical(Vertical::Middle),
+            line(&identifier, Face::Bold, 14, 253),
+        ])
     }
 
-    fn draw_zones<D: CoverageTarget<Color = Color>>(
+    fn view_zones(
         &self,
+        zones: &[ZoneId],
+        nearest: bool,
         peripherals: &PeripheralState,
         accents: Accents,
-        font: &FontdueRenderer<'static, Color>,
-        target: &mut D,
-    ) -> Result<(), D::Error> {
-        let Step::Zone { zones, nearest, .. } = &self.step else {
-            return Ok(());
-        };
-        second::draw_cap(
-            "ZONE / 02",
-            "BACK",
-            &panel::ZONE,
-            chrome::VIOLET,
-            accents,
-            font,
-            target,
-        )?;
-        second::draw_slab(188, 278, chrome::VIOLET, target)?;
+        list: &mut List,
+    ) {
+        second::view_cap("ZONE / 02", "BACK", list);
+        list.tile(ICON, &panel::ZONE, chrome::VIOLET, accents.icon_rows);
+        list.fill(rect(83, 188, 383, 278), chrome::VIOLET);
         let run = self.scroll.map_or([0, 0], |scroll| scroll.run);
-        if let Some(lines) = self.zone_lines(peripherals) {
-            for (((text, style), pen), (clip, run)) in lines
-                .iter()
-                .zip(line_styles(font))
-                .zip(line_pens(font, &lines))
-                .zip(LINES.iter().zip(run))
-            {
-                let clipped = &mut Window::new(&mut *target, Point::zero(), *clip);
-                style.draw_on_baseline(
-                    text,
-                    pen - Point::new(run, 0),
-                    &mut OnBackground::new(clipped, chrome::VIOLET),
-                )?;
-            }
+        let lines = self.zone_lines(peripherals).into_iter().flatten();
+        for ((mut line, clip), run) in lines.zip(LINES).zip(run) {
+            line.x -= run as i16;
+            list.clip(Some(clip));
+            list.text(line);
         }
+        list.clip(None);
         for (neighbour, top) in self.neighbours().into_iter().zip(NEIGHBOUR_CAPS) {
             if let Some(index) = neighbour {
                 let name = city(DATABASE.zone(zones[index]).name);
-                Text::new(&name, Face::Mono, 23, chrome::GRAY)
-                    .at(TEXT_LEFT, top)
-                    .align(Align::Left)
-                    .vertical(Vertical::Cap)
-                    .draw(font, target)?;
+                list.text(
+                    Text::new(&name, Face::Mono, 23, chrome::GRAY)
+                        .at(TEXT_LEFT, top)
+                        .align(Align::Left)
+                        .vertical(Vertical::Cap),
+                );
             }
         }
         // The order shares the count's line: above the slab it would meet the zone before.
-        let order = if *nearest { "NEAREST FIRST" } else { "A-Z" };
+        let order = if nearest { "NEAREST FIRST" } else { "A-Z" };
         let position = format(format_args!(
             "{order}  {:02} / {:02}",
             self.index + 1,
             zones.len()
         ));
-        second::hint(&position)
-            .at(370, 326)
-            .align(Align::Right)
-            .draw(font, target)?;
-        second::draw_footer("DRAG TO CHOOSE / TAP TO SELECT", accents, font, target)
+        list.text(second::hint(&position).at(370, 326).align(Align::Right));
+        second::view_footer("DRAG TO CHOOSE / TAP TO SELECT", accents, list);
     }
 }
 
