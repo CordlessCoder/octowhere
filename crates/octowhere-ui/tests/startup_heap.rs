@@ -42,7 +42,7 @@ fn held_after_startup(skip_after: Option<u64>) -> isize {
     let mut fb = FB::boxed();
     let before = LIVE.load(Ordering::Relaxed);
     let mut driver = Driver::starting();
-    driver.observe(|stage, _| stage.draw(&mut *fb));
+    driver.observe(|stage, _, _| stage.draw(&mut *fb));
     for part in Part::ALL {
         driver.wait(100_000);
         driver.boot(part, Outcome::Answered);

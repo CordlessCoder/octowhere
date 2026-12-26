@@ -28,7 +28,7 @@ pub const FRAME: Micros = 16_667;
 /// How often the sensor task publishes, and so how often a running clock ticks.
 const SENSOR_PERIOD: Micros = 1_000_000;
 
-type Observer<'a> = Box<dyn FnMut(&Stage, Micros) + 'a>;
+type Observer<'a> = Box<dyn FnMut(&Stage, &Update, Micros) + 'a>;
 
 /// A mesh node outside the driver, as a multi-device simulation runs one: the stage takes the
 /// views it publishes, and it takes the stage's requests. The driver's clock is the node's.
@@ -92,8 +92,8 @@ impl<'a> Driver<'a> {
         driver
     }
 
-    /// Calls `observer` after every step, with the stage and the step's time.
-    pub fn observe(&mut self, observer: impl FnMut(&Stage, Micros) + 'a) {
+    /// Calls `observer` after every step, with the stage, what the step asked for and its time.
+    pub fn observe(&mut self, observer: impl FnMut(&Stage, &Update, Micros) + 'a) {
         self.observer = Some(Box::new(observer));
     }
 
@@ -167,7 +167,7 @@ impl<'a> Driver<'a> {
             link.request(request, self.now);
         }
         if let Some(observer) = &mut self.observer {
-            observer(&self.stage, self.now);
+            observer(&self.stage, &update, self.now);
         }
         update
     }

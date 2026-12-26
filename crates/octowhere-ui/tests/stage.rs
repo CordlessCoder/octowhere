@@ -171,7 +171,7 @@ fn page_change_damage_redraws_what_changed() {
     let mut driver = settled_on_compass();
     let mut buffers = Buffers::new();
     let mut steps = 0;
-    driver.observe(move |stage, _| {
+    driver.observe(move |stage, _, _| {
         let partial = buffers.draw(stage, stage.changed());
         let wrong = differing(partial, &render(stage));
         assert_eq!(wrong, 0, "step {steps}: {wrong} pixels differ");

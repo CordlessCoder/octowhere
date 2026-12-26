@@ -27,6 +27,16 @@
 //! MP4 is encoded by `ffmpeg`, which must be on the path, as H.264 with full colour resolution
 //! (4:4:4).
 //!
+//! `--trace <directory>` plays every scene and writes what each step drew and asked for, a file
+//! a scene, and fails if redrawing and sending only what changed ever leaves the panel stale. `--compare <before>
+//! <after>` compares two such directories, from the builds either side of a change that should
+//! leave the screens alone. `--run step` and `--run draw`, with scenes or for all of them, play
+//! without writing anything, with and without the drawing, for a profiler:
+//!
+//! ```text
+//! perf stat -e instructions:u target/release/ui-sim --run draw tour
+//! ```
+//!
 //! A white disc marks where a finger is down, and fades as a ring for 300 ms after it lifts, so
 //! a recording shows taps and drags.
 //!
@@ -96,6 +106,7 @@ mod column;
 mod device;
 mod record;
 mod scenes;
+mod trace;
 
 use air::Air;
 use device::{Controls, Device, Readings};
@@ -323,6 +334,25 @@ fn main() {
         }
         return;
     }
+    let done = |same: bool| std::process::exit(i32::from(!same));
+    if let Some(rest) = after("--trace") {
+        let directory = rest.first().expect("--trace takes a directory");
+        done(trace::write(Path::new(directory)));
+    }
+    if let Some(rest) = after("--compare") {
+        let [before, after, ..] = rest else {
+            panic!("--compare takes two traces' directories")
+        };
+        done(trace::compare(Path::new(before), Path::new(after)));
+    }
+    if let Some(rest) = after("--run") {
+        match rest {
+            [what, scenes @ ..] if what == "step" => trace::run(scenes, false),
+            [what, scenes @ ..] if what == "draw" => trace::run(scenes, true),
+            _ => panic!("--run takes step or draw"),
+        }
+        return;
+    }
     if let Some(rest) = after("--record") {
         let [name, out, ..] = rest else {
             panic!("--record takes a scene and an output path")
@@ -389,7 +419,7 @@ fn recorded_length(scene: &scenes::Scene) -> u64 {
     buttons::clear();
     let (mut first, mut played, mut last) = (None, 0, 0);
     let mut driver = Driver::new();
-    driver.observe(|_, now| {
+    driver.observe(|_, _, now| {
         played += (now - last) / caption::speed();
         last = now;
         first.get_or_insert(played);
@@ -419,7 +449,7 @@ fn record(scene: &scenes::Scene, path: PathBuf, masked: bool) {
     // The recording's own clock, which runs behind the stage's while the scene fast-forwards.
     let (mut played, mut last) = (0, 0);
     let mut driver = Driver::new();
-    driver.observe(|stage, now| {
+    driver.observe(|stage, _, now| {
         played += (now - last) / caption::speed();
         last = now;
         let now = played;
@@ -482,7 +512,7 @@ fn play(window: &mut Window, scene: &scenes::Scene, masked: bool) {
         let start = Instant::now();
         let (mut played, mut last) = (0, 0);
         let mut driver = Driver::new();
-        driver.observe(|stage, now| {
+        driver.observe(|stage, _, now| {
             panel.draw(stage, now == script::FRAME);
             played += (now - last) / caption::speed();
             last = now;

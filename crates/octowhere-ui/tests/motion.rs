@@ -107,7 +107,7 @@ fn settled_with(screen: Screen, always_on: AlwaysOn) -> Driver<'static> {
 fn check_damage(driver: &mut Driver) {
     let mut buffers = Buffers::new();
     let mut steps = 0;
-    driver.observe(move |stage, _| {
+    driver.observe(move |stage, _, _| {
         let mut whole = FB::boxed();
         stage.draw(&mut *whole);
         let wrong = differing(buffers.draw(stage, stage.changed()), &whole);

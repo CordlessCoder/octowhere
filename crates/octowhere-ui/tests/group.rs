@@ -578,7 +578,7 @@ fn group_screens_redraw_only_what_changed() {
         steps: 0,
     }));
     let watching = Rc::clone(&buffers);
-    driver.observe(move |stage, _| watching.borrow_mut().draw(stage));
+    driver.observe(move |stage, _, _| watching.borrow_mut().draw(stage));
     // The member list, scrolled and settled, and a detail.
     tap(&mut driver, 159, 353);
     driver.swipe(Point::new(233, 380), Point::new(233, 220), 300_000);
@@ -818,7 +818,7 @@ fn watched(driver: &mut Driver) -> (Rc<RefCell<Buffers>>, Rc<std::cell::Cell<boo
     }));
     let on = Rc::new(std::cell::Cell::new(true));
     let (watching, flag) = (Rc::clone(&buffers), Rc::clone(&on));
-    driver.observe(move |stage, _| {
+    driver.observe(move |stage, _, _| {
         let mut buffers = watching.borrow_mut();
         if flag.get() {
             buffers.draw(stage);

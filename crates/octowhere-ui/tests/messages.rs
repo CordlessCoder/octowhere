@@ -306,7 +306,7 @@ fn the_messages_damage_redraws_what_changed() {
     let mut driver = start(true);
     let mut buffers = Buffers::new();
     let mut steps = 0;
-    driver.observe(move |stage, _| {
+    driver.observe(move |stage, _, _| {
         let mut whole = FB::boxed();
         stage.draw(&mut *whole);
         let partial = buffers.draw(stage, stage.changed());

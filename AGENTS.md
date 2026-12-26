@@ -326,7 +326,10 @@ to tiles matches a full one. `tools/ui-sim` plays scenes written on the same dri
 animation. Its MP4s are 4:4:4 H.264, which keeps the panel's thin coloured lines sharp. 4:2:0
 smears them, and doubling the size to keep a colour sample per pixel breaks players' scaling
 (owner). Players built on ffmpeg or VLC take 4:4:4, as do Chromium and Firefox on Linux; Safari
-and Windows' decoders were not tried. The `render` example writes every screen to PNG, and lays a frame of each state out in one `screen-atlas.png`
+and Windows' decoders were not tried. `ui-sim --trace <directory>` plays every scene
+and writes a hash of each frame, its damage and what the step asked for, and fails if a partial
+redraw leaves the panel stale; `--compare` holds two traces against each other, which is the check
+that a change meant to leave the screens alone does. The `render` example writes every screen to PNG, and lays a frame of each state out in one `screen-atlas.png`
 headed by the revision that drew it; the tiles' order is fixed in `examples/render/atlas.rs`,
 so two revisions' atlases compare tile for tile until a tile is added. `tools/ui-sim` is also
 the interactive window. Both render through the firmware's own drawing code, so they show what the
