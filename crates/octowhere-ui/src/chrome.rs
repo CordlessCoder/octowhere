@@ -9,7 +9,7 @@ use embedded_graphics::{
     },
     primitives::Rectangle,
 };
-use fontdue::FontRepr;
+use fontdue::{BakedFont, FontRepr as _};
 
 use crate::{board, ui::dirty::RowSpans};
 
@@ -770,21 +770,21 @@ impl CoverageTarget for Recording {
 // At 24 the compass readout matches a much finer flattening. Raising it costs rasterization time
 // on every glyph drawn.
 fontdue_macros::fontdue_font_from_file!(
-    DisplayFont,
+    DISPLAY_FONT,
     "../../../assets/fonts/SairaExpanded-SemiBold.ttf",
     scale: 24.0,
     chars: " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
 );
 
 fontdue_macros::fontdue_font_from_file!(
-    MonoFont,
+    MONO_FONT,
     "../../../assets/fonts/MartianMono-Regular.ttf",
     scale: 24.0,
     chars: " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\u{a9}\u{b0}"
 );
 
 fontdue_macros::fontdue_font_from_file!(
-    MonoBoldFont,
+    MONO_BOLD_FONT,
     "../../../assets/fonts/MartianMono-Bold.ttf",
     scale: 24.0,
     chars: " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\u{b0}"
@@ -793,14 +793,14 @@ fontdue_macros::fontdue_font_from_file!(
 // The large readings and the labels the design sets in it take capitals, digits and their
 // punctuation; members' names, set in capitals, take the rest of printable ASCII.
 fontdue_macros::fontdue_font_from_file!(
-    MonoHeavyFont,
+    MONO_HEAVY_FONT,
     "../../../assets/fonts/MartianMono-ExtraBold.ttf",
     scale: 24.0,
     chars: " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`{|}~"
 );
 
 fontdue_macros::fontdue_font_from_file!(
-    SansFont,
+    SANS_FONT,
     "../../../assets/fonts/HankenGrotesk-Light.ttf",
     scale: 24.0,
     chars: " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
@@ -808,20 +808,20 @@ fontdue_macros::fontdue_font_from_file!(
 
 // Only the identity's title is set in it.
 fontdue_macros::fontdue_font_from_file!(
-    MaratypeFont,
+    MARATYPE_FONT,
     "../../../assets/Maratype.otf",
     scale: 24.0,
     chars: "CEHORTW"
 );
 
 /// The fonts a `FontdueRenderer` indexes with `font_index`.
-pub const FONTS: &[&dyn FontRepr] = &[
-    &DisplayFont,
-    &MonoFont,
-    &MonoBoldFont,
-    &MonoHeavyFont,
-    &MaratypeFont,
-    &SansFont,
+pub static FONTS: &[&BakedFont] = &[
+    &DISPLAY_FONT,
+    &MONO_FONT,
+    &MONO_BOLD_FONT,
+    &MONO_HEAVY_FONT,
+    &MARATYPE_FONT,
+    &SANS_FONT,
 ];
 /// Indices into [`FONTS`].
 pub const DISPLAY: usize = 0;
@@ -997,7 +997,7 @@ pub(crate) fn fits(width: usize, height: usize) {
 fn blend_glyph<D: CoverageTarget>(
     canvas: &mut fontdue::raster::Raster<'static>,
     row: &mut alloc::vec::Vec<u8>,
-    font: &dyn FontRepr,
+    font: &BakedFont,
     index: u16,
     px: f32,
     corner: Point,
@@ -1121,7 +1121,7 @@ pub struct FontdueRenderer<'f, C> {
     pub font_size: u32,
     pub font_index: usize,
     pub ctx: Rc<RefCell<FontdueRendererCtx>>,
-    pub fonts: &'f [&'f dyn FontRepr],
+    pub fonts: &'f [&'f BakedFont],
 }
 impl<'f, C: PixelColor> FontdueRenderer<'f, C> {
     #[must_use]
@@ -1129,7 +1129,7 @@ impl<'f, C: PixelColor> FontdueRenderer<'f, C> {
         ctx: Rc<RefCell<FontdueRendererCtx>>,
         font_size: u32,
         text_color: C,
-        fonts: &'f [&'f dyn FontRepr],
+        fonts: &'f [&'f BakedFont],
     ) -> Self {
         Self {
             text_color,
@@ -1161,31 +1161,15 @@ impl<C: PixelColor + RgbColorExt> FontdueRenderer<'_, C> {
         &'s self,
         text: &'s str,
     ) -> Option<impl Iterator<Item = (u16, (f32, f32), fontdue::Metrics)> + 's> {
-        let font = self.fonts[self.font_index];
-        let px = self.font_size as f32;
-        let mut offsets = fontdue::PenOffsets::new(font, text, px);
-        let (mut bottom, mut top) = (i32::MAX, i32::MIN);
-        for (index, _) in offsets.by_ref() {
-            let metrics = font.metrics_indexed(index, px);
-            if metrics.height > 0 {
-                bottom = bottom.min(metrics.ymin);
-                top = top.max(metrics.ymin + metrics.height as i32);
-            }
-        }
-        if bottom > top {
+        let line = self.fonts[self.font_index].measure(text, self.font_size as f32);
+        if line.height == 0 {
             return None;
         }
         // Pen-relative and y down: back half the advance, and down to the middle of the ink.
-        let start = (-offsets.advance() / 2.0, (bottom + top) as f32 / 2.0);
-        Some(
-            fontdue::PenOffsets::new(font, text, px).map(move |(index, offset)| {
-                (
-                    index,
-                    (start.0 + offset, start.1),
-                    font.metrics_indexed(index, px),
-                )
-            }),
-        )
+        let middle = (2 * line.ymin + line.height as i32) as f32 / 2.0;
+        Some(self.pens(text).map(move |(index, offset, metrics)| {
+            (index, (offset - line.advance / 2.0, middle), metrics)
+        }))
     }
 
     /// How far from `center` the ink of [`draw_rotated`](Self::draw_rotated) can reach at any
@@ -1238,16 +1222,18 @@ impl<C: PixelColor + RgbColorExt> FontdueRenderer<'_, C> {
         Ok(())
     }
 
+    fn placed<'s>(&'s self, text: &'s str) -> impl Iterator<Item = fontdue::PlacedGlyph> + 's {
+        fontdue::PenOffsets::new(self.fonts[self.font_index], text, self.font_size as f32).placed()
+    }
+
     /// Each glyph of `text` with its pen's distance from the first along the baseline, and its
     /// metrics.
     pub fn pens<'s>(
         &'s self,
         text: &'s str,
     ) -> impl Iterator<Item = (u16, f32, fontdue::Metrics)> + 's {
-        let font = self.fonts[self.font_index];
-        let px = self.font_size as f32;
-        fontdue::PenOffsets::new(font, text, px)
-            .map(move |(index, offset)| (index, offset, font.metrics_indexed(index, px)))
+        self.placed(text)
+            .map(|glyph| (glyph.index, glyph.offset, glyph.metrics))
     }
 
     /// Draws `text` a quarter turn clockwise, reading down, with the first glyph's pen at `pen`.
@@ -1343,10 +1329,7 @@ impl<C: PixelColor + RgbColorExt> FontdueRenderer<'_, C> {
     /// How far the pen moves across `text`.
     #[must_use]
     pub fn advance(&self, text: &str) -> f32 {
-        let mut offsets =
-            fontdue::PenOffsets::new(self.fonts[self.font_index], text, self.font_size as f32);
-        offsets.by_ref().for_each(drop);
-        offsets.advance()
+        self.fonts[self.font_index].advance(text, self.font_size as f32)
     }
 
     /// Each glyph's top-left corner and metrics, for `text` whose pen starts at `origin` on the
@@ -1356,15 +1339,13 @@ impl<C: PixelColor + RgbColorExt> FontdueRenderer<'_, C> {
         text: &'s str,
         origin: Point,
     ) -> impl Iterator<Item = (u16, Point, fontdue::Metrics)> + 's {
-        let font = self.fonts[self.font_index];
-        let px = self.font_size as f32;
-        fontdue::PenOffsets::new(font, text, px).map(move |(index, offset)| {
-            let metrics = font.metrics_indexed(index, px);
+        self.placed(text).map(move |glyph| {
+            let metrics = glyph.metrics;
             let corner = Point::new(
-                origin.x + libm::roundf(offset) as i32 + metrics.xmin,
+                origin.x + glyph.left(),
                 origin.y - metrics.ymin - metrics.height as i32,
             );
-            (index, corner, metrics)
+            (glyph.index, corner, metrics)
         })
     }
 
@@ -1410,20 +1391,18 @@ impl<C: PixelColor + RgbColorExt> FontdueRenderer<'_, C> {
         }
     }
 
-    /// The ink bounds [`draw_on_baseline`](Self::draw_on_baseline) would cover.
+    /// The ink bounds [`draw_on_baseline`](Self::draw_on_baseline) would cover, or an empty box at
+    /// the panel's corner without any.
     #[must_use]
     pub fn baseline_bounds(&self, text: &str, origin: Point) -> Rectangle {
-        self.glyphs_on_baseline(text, origin)
-            .filter(|(_, _, metrics)| metrics.width > 0 && metrics.height > 0)
-            .fold(Rectangle::zero(), |bounds, (_, corner, metrics)| {
-                union(
-                    bounds,
-                    Rectangle::new(
-                        corner,
-                        Size::new(metrics.width as u32, metrics.height as u32),
-                    ),
-                )
-            })
+        let line = self.fonts[self.font_index].measure(text, self.font_size as f32);
+        if line.width == 0 {
+            return Rectangle::zero();
+        }
+        Rectangle::new(
+            origin + Point::new(line.xmin, -line.ymin - line.height as i32),
+            Size::new(line.width as u32, line.height as u32),
+        )
     }
 
     /// Draws `text` with its pen starting at `origin` on the baseline, and blends its edges over

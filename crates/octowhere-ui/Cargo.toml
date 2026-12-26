@@ -18,8 +18,8 @@ defmt = { version = "1.1.1", optional = true }
 embassy-sync = "0.8"
 embedded-graphics = "0.8"
 embedded-graphics-core = "0.4"
-fontdue = { git = "https://github.com/CordlessCoder/fontdue", rev = "1085b4bb560c3430d402be4f9e5bdf2827ff9146", default-features = false, features = ["hashbrown"] }
-fontdue-macros = { git = "https://github.com/CordlessCoder/fontdue", rev = "1085b4bb560c3430d402be4f9e5bdf2827ff9146" }
+fontdue = { git = "https://github.com/CordlessCoder/fontdue", rev = "d1528ce76b17f79b67677bdc2017b266b1c4e531", default-features = false, features = ["hashbrown"] }
+fontdue-macros = { git = "https://github.com/CordlessCoder/fontdue", rev = "d1528ce76b17f79b67677bdc2017b266b1c4e531" }
 heapless = "0.9.3"
 libm = "0.2.16"
 octowhere-tz = { path = "../tz", default-features = false }

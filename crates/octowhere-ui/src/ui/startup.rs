@@ -1770,6 +1770,8 @@ mod tests {
     /// there can fail.
     #[test]
     fn every_giant_glyph_fits_the_raster_reserved_at_boot() {
+        use fontdue::FontRepr as _;
+
         let font = chrome::FONTS[DISPLAY];
         for c in Part::ALL.into_iter().flat_map(|part| part.name().chars()) {
             let metrics = font.metrics(c, (NAME_PX / 2) as f32);

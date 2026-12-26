@@ -1282,7 +1282,7 @@ checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 [[package]]
 name = "fontdue"
 version = "0.9.5"
-source = "git+https://github.com/CordlessCoder/fontdue?rev=1085b4bb560c3430d402be4f9e5bdf2827ff9146#1085b4bb560c3430d402be4f9e5bdf2827ff9146"
+source = "git+https://github.com/CordlessCoder/fontdue?rev=d1528ce76b17f79b67677bdc2017b266b1c4e531#d1528ce76b17f79b67677bdc2017b266b1c4e531"
 dependencies = [
  "fearless_simd",
  "hashbrown",
@@ -1293,7 +1293,7 @@ dependencies = [
 [[package]]
 name = "fontdue-macros"
 version = "0.9.5"
-source = "git+https://github.com/CordlessCoder/fontdue?rev=1085b4bb560c3430d402be4f9e5bdf2827ff9146#1085b4bb560c3430d402be4f9e5bdf2827ff9146"
+source = "git+https://github.com/CordlessCoder/fontdue?rev=d1528ce76b17f79b67677bdc2017b266b1c4e531#d1528ce76b17f79b67677bdc2017b266b1c4e531"
 dependencies = [
  "fontdue",
  "litrs",
