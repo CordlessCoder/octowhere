@@ -138,6 +138,3 @@ pub const HIGH_BW_OPTIMIZE_2: u8 = 0x3a;
 pub const INVERT_IQ_2: u8 = 0x3b;
 pub const INVERT_IQ_2_OFF: u8 = 0x1d;
 pub const INVERT_IQ_2_ON: u8 = 0x19;
-
-// RegTemp ---------------------------------------------------------------------------------------
-pub const TEMP: u8 = 0x3c;

@@ -1020,8 +1020,8 @@ only improves.
 
 Tuning-fork crystals follow roughly -0.034 ppm/°C² away from 25 °C, so one offset calibrated
 indoors is about 20 ppm wrong at freezing. Three temperature sources are already on the board
-(BMM350, QMI8658, and the SX1272's `raw_temperature`), and the datasheet points at AN11247. The
-protocol does not need this.
+(BMM350, QMI8658, and the SX1272's, which the driver cannot read in LoRa mode), and the datasheet
+points at AN11247. The protocol does not need this.
 
 ## Open
 

@@ -9,7 +9,7 @@ use crate::{calculate, check};
 use sx127x_common::bits::{get_bits, set_bits};
 pub use sx127x_common::error::Sx127xError;
 use sx127x_common::error::Sx127xError::{InvalidInput, InvalidVersion};
-use sx127x_common::spi::{DelayNs, SpiDevice, Sx127xSpi};
+use sx127x_common::spi::{SpiDevice, Sx127xSpi};
 use sx127x_common::{FSTEP, Hz, Modem, Sx127xVariant, Sx1276};
 
 // -------------------------------------------------------------------------------------------------
@@ -440,27 +440,6 @@ impl<SPI: SpiDevice, V: Sx127xVariant> Sx127xLora<SPI, V> {
         #[cfg(feature = "defmt")]
         debug!("Sx127xLora.rssi_wideband");
         self.read(RSSI_WIDEBAND).await
-    }
-
-    /// Reads the uncalibrated radio temperature in degrees Celsius.
-    ///
-    /// The result is only a relative indication. The SX127x temperature
-    /// register uses one degree per LSB with an inverted sign and requires the
-    /// frequency synthesizer to run during the measurement.
-    #[maybe_async::maybe_async]
-    pub async fn raw_temperature<D: DelayNs>(
-        &mut self,
-        mut delay: D,
-    ) -> Result<i8, Sx127xError<SPI::Error>> {
-        #[cfg(feature = "defmt")]
-        debug!("Sx127xLora.raw_temperature");
-        self.set_device_mode(DeviceMode::STDBY).await?;
-        self.set_device_mode(DeviceMode::FSRX).await?;
-        delay.delay_ms(140).await;
-        self.set_device_mode(DeviceMode::STDBY).await?;
-
-        let raw = self.read(TEMP).await?;
-        Ok(-(raw as i8))
     }
 
     /// Gets the received payload from the FIFO buffer.

@@ -15,7 +15,7 @@ use sx127xlora::{
         MODEM_STAT, MODEM_STAT_MODEM_STATUS_HEADER_INFO_VALID_MASK,
         MODEM_STAT_MODEM_STATUS_RX_ONGOING_MASK, MODEM_STAT_MODEM_STATUS_SIGNAL_DETECTED,
         MODEM_STAT_MODEM_STATUS_SIGNAL_SYNCHRONIZED, OP_MODE, OP_MODE_LOW_FREQUENCY_MODE_ON_MASK,
-        OP_MODE_MODE_MASK, PA_CONFIG, PAYLOAD_LENGTH, PKT_SNR_VALUE, RX_NB_BYTES, SYNC_WORD, TEMP,
+        OP_MODE_MODE_MASK, PA_CONFIG, PAYLOAD_LENGTH, PKT_SNR_VALUE, RX_NB_BYTES, SYNC_WORD,
         VERSION,
     },
     types::{
@@ -46,12 +46,6 @@ impl Default for MockSpi {
 
 impl ErrorType for MockSpi {
     type Error = Infallible;
-}
-
-struct MockDelay;
-
-impl embedded_hal::delay::DelayNs for MockDelay {
-    fn delay_ns(&mut self, _ns: u32) {}
 }
 
 impl MockSpi {
@@ -249,28 +243,6 @@ fn crc_configuration_uses_each_variant_register_layout() {
     sx1276.set_crc(true).unwrap();
     assert_eq!(sx1276.spi.spi.registers[0x1e] & 0x04, 0x04);
     assert!(sx1276.crc().unwrap());
-}
-
-#[test]
-fn raw_temperature_runs_the_measurement_and_decodes_the_inverted_value() {
-    let mut spi = sx1272_spi();
-    spi.registers[TEMP as usize] = 30;
-    let mut driver = Sx1272Lora::new(spi).unwrap();
-
-    assert_eq!(driver.raw_temperature(MockDelay).unwrap(), -30);
-    assert_eq!(
-        driver.device_mode().unwrap(),
-        sx127xlora::types::DeviceMode::STDBY
-    );
-}
-
-#[test]
-fn raw_temperature_decodes_positive_values_without_losing_one_degree() {
-    let mut spi = sx1272_spi();
-    spi.registers[TEMP as usize] = (-30i8) as u8;
-    let mut driver = Sx1272Lora::new(spi).unwrap();
-
-    assert_eq!(driver.raw_temperature(MockDelay).unwrap(), 30);
 }
 
 #[test]
