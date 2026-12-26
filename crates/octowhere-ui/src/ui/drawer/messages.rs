@@ -566,22 +566,6 @@ impl Coverage {
     }
 }
 
-/// The place in `thread`'s list of the message `id`, its top, if it is there.
-#[must_use]
-pub fn message_top(thread: Thread, id: u32, mail: &Mail) -> Option<i32> {
-    thread_rows(thread, mail)
-        .find(|(message, ..)| message.id == id)
-        .map(|(_, top, _)| top)
-}
-
-/// The first message of `thread` that shows at `scroll`, and its top below the viewport's.
-#[must_use]
-pub fn thread_anchor(thread: Thread, scroll: i32, mail: &Mail) -> Option<(u32, i32)> {
-    thread_rows(thread, mail)
-        .find(|&(_, top, height)| top + height > scroll)
-        .map(|(message, top, _)| (message.id, top - scroll))
-}
-
 /// One conversation: its messages, newest first, each with its author, age, whole body and how
 /// far it has gone, and WRITE. One whose member has gone names it in full, as it was, and says
 /// why WRITE is unavailable.

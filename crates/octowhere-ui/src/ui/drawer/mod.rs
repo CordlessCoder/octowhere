@@ -21,7 +21,7 @@ use heapless::Vec;
 use self::{
     parts::{FOOTER, PAIR, TOP_HIT},
     removals::Act,
-    scroll::Row,
+    scroll::{Row, Scroll},
 };
 use super::{
     backdrop::Pattern,
@@ -179,24 +179,13 @@ enum Grab {
     Ignore,
 }
 
-/// A root's list, scrolled by a pixel offset, and the row it keeps in place as rows change:
-/// that row's id and its top below the viewport's.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-struct Scroll {
-    offset: i32,
-    anchor: Option<(Id, i32)>,
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct Drawer {
     /// Which root shows, Events and then Messages, and the slab between them.
     roots: Pager,
     scroll: [Scroll; 2],
     child: Option<Child>,
-    /// A child's list, scrolled, and in a conversation the message it keeps in place as
-    /// messages come: its id and its top below the viewport's.
-    child_scroll: i32,
-    thread_anchor: Option<(u32, i32)>,
+    child_scroll: Scroll,
     /// A conversation just opened, to scroll to its oldest unread message.
     seeks_unread: bool,
     grab: Grab,
@@ -266,8 +255,7 @@ impl Drawer {
             roots: Root::Events.shown(),
             scroll: [Scroll::default(); 2],
             child: None,
-            child_scroll: 0,
-            thread_anchor: None,
+            child_scroll: Scroll::default(),
             seeks_unread: false,
             grab: Grab::None,
             draft: None,
@@ -445,17 +433,14 @@ impl Drawer {
             } else {
                 scroll::height(messages::inbox_rows(mail))
             };
-            let max = (content - VIEWPORT_HEIGHT).max(0);
-            self.scroll[root].offset = (from - drag.offset().y).clamp(0, max);
-            self.scroll[root].anchor = None;
+            self.scroll[root].follow(drag, from, (content - VIEWPORT_HEIGHT).max(0));
         }
     }
 
     /// Shows `child`, at the top of its list.
     fn open_child(&mut self, child: Child) {
         self.child = Some(child);
-        self.child_scroll = 0;
-        self.thread_anchor = None;
+        self.child_scroll = Scroll::default();
         self.seeks_unread = matches!(child, Child::Thread(_));
         self.reading.clear();
     }
@@ -562,15 +547,14 @@ impl Drawer {
             match *event {
                 GestureEvent::DragStart(drag) => {
                     self.grab = if drag.offset().y.abs() >= drag.offset().x.abs() {
-                        Grab::Scroll(self.child_scroll)
+                        Grab::Scroll(self.child_scroll.offset)
                     } else {
                         Grab::Ignore
                     };
                 }
                 GestureEvent::DragMove(drag) | GestureEvent::DragEnd(drag) => {
                     if let Grab::Scroll(from) = self.grab {
-                        self.child_scroll = (from - drag.offset().y).clamp(0, max);
-                        self.thread_anchor = None;
+                        self.child_scroll.follow(&drag, from, max);
                     }
                     if matches!(event, GestureEvent::DragEnd(_)) {
                         self.grab = Grab::None;
@@ -668,7 +652,7 @@ impl Drawer {
                 if parts::pressed(FOOTER, point) && mail.writable(thread) {
                     self.write(thread);
                 } else if let Some(device) =
-                    messages::sender_at(point, thread, self.child_scroll, mail)
+                    messages::sender_at(point, thread, self.child_scroll.offset, mail)
                 {
                     return Exit::Find(device);
                 }
@@ -676,9 +660,12 @@ impl Drawer {
             Child::Phrases(to) => {
                 if parts::pressed(FOOTER, point) {
                     self.leave_writing(to, mail);
-                } else if let Some(phrase) =
-                    scroll::at(messages::phrase_rows(), VIEWPORT, self.child_scroll, point)
-                {
+                } else if let Some(phrase) = scroll::at(
+                    messages::phrase_rows(),
+                    VIEWPORT,
+                    self.child_scroll.offset,
+                    point,
+                ) {
                     let text = phrase.and_then(|phrase| Text::new(phrase.as_bytes()));
                     self.begin(to, text, mail);
                 }
@@ -689,7 +676,7 @@ impl Drawer {
                 } else if let Some(thread) = scroll::at(
                     messages::picker_rows(mail),
                     VIEWPORT,
-                    self.child_scroll,
+                    self.child_scroll.offset,
                     point,
                 ) {
                     self.write(thread);
@@ -772,22 +759,20 @@ impl Drawer {
     /// Settles the roots, follows the events' and messages' changes, and says whether anything
     /// still moves.
     pub fn step(&mut self, events: &Events, mail: &Mail, now: Micros) -> bool {
-        // A conversation keeps the message at the top of its list in place as newer ones come.
+        // A conversation keeps the message at the top of its list in place as newer ones come, but
+        // at its top shows them.
         if let Some(Child::Thread(thread)) = self.child {
-            if let Some((id, below)) = self.thread_anchor
-                && let Some(top) = messages::message_top(thread, id, mail)
-            {
-                self.child_scroll = top - below;
-            }
             let height = messages::viewport(thread, mail).size.height as i32;
             if core::mem::take(&mut self.seeks_unread) {
-                self.child_scroll = messages::unread_scroll(thread, height, mail);
+                self.child_scroll.offset = messages::unread_scroll(thread, height, mail);
             }
-            let max = (scroll::height(messages::thread_rows(thread, mail)) - height).max(0);
-            self.child_scroll = self.child_scroll.clamp(0, max);
-            self.thread_anchor = (self.child_scroll > 0)
-                .then(|| messages::thread_anchor(thread, self.child_scroll, mail))
-                .flatten();
+            self.child_scroll.settle(height, || {
+                messages::thread_rows(thread, mail)
+                    .map(|(message, top, height)| (message.id, top, height))
+            });
+            if self.child_scroll.offset == 0 {
+                self.child_scroll.anchor = None;
+            }
         }
         let inbox = scroll::height(messages::inbox_rows(mail));
         self.scroll[1].offset = self.scroll[1]
@@ -819,20 +804,7 @@ impl Drawer {
         let rows: Vec<Row<Id>, { events::CAPACITY }> = event_rows(events)
             .map(|(event, top, height)| (event.id, top, height))
             .collect();
-        let scroll = &mut self.scroll[0];
-        if let Some((id, below)) = scroll.anchor
-            && let Some(&(_, top, _)) = rows.iter().find(|&&(row, ..)| row == id)
-        {
-            scroll.offset = top - below;
-        }
-        scroll.offset = scroll.offset.clamp(
-            0,
-            (scroll::height(rows.iter().copied()) - VIEWPORT_HEIGHT).max(0),
-        );
-        scroll.anchor = rows
-            .iter()
-            .find(|&&(_, top, height)| top + height > scroll.offset)
-            .map(|&(id, top, _)| (id, top - scroll.offset));
+        self.scroll[0].settle(VIEWPORT_HEIGHT, || rows.iter().copied());
         self.roots.is_moving() || slides
     }
 
@@ -855,7 +827,7 @@ impl Drawer {
                 return None;
             }
         };
-        let shown = messages::showing(thread, self.child_scroll, mail);
+        let shown = messages::showing(thread, self.child_scroll.offset, mail);
         self.reading.retain(|(held, _)| shown.contains(held));
         for showing in shown {
             let covered = match showing {
@@ -945,10 +917,12 @@ impl Drawer {
                 }
             }
             Some(Child::Thread(thread)) => {
-                messages::conversation(list, thread, self.child_scroll, &mail, context.now);
+                messages::conversation(list, thread, self.child_scroll.offset, &mail, context.now);
             }
-            Some(Child::Phrases(to)) => messages::phrases(list, to, self.child_scroll, &mail),
-            Some(Child::Recipients) => messages::picker(list, self.child_scroll, &mail),
+            Some(Child::Phrases(to)) => {
+                messages::phrases(list, to, self.child_scroll.offset, &mail)
+            }
+            Some(Child::Recipients) => messages::picker(list, self.child_scroll.offset, &mail),
             Some(Child::Draft) => {
                 if let Some(draft) = &self.draft {
                     messages::draft_header(list, draft.to, &mail);
@@ -961,7 +935,7 @@ impl Drawer {
                         list,
                         draft.to,
                         text.as_str(),
-                        self.child_scroll,
+                        self.child_scroll.offset,
                         draft.since,
                         &mail,
                     );

@@ -1,16 +1,50 @@
 //! A list that scrolls: its rows one under the other, drawn, measured and tapped from the one
-//! iterator that places them.
+//! iterator that places them, and how far it is scrolled.
 
 use embedded_graphics::{prelude::Point, primitives::Rectangle};
 
 use super::parts;
-use crate::ui::group::layout::List;
+use crate::ui::{gesture::Drag, group::layout::List};
 
 /// How far under its viewport's top a list's first row starts, unscrolled.
 const FIRST: i32 = 4;
 
 /// An item, how far its row starts below its viewport's top, unscrolled, and the row's height.
 pub type Row<T> = (T, i32, i32);
+
+/// How far a list is scrolled, and the row it keeps in place as rows come and go: that row's id
+/// and its top below the viewport's.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Scroll {
+    pub offset: i32,
+    pub anchor: Option<(u32, i32)>,
+}
+
+impl Scroll {
+    /// Follows `drag`, begun at the offset `from`, up to `most`.
+    pub fn follow(&mut self, drag: &Drag, from: i32, most: i32) {
+        self.offset = (from - drag.offset().y).clamp(0, most);
+        self.anchor = None;
+    }
+
+    /// Puts the row kept in place back there among `rows`, by id, stops at the end of the list in
+    /// a viewport `tall` high, and keeps the first row that shows from now on.
+    pub fn settle<I: Iterator<Item = Row<u32>>>(&mut self, tall: i32, rows: impl Fn() -> I) {
+        let mut content = 0;
+        for (id, top, height) in rows() {
+            content = top + height;
+            if let Some((held, below)) = self.anchor
+                && held == id
+            {
+                self.offset = top - below;
+            }
+        }
+        self.offset = self.offset.clamp(0, (content - tall).max(0));
+        self.anchor = rows()
+            .find(|(_, top, height)| top + height > self.offset)
+            .map(|(id, top, _)| (id, top - self.offset));
+    }
+}
 
 /// `items` in rows one under the other, each as high as `height` says.
 pub fn rows<T>(
