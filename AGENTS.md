@@ -81,7 +81,8 @@ initialization or peripheral mappings.
   shift's positions against burn-in and the column split the flush shares, `always_on`, the
   face the screen rests on, `help`, what holding the power key opens, to call the group for help,
   `power_off`, the confirmation its POWER OFF opens, `group`, the group,
-  name and pairing screens, drawn from a list of what each shows (`layout`), with the mesh's
+  name and pairing screens, and the list of what it shows that every settled screen is drawn from
+  (`layout`), with the mesh's
   published state and the requests they make of it in `view`, from `octowhere-node`, `events`,
   what happened at run time (GNSS incidents,
   messages and removals), each one entry through its life, `drawer`, the Events and Messages
@@ -89,9 +90,8 @@ initialization or peripheral mappings.
   (`messages`), a removal's request, its decline and two that compete (`removals`), the lists
   that scroll, drawn, measured and tapped from the iterator that places their rows (`scroll`), the
   toasts that tell of an event and the unread arc, `slide`, the deliberate slide that confirms
-  leaving, removing and declining, drawn
-  from lists as the group screens are and from the shared parts of the 2026-10-04 hand-off's
-  consistency rules (`parts`), `members`, the member face: the members' bearings round a ring
+  leaving, removing and declining, built
+  from the shared parts of the 2026-10-04 hand-off's consistency rules (`parts`), `members`, the member face: the members' bearings round a ring
   turned to the true heading over a grid that keeps to true north, `stroke`, antialiased paths,
   arcs and polygons, `motion`, the sequences of 33 ms cuts (the slab from one
   screen to the next, the faces building in, from
@@ -720,9 +720,9 @@ A crash restarts the board (owner, 2026-12-25). `firmware/src/recovery.rs` has t
 ## Rendering
 
 - Damage is `chrome::Dirty`, spans of columns per pair of rows at the panel's 2 × 2 write grain
-  (`ui/dirty.rs`). `Stage::changed` holds what a step changed: on a settled face, the
-  panel, a group screen, the drawer and help, the items of its list that differ from the last
-  step's, where they were and where they are; elsewhere, the whole panel.
+  (`ui/dirty.rs`). `Stage::changed` holds what a step changed: on a settled screen,
+  the items of its list that differ from the last step's, where they were and where they are;
+  while a slab crosses, those and the columns it moved over; elsewhere, the whole panel.
 - Each framebuffer repaints the previous step's damage and its own, since it last held the frame
   before that, drawing through `chrome::Clip`. The flush sends only the step's own damage, since
   the panel already shows the step before. A buffer not yet drawn is drawn in full. The spans are
@@ -1041,8 +1041,8 @@ screens. Read it before changing how anything looks. These rules constrain the c
   the capability first, or leave the control out.
 
 `crates/octowhere-ui/src/ui/screens.rs` holds the ring of screens and draws a frame of them.
-Each face's drawing and damage live in its own module, `clock_screen.rs`, `compass_screen.rs`
-and `members.rs`; the member face draws from a list, as the group screens do.
+Each face is a list built in its own module, `clock_screen.rs`, `compass_screen.rs` and
+`members.rs`.
 
 ## Dependencies and conventions
 

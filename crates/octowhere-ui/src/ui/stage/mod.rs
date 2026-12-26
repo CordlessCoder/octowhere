@@ -32,11 +32,12 @@ use super::{
     },
     help::Help,
     identity, members,
+    motion::shut,
     pager::Pager,
-    power_off::PowerOff,
+    power_off::{self, PowerOff},
     rest::{self, Fade, Rest},
     scatter,
-    screens::{self, Battery, Gnss, PeripheralState, Radio, Screen},
+    screens::{Battery, Gnss, PeripheralState, Radio, Screen},
     second::{self, Effects, Page},
     sheet::Sheet,
     shift::Shift,
@@ -542,21 +543,20 @@ impl Stage {
         let reading = self.drawer.as_ref().and_then(Drawer::read_due);
         // Nothing of these steps while the screen rests or a modal lies over it, so a time of
         // theirs that passes then would never move on.
-        let covered = self.watches_for_wake() || self.modal.is_some();
+        let resting = self.watches_for_wake();
         let under = [page, radio, reading]
             .into_iter()
             .flatten()
-            .filter(|_| !covered)
+            .filter(|_| !resting && self.modal.is_none())
             .min();
         let toast = self
             .toast
             .filter(|toast| !self.stays(toast))
             .map(|toast| toast.since + TOAST_FOR);
-        let covered = self.watches_for_wake() || self.power_off().is_some();
         let shown = [&self.front, &self.back]
             .into_iter()
             .flatten()
-            .filter(|_| !covered)
+            .filter(|_| !resting)
             .filter_map(|shown| shown.list.due())
             .min();
         let overlay = self.overlay.as_ref().and_then(|list| list.due());
@@ -831,7 +831,7 @@ impl Stage {
     pub fn step(&mut self, input: Input) -> Update {
         let update = self.advance(input);
         // A step that took away what lay over the screen ends before it builds what shows.
-        if self.showing.is_none() && self.startup.is_none() && self.power_off().is_none() {
+        if self.showing.is_none() && self.startup.is_none() {
             self.show_surfaces(input.now);
         }
         if let Some(level) = update.brightness {
@@ -1152,11 +1152,9 @@ impl Stage {
                 .expect("drawing the start-up failed");
             return;
         }
-        if let Some(power_off) = self.power_off() {
-            screens::clear(target).expect("clearing the panel failed");
-            power_off
-                .draw(&self.renderer, target)
-                .expect("drawing the power-off confirmation failed");
+        if let Some(step) = self.power_off().and_then(PowerOff::shutting) {
+            shut::draw(step, power_off::SLIDER, &self.renderer, target)
+                .expect("drawing the shutting failed");
             return;
         }
         if self.draw_cut(target).is_some() {

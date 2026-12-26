@@ -18,11 +18,11 @@ use super::{
     panel,
     picker::Picker,
     rest::{AlwaysOn, Timeout, level_of},
-    reveal::{Reveal, draw_revealed},
+    reveal::Reveal,
     screens::{Battery, PeripheralState, Radio},
     startup::Replay,
 };
-use crate::chrome::{self, CENTER, Color, CoverageTarget, FontdueRenderer, OnBackground};
+use crate::chrome::{self, CENTER, Color, FontdueRenderer};
 
 /// The top cap: a tap anywhere in it presses the button.
 const TOP_CAP: i32 = 150;
@@ -196,7 +196,7 @@ pub fn view_cap(section: &str, button: &str, list: &mut List) {
 }
 
 /// The title, the section under it and the cap's rules.
-fn view_heading(title: &str, section: &str, list: &mut List) {
+pub fn view_heading(title: &str, section: &str, list: &mut List) {
     list.centred(title, CENTER.x, 29, Face::Title, 27, chrome::WHITE);
     list.text(hint(section).at(CENTER.x, 65));
     for y in [83, 145] {
@@ -209,7 +209,7 @@ fn view_rule(y: i32, list: &mut List) {
 }
 
 /// The button in the cap.
-fn view_button(label: &str, list: &mut List) {
+pub fn view_button(label: &str, list: &mut List) {
     list.framed(BUTTON, 2, chrome::GRAY);
     list.text(button_label(label, BUTTON, chrome::WHITE));
 }
@@ -223,59 +223,6 @@ pub fn view_footer(label: &str, accents: Accents, list: &mut List) {
 /// The small words a page explains itself in.
 pub fn hint(text: &str) -> Text {
     Text::new(text, Face::Mono, 14, chrome::GRAY)
-}
-
-/// The title, the section under it and the cap's rules.
-pub fn draw_heading<D: CoverageTarget<Color = Color>>(
-    title: &str,
-    section: &str,
-    font: &FontdueRenderer<'static, Color>,
-    target: &mut D,
-) -> Result<(), D::Error> {
-    Text::new(title, Face::Title, 27, chrome::WHITE)
-        .at(CENTER.x, 29)
-        .draw(font, target)?;
-    hint(section).at(CENTER.x, 65).draw(font, target)?;
-    for y in [83, 145] {
-        target.fill_solid(
-            &Rectangle::new(Point::new(83, y), Size::new(300, 1)),
-            chrome::shade(chrome::GRAY, 145),
-        )?;
-    }
-    Ok(())
-}
-
-pub fn draw_footer<D: CoverageTarget<Color = Color>>(
-    label: &str,
-    accents: Accents,
-    font: &FontdueRenderer<'static, Color>,
-    target: &mut D,
-) -> Result<(), D::Error> {
-    target.fill_solid(
-        &Rectangle::new(Point::new(83, 370), Size::new(300, 1)),
-        chrome::shade(chrome::GRAY, 145),
-    )?;
-    let hint = hint(label).at(CENTER.x, 398);
-    let style = hint.style(font);
-    draw_revealed(
-        &style,
-        label,
-        hint.pen(&style),
-        Reveal::of(accents.hint, label.len()),
-        &mut OnBackground::new(target, chrome::BLACK),
-    )
-}
-
-/// The outlined box that leads somewhere else.
-pub fn draw_button<D: CoverageTarget<Color = Color>>(
-    label: &str,
-    bounds: Rectangle,
-    font: &FontdueRenderer<'static, Color>,
-    target: &mut D,
-) -> Result<(), D::Error> {
-    target.fill_solid(&bounds, chrome::GRAY)?;
-    target.fill_solid(&bounds.offset(-2), chrome::BLACK)?;
-    button_label(label, bounds, chrome::WHITE).draw(font, target)
 }
 
 /// A button's word, in the middle of its box.

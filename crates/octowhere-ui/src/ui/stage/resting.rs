@@ -416,16 +416,13 @@ impl Stage {
             }
             return;
         }
-        let before = power_off.clone();
         let answer = if cover || due {
             power_off::Answer::Cancel
         } else {
             power_off.handle(&event, now)
         };
-        let changed = *power_off != before;
         match answer {
-            power_off::Answer::Stay if changed => self.changed.add(power_off::SLIDER),
-            power_off::Answer::Stay => {}
+            power_off::Answer::Stay => self.show_surfaces(now),
             power_off::Answer::Cancel => {
                 self.cancel_modal(prior, now, update);
             }

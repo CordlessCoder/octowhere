@@ -17,7 +17,7 @@ use super::{
     clock_screen,
     compass_screen::{Texture, Turn},
     group::layout::Shape,
-    members,
+    members, power_off,
     scatter::{self, Changes, Field, Law, Look, Scatter, Tones},
     stroke,
 };
@@ -47,6 +47,8 @@ pub enum Backdrop {
     Behind(Pattern),
     /// The halftone's chevrons breathing at a level, clear of every text's ink.
     Chevrons(u8),
+    /// The chevrons at full, clear of the power-off confirmation's boxes.
+    PowerOff,
     /// The member face's grid, turned this many degrees anticlockwise so that it keeps to
     /// true north.
     Grid(u16),
@@ -105,6 +107,7 @@ impl Backdrop {
                     .try_for_each(|clear| target.fill_solid(clear, chrome::BLACK))
             }
             Self::Chevrons(breath) => draw_chevrons(breath, clear, target),
+            Self::PowerOff => draw_chevrons(u8::MAX, &power_off::CLEAR, target),
             Self::Grid(turn) => members::draw_grid(turn, target),
             Self::Barcode(reach) => draw_barcode(reach.into(), target),
             Self::Scatter(level) => clock_screen::draw_scatter(level, clear, target),

@@ -7,22 +7,20 @@ use embedded_graphics::{
 };
 
 use super::{
-    backdrop,
+    backdrop::Backdrop,
     gesture::{GestureEvent, Micros},
-    group::layout::{Align, Face, Text},
+    group::layout::{Face, List, rect},
     icon::Glyph,
     motion::{self, shut},
     second::{self, Rail, Slide},
-    smooth,
 };
-use crate::chrome::{self, Color, CoverageTarget, FontdueRenderer, OnBackground};
+use crate::chrome::{self, CENTER};
 
 /// Left untouched this long, the confirmation cancels itself.
 pub const TIMEOUT: Micros = 10_000_000;
 /// How long the panel takes to shut once the slide confirms.
 pub const SHUT: Micros = shut::DURATION;
 
-const CENTER_X: i32 = 233;
 const POWER: Glyph = [0b00100, 0b00100, 0b10001, 0b10001, 0b01110];
 const RAIL: Rail = Rail {
     handle: Rectangle::new(Point::new(83, 225), Size::new(60, 64)),
@@ -30,7 +28,7 @@ const RAIL: Rail = Rail {
     // From under the action line to over the help, and past the handle either side.
     grab: Rectangle::new(Point::new(40, 180), Size::new(140, 138)),
 };
-/// The slide's rows, all a drag redraws.
+/// The slide's box, which its colour takes the panel from.
 pub const SLIDER: Rectangle = Rectangle::new(Point::new(83, 225), Size::new(300, 64));
 const GUIDE: Rectangle = Rectangle::new(Point::new(83, 256), Size::new(300, 3));
 const HELP: [(&str, i32); 2] = [
@@ -40,7 +38,7 @@ const HELP: [(&str, i32); 2] = [
 
 /// What the backdrop keeps clear of: the texts, the button, the icon and the slide, each by at
 /// least 2 px.
-const CLEAR: [Rectangle; 9] = [
+pub const CLEAR: [Rectangle; 9] = [
     Rectangle::new(Point::new(140, 27), Size::new(186, 27)),
     Rectangle::new(Point::new(170, 63), Size::new(126, 20)),
     Rectangle::new(Point::new(81, 94), Size::new(104, 48)),
@@ -99,80 +97,53 @@ impl PowerOff {
         core::mem::replace(step, is) != is
     }
 
-    pub fn draw<D: CoverageTarget<Color = Color>>(
-        &self,
-        font: &FontdueRenderer<'static, Color>,
-        target: &mut D,
-    ) -> Result<(), D::Error> {
-        if let Some((_, step)) = self.confirmed {
-            return shut::draw(step, SLIDER, font, target);
-        }
-        backdrop::draw_chevrons(u8::MAX, &CLEAR, target)?;
-        self.draw_page(font, target)
+    /// The step of its shutting to draw, once confirmed.
+    #[must_use]
+    pub fn shutting(&self) -> Option<u32> {
+        self.confirmed.map(|(_, step)| step)
     }
 
-    /// The confirmation without its backdrop.
-    fn draw_page<D: CoverageTarget<Color = Color>>(
-        &self,
-        font: &FontdueRenderer<'static, Color>,
-        target: &mut D,
-    ) -> Result<(), D::Error> {
-        second::draw_heading("POWER OFF", "SYSTEM / POWER", font, target)?;
-        second::ICON.draw(&POWER, chrome::ORANGE, 5, target)?;
-        second::draw_button("CANCEL", second::BUTTON, font, target)?;
-        Text::new("SLIDE TO POWER OFF", Face::Mono, 14, chrome::ORANGE)
-            .at(91, 164)
-            .align(Align::Left)
-            .draw(font, target)?;
-        self.draw_slider(target)?;
+    /// Builds the confirmation, which shows until it is confirmed.
+    pub fn view(&self, list: &mut List) {
+        list.set_backdrop(Backdrop::PowerOff);
+        second::view_heading("POWER OFF", "SYSTEM / POWER", list);
+        list.tile(second::ICON, &POWER, chrome::ORANGE, 5);
+        second::view_button("CANCEL", list);
+        list.left(
+            "SLIDE TO POWER OFF",
+            91,
+            164,
+            Face::Mono,
+            14,
+            chrome::ORANGE,
+        );
+        self.view_slider(list);
         for (line, top) in HELP {
-            Text::new(line, Face::Mono, 13, chrome::GRAY)
-                .at(CENTER_X, top)
-                .draw(font, target)?;
+            list.centred(line, CENTER.x, top, Face::Mono, 13, chrome::GRAY);
         }
-        second::draw_footer("AUTO CANCEL / 10 S", second::Accents::FULL, font, target)
+        second::view_footer("AUTO CANCEL / 10 S", second::Accents::FULL, list);
     }
 
     /// The guide, the target, and the orange track to the handle with its arrow.
-    fn draw_slider<D: CoverageTarget<Color = Color>>(
-        &self,
-        target: &mut D,
-    ) -> Result<(), D::Error> {
-        target.fill_solid(&SLIDER, chrome::BLACK)?;
-        target.fill_solid(&GUIDE, chrome::shade(chrome::GRAY, 145))?;
-        let goal = RAIL.target();
-        target.fill_solid(&goal, chrome::ORANGE)?;
-        target.fill_solid(&goal.offset(-1), chrome::BLACK)?;
+    fn view_slider(&self, list: &mut List) {
+        list.fill(SLIDER, chrome::BLACK);
+        list.fill(GUIDE, chrome::shade(chrome::GRAY, 145));
+        list.outline(RAIL.target(), chrome::ORANGE);
         let handle = RAIL.handle_at(self.slide.travel());
-        let track = Rectangle::with_corners(
-            RAIL.handle.top_left,
-            handle.bottom_right().unwrap_or(handle.top_left),
-        );
-        target.fill_solid(&track, chrome::ORANGE)?;
-        let (x, y) = (handle.center().x as f32, 257.0);
-        let arrow = &mut OnBackground::new(&mut *target, chrome::ORANGE);
-        smooth::rect(
-            arrow,
-            (x - 19.0, y - 4.0),
-            (x + 11.0, y + 4.0),
+        let end = handle.top_left.x + handle.size.width as i32;
+        let start = RAIL.handle.top_left;
+        list.fill(rect(start.x, start.y, end, start.y + 64), chrome::ORANGE);
+        let (x, y) = (handle.center().x, 257);
+        list.fill(rect(x - 19, y - 4, x + 11, y + 4), chrome::BLACK);
+        let quarters = |x: i32, y: i32| (4 * x as i16, 4 * y as i16);
+        list.polygon(
+            &[
+                quarters(x + 9, y - 14),
+                quarters(x + 23, y),
+                quarters(x + 9, y + 14),
+            ],
             chrome::BLACK,
-        )?;
-        // The head narrows by a pixel a row either side of its middle, to a point 14 px on.
-        for row in -14..14 {
-            let off_middle = if row < 0 {
-                -row as f32 - 0.5
-            } else {
-                row as f32 + 0.5
-            };
-            let top = y + row as f32;
-            smooth::rect(
-                arrow,
-                (x + 9.0, top),
-                (x + 23.0 - off_middle, top + 1.0),
-                chrome::BLACK,
-            )?;
-        }
-        Ok(())
+        );
     }
 }
 
@@ -181,14 +152,17 @@ mod tests {
     use embedded_graphics::prelude::PointsIter as _;
 
     use super::*;
-    use crate::chrome::{DISPLAY_BBOX, FB, FONTS, FontdueRendererCtx};
+    use crate::chrome::{DISPLAY_BBOX, Dirty, FB, FONTS, FontdueRenderer, FontdueRendererCtx};
 
     #[test]
     fn the_backdrop_keeps_clear_of_all_but_the_rules() {
-        let page = PowerOff::default();
         let font = FontdueRenderer::new(FontdueRendererCtx::new_rc(), 20, chrome::WHITE, FONTS);
+        let mut list = List::default();
+        PowerOff::default().view(&mut list);
+        list.damage(&font, &mut Dirty::new());
+        list.set_backdrop(Backdrop::None);
         let mut fb = FB::boxed();
-        page.draw_page(&font, &mut *fb).unwrap();
+        list.draw(&font, &mut *fb).unwrap();
         // The rules cross the page from column 83 to 382.
         let ruled = |y| (83..383).all(|x| fb.pixel(Point::new(x, y)) != Some(chrome::BLACK));
         for point in DISPLAY_BBOX.points() {

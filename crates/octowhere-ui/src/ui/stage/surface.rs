@@ -35,8 +35,9 @@ pub(super) enum Surface {
     /// The drawer, on what it shows at rest or on the root a slab brings.
     Drawer,
     DrawerRoot(Root),
-    /// What the power key's long press opens, over all of them.
+    /// What the power key's long press opens, over all of them, and what that opens.
     Help,
+    PowerOff,
 }
 
 impl Surface {
@@ -46,7 +47,7 @@ impl Surface {
             Self::Face(screen) => wipe::color(screen),
             Self::Panel(_) | Self::Page => wipe::SETTINGS,
             Self::Drawer | Self::DrawerRoot(_) => wipe::DRAWER,
-            Self::Help => chrome::ORANGE,
+            Self::Help | Self::PowerOff => chrome::ORANGE,
         }
     }
 }
@@ -76,6 +77,8 @@ impl Stage {
     pub(super) fn surface(&self) -> Surface {
         if self.help().is_some() {
             Surface::Help
+        } else if self.power_off().is_some() {
+            Surface::PowerOff
         } else if self.drawer.is_some() && self.drawer_sheet.was_open() && !self.opens_over() {
             Surface::Drawer
         } else {
@@ -85,7 +88,7 @@ impl Stage {
 
     /// The slab crossing the panel, if one is.
     pub(super) fn crossing(&self) -> Option<Crossing> {
-        if self.help().is_some() {
+        if self.modal.is_some() {
             return None;
         }
         let from = self.surface();
@@ -175,12 +178,16 @@ impl Stage {
         self.draw_overlay_over(surface, target);
     }
 
-    /// Draws the toast, and the unread arc on anything but the drawer and the help page.
+    /// Draws the toast, and the unread arc on anything but the drawer and the help page. Neither
+    /// shows over the power-off confirmation.
     fn draw_overlay_over<D>(&self, surface: Surface, target: &mut D)
     where
         D: CoverageTarget<Color = Color>,
         D::Error: core::fmt::Debug,
     {
+        if surface == Surface::PowerOff {
+            return;
+        }
         let bare = matches!(
             surface,
             Surface::Drawer | Surface::DrawerRoot(_) | Surface::Help

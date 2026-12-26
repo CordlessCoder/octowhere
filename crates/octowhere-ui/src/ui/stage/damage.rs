@@ -137,6 +137,11 @@ impl Stage {
                     help.view(list, &self.help_context(now));
                 }
             }
+            Surface::PowerOff => {
+                if let Some(power_off) = self.power_off() {
+                    power_off.view(list);
+                }
+            }
             Surface::Panel(page) => panel::view(&self.peripherals, page, list),
         }
     }
