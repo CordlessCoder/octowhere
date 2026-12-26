@@ -21,7 +21,7 @@ use super::{
     backdrop::Backdrop,
     clock::ClockState,
     compass::CompassView,
-    control,
+    control::{self, Control},
     drawer::{age, age_due, aged, parts},
     gesture::Micros,
     group::{
@@ -245,13 +245,14 @@ enum State {
 }
 
 impl State {
-    /// The face's one button: where it is, its label, and what a tap on it asks for.
-    fn button(&self) -> (Rectangle, &'static str, fn(Rectangle) -> Tap) {
+    /// The face's one button.
+    fn button(&self) -> Control<Tap> {
+        let all = |area| parts::button("ALL MEMBERS", area, Tap::Members(area));
         match self {
-            Self::NoGroup => (BUTTON, "PAIR", Tap::Group),
-            Self::NoPositions => (BUTTON, "VIEW MEMBERS", Tap::Members),
-            Self::NoOwnFix => (ALL_MEMBERS_LOW, "ALL MEMBERS", Tap::Members),
-            Self::Ring(_) => (ALL_MEMBERS, "ALL MEMBERS", Tap::Members),
+            Self::NoGroup => absent_button("PAIR", Tap::Group(BUTTON)),
+            Self::NoPositions => absent_button("VIEW MEMBERS", Tap::Members(BUTTON)),
+            Self::NoOwnFix => all(ALL_MEMBERS_LOW),
+            Self::Ring(_) => all(ALL_MEMBERS),
         }
     }
 }
@@ -410,9 +411,8 @@ pub fn tap(context: &Context, point: Point) -> Option<Tap> {
             .map(|each| Tap::Select(each.device))
     };
     let state = state(context, &shown);
-    let (button, _, opens) = state.button();
-    if parts::pressed(button, point) {
-        return Some(opens(button));
+    if let Some(tap) = control::hit([state.button()], point) {
+        return Some(tap);
     }
     let in_reach = match state {
         State::NoGroup | State::NoPositions => false,
@@ -456,7 +456,7 @@ pub fn build(
     }
     let status = status(list, context);
     let state = state(context, &placed);
-    let (button, label, _) = state.button();
+    control::draw([state.button()], list);
     match state {
         State::NoGroup => {
             frame(list, &status, context);
@@ -473,7 +473,6 @@ pub fn build(
                         "NO OWN FIX / MOVE TO OPEN SKY"
                     },
                 ],
-                label,
             );
         }
         State::NoPositions => {
@@ -482,7 +481,6 @@ pub fn build(
                 list,
                 "NO POSITIONS",
                 ["MEMBERS MAY STILL BE HEARD", "POSITIONS NEED A GNSS FIX"],
-                label,
             );
         }
         State::NoOwnFix => {
@@ -490,7 +488,6 @@ pub fn build(
             if let (Some(selected), Some(group)) = (&selected, context.group) {
                 coordinates(list, group, selected, context.gnss, font);
             }
-            control::draw([parts::button(label, button, ())], list);
         }
         State::Ring(own) => {
             placed_header(list, &status, context);
@@ -505,7 +502,6 @@ pub fn build(
             if let (Some(selected), Some(group)) = (&selected, context.group) {
                 middle(list, context, group, selected, own, font);
             }
-            control::draw([parts::button(label, button, ())], list);
         }
     }
     selected.map(|each| each.device)
@@ -655,14 +651,21 @@ fn north(list: &mut List, heading: Option<u16>) {
     }));
 }
 
-/// What the face says in place of the ring's members, and the control that leads to them.
-fn absent(list: &mut List, heading: &str, lines: [&str; 2], control: &str) {
+/// What the face says in place of the ring's members.
+fn absent(list: &mut List, heading: &str, lines: [&str; 2]) {
     list.centred(heading, 233, 180, Face::Heavy, 30, chrome::GRAY);
     for (line, top) in lines.into_iter().zip([228, 256]) {
         list.centred(line, 233, top, Face::Sans, 16, chrome::WHITE);
     }
-    outline(list, BUTTON);
-    list.centred(control, 233, 338, Face::Heavy, 20, chrome::WHITE);
+}
+
+/// The large button under them.
+fn absent_button(label: &'static str, tap: Tap) -> Control<Tap> {
+    let look = |list: &mut List, area, label: &str, _| {
+        outline(list, area);
+        list.centred(label, 233, 338, Face::Heavy, 20, chrome::WHITE);
+    };
+    Control::new(label, BUTTON, look, tap)
 }
 
 /// The selected member's last coordinates and their age, while this device has no fix to

@@ -54,8 +54,7 @@ impl<A> Control<A> {
 }
 
 /// Where a tap presses a button drawn over `area`.
-#[must_use]
-pub fn touch(area: Rectangle) -> Rectangle {
+fn touch(area: Rectangle) -> Rectangle {
     let grow = TOUCH_HEIGHT.saturating_sub(area.size.height);
     Rectangle::new(
         area.top_left - Point::new(0, grow as i32 / 2),

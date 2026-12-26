@@ -8,7 +8,7 @@ use embedded_graphics::{
 };
 
 use super::super::{
-    control::{self, Control},
+    control::Control,
     group::layout::{Align, Arc, Face, Line, List, Text, Vertical, format, line, rect},
     text::{largest_fitting, style},
 };
@@ -47,12 +47,6 @@ const FIGURE_PITCH: i32 = 27;
 /// The scroll arc on the right rim, its radius and its span in tenths of a degree.
 const SCROLL_RADIUS: u16 = 225 * 4;
 const SCROLL_SPAN: i16 = 410;
-
-/// Whether a tap at `point` presses the control drawn at `area`.
-#[must_use]
-pub fn pressed(area: Rectangle, point: Point) -> bool {
-    control::touch(area).contains(point)
-}
 
 /// Text whose ink starts at column `x`, sitting on the baseline a capital's top at `top` gives.
 #[must_use]
