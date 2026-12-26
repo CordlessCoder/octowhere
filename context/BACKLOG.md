@@ -248,8 +248,8 @@ until the feature set is complete, because profiling an incomplete firmware pric
   node is generic over that allocator already, under `octowhere-node`'s nightly `run` feature.
   The other host crates build on stable,
   and the host workspace is on nightly too, so nothing waits on the API's stabilisation. The
-  candidates are the identity's title, 36,660 bytes, and the group
-  screens' two 8,848-byte lists. Both are read on every frame that draws them, so measure
+  candidates are the identity's title, 36,660 bytes, and the
+  screens' lists, about 12 KB each. Both are read on every frame that draws them, so measure
   each frame from PSRAM on the board before moving it; the title's identity frames already
   come close to their 33 ms.
 - The CO5300 crate's other controls, the partial area, idle mode, high-brightness mode,

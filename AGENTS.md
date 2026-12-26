@@ -931,7 +931,8 @@ errata workaround, are in [`docs/hardware-notes.md`](docs/hardware-notes.md).
   The compass dial's ticks borrow the same raster (`FontdueRenderer::with_raster`). Measured on
   the host by `bench/ui-allocations`, the start-up holds at most 61,194 bytes above the raster
   and a fault screen under 1 KB, and the faces and the settings panel's pages make no requests
-  as they step and draw; the group screens hold two 8,848-byte lists while open.
+  as they step and draw. What shows holds a list of about 12 KB, two while two screens show at
+  once, and what lies over it another; a replayed start-up frees the first two.
 - The current RGB565 configuration uses 466 × 466 × 2 = 434,312 bytes per framebuffer, with two
   framebuffers.
 - Core 1 uses the 8 KiB `CORE1_STACK` static.

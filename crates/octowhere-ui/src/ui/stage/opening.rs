@@ -134,7 +134,9 @@ impl Stage {
         self.startup_due = startup.next_change(now);
         self.startup_view = startup.view(now);
         self.startup = Some(startup);
-        self.changed.make_full();
+        // The start-up's own buffers need the lists' room.
+        (self.front, self.back) = (None, None);
+        self.forget_drawn();
     }
 
     /// Shows the clock face as though its entry had finished.
