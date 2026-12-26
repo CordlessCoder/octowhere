@@ -18,7 +18,7 @@ use crate::{
             layout::{Align, Face, Line, List, format, rect, upper},
             view::{At, MemberView, Position, Thread},
         },
-        members, text,
+        members,
     },
 };
 
@@ -366,16 +366,6 @@ pub fn answerable(call: &crate::ui::events::Call, mail: &super::Mail) -> bool {
 /// How wide a row's title and lines may run, from their column to the rule's end.
 const ROW_WIDTH: f32 = 252.0;
 
-/// `content` at `size` in `face`, cut short with an ellipsis where it runs past `width`, as a
-/// long name can make it.
-fn fit(context: &Context, content: &str, face: Face, size: u8, width: f32) -> Line {
-    parts::fitted(
-        &text::style(context.font, chrome::WHITE, u32::from(size), face.index()),
-        content,
-        width,
-    )
-}
-
 /// An age in two digits of its largest unit: `11S`, `05M`, `01H`, `02D`.
 #[must_use]
 pub fn age(elapsed: Micros) -> Line {
@@ -558,12 +548,12 @@ pub fn row(list: &mut List, event: &Event, top: i32, height: i32, context: &Cont
         list.fill(scaled.rect(rect(70, top + 33, 76, top + 39)), chrome::WHITE);
     }
     square(list, &scaled, (82, top + 24), 24, look.symbol, look.color);
-    let title = fit(context, &look.title, Face::Heavy, 23, ROW_WIDTH);
+    let title = parts::fit(context.font, &look.title, Face::Heavy, 23, ROW_WIDTH);
     scaled.text(list, &title, (118, top + 25), Face::Heavy, 23, look.color);
     for (i, line) in look.lines.iter().enumerate() {
         scaled.text(
             list,
-            &fit(context, line, Face::Sans, 16, ROW_WIDTH),
+            &parts::fit(context.font, line, Face::Sans, 16, ROW_WIDTH),
             (118, top + 62 + 23 * i as i32),
             Face::Sans,
             16,
@@ -601,7 +591,7 @@ pub fn toast(list: &mut List, event: &Event, context: &Context, compact: bool) {
     if compact {
         list.boxed(TOAST_COMPACT, look.color, chrome::BLACK);
         square(list, &flat, (151, 31), 18, look.symbol, look.color);
-        let title = fit(context, &look.title, Face::Heavy, 16, 138.0);
+        let title = parts::fit(context.font, &look.title, Face::Heavy, 16, 138.0);
         list.text(parts::text(&title, 180, 32, Face::Heavy, 16, look.color));
         list.text(parts::text(
             look.hint,
@@ -643,10 +633,10 @@ pub fn toast(list: &mut List, event: &Event, context: &Context, compact: bool) {
     ));
     list.text(parts::text(&time, 354, 323, Face::Mono, 10, chrome::GRAY).align(Align::Right));
     square(list, &flat, (112, 343), 22, look.symbol, look.color);
-    let title = fit(context, &look.title, Face::Heavy, 21, 212.0);
+    let title = parts::fit(context.font, &look.title, Face::Heavy, 21, 212.0);
     list.text(parts::text(&title, 146, 345, Face::Heavy, 21, look.color));
     list.text(parts::text(
-        &fit(context, &look.toast, Face::Sans, 14, 244.0),
+        &parts::fit(context.font, &look.toast, Face::Sans, 14, 244.0),
         112,
         376,
         Face::Sans,

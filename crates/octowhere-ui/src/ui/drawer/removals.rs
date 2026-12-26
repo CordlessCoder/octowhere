@@ -49,37 +49,26 @@ pub struct Show<'a> {
 
 /// How wide a sentence may run, centred and down the reading column.
 const CENTRED: f32 = 320.0;
-const COLUMN: f32 = 290.0;
+pub const COLUMN: f32 = 290.0;
 
-impl Show<'_> {
-    /// `with`, a sentence naming a member, where it fits `width` in Sans at `size`, and
-    /// `without`, which names nobody, where a long name runs it wider.
-    fn naming(&self, with: Line, without: &str, size: u8, width: f32) -> Line {
-        if measure(self.font, Face::Sans, size, &with) <= width {
-            with
-        } else {
-            format(format_args!("{without}"))
-        }
+/// `with`, a sentence naming a member, where it fits `width` in Sans at `size`, and `without`,
+/// which names nobody, where a long name runs it wider.
+pub fn naming(
+    font: &FontdueRenderer<'static, Color>,
+    with: Line,
+    without: &str,
+    size: u8,
+    width: f32,
+) -> Line {
+    if measure(font, Face::Sans, size, &with) <= width {
+        with
+    } else {
+        format(format_args!("{without}"))
     }
 }
 
 fn measure(font: &FontdueRenderer<'static, Color>, face: Face, size: u8, text: &str) -> f32 {
     style(font, chrome::WHITE, u32::from(size), face.index()).advance(text)
-}
-
-/// `text` at `size` in `face`, cut short with an ellipsis where it runs past `width`.
-fn fitted(
-    font: &FontdueRenderer<'static, Color>,
-    text: &str,
-    face: Face,
-    size: u8,
-    width: f32,
-) -> Line {
-    parts::fitted(
-        &style(font, chrome::WHITE, u32::from(size), face.index()),
-        text,
-        width,
-    )
 }
 
 /// A fingerprint's first four bytes in hex, as the screens abbreviate it.
@@ -244,20 +233,6 @@ fn centred(list: &mut List, text: &str, top: i32, face: Face, size: u8, color: C
     list.text(parts::centred(text, parts::CENTRE, top, face, size, color));
 }
 
-/// Lines of prose down the reading column from `top`, at `size` rather than the drawer's.
-fn lines(list: &mut List, lines: &[&str], top: i32, size: u8) {
-    for (i, line) in lines.iter().enumerate() {
-        list.text(parts::text(
-            line,
-            parts::PROSE_X,
-            top + i as i32 * parts::PROSE_PITCH,
-            Face::Sans,
-            size,
-            chrome::WHITE,
-        ));
-    }
-}
-
 /// The member removed, large and orange, and under it `under`. A long name takes a smaller
 /// size before it is cut short.
 pub fn target(list: &mut List, name: &Name, under: &str, font: &FontdueRenderer<'static, Color>) {
@@ -265,7 +240,7 @@ pub fn target(list: &mut List, name: &Name, under: &str, font: &FontdueRenderer<
     let (size, name) = if measure(font, Face::Heavy, 35, &name) <= CENTRED {
         (35, name)
     } else {
-        (28, fitted(font, &name, Face::Heavy, 28, CENTRED))
+        (28, parts::fit(font, &name, Face::Heavy, 28, CENTRED))
     };
     centred(list, &name, 132, Face::Heavy, size, chrome::ORANGE);
     centred(list, under, 178, Face::Mono, 11, chrome::GRAY);
@@ -335,7 +310,8 @@ pub fn detail(list: &mut List, removal: &RemovalView, show: &Show) {
             }
             centred(
                 list,
-                &show.naming(
+                &naming(
+                    show.font,
                     format(format_args!("{removed} remains in the group until then.")),
                     "The member remains in the group until then.",
                     16,
@@ -381,7 +357,7 @@ pub fn detail(list: &mut List, removal: &RemovalView, show: &Show) {
                 None => format(format_args!("Switch time unavailable.")),
             };
             centred(list, &scheduled, 214, Face::Sans, 18, chrome::WHITE);
-            lines(
+            parts::prose_at(
                 list,
                 &["If you do nothing, this device", "switches with the group."],
                 257,
@@ -389,7 +365,8 @@ pub fn detail(list: &mut List, removal: &RemovalView, show: &Show) {
             );
             centred(
                 list,
-                &show.naming(
+                &naming(
+                    show.font,
                     format(format_args!("{removed} is still a member until then.")),
                     "Still a member until the switch.",
                     15,
@@ -421,7 +398,8 @@ pub fn detail(list: &mut List, removal: &RemovalView, show: &Show) {
             );
             centred(
                 list,
-                &show.naming(
+                &naming(
+                    show.font,
                     format(format_args!("{removed} was removed from this group.")),
                     "The member was removed from this group.",
                     17,
@@ -489,7 +467,8 @@ pub fn detail(list: &mut List, removal: &RemovalView, show: &Show) {
             );
             centred(
                 list,
-                &show.naming(
+                &naming(
+                    show.font,
                     format(format_args!("This device kept {removed}.")),
                     "This device kept the member.",
                     17,
@@ -500,7 +479,7 @@ pub fn detail(list: &mut List, removal: &RemovalView, show: &Show) {
                 17,
                 chrome::WHITE,
             );
-            lines(
+            parts::prose_at(
                 list,
                 &[
                     "Other devices may have switched.",
@@ -607,8 +586,9 @@ pub fn confirm(list: &mut List, removal: &RemovalView, slide: &Slide, show: &Sho
         upper(removal.remover_name.as_str()),
         removal.remover
     ));
-    parts::meta(list, &fitted(show.font, &meta, Face::Mono, 12, CENTRED));
-    let keep = show.naming(
+    parts::meta(list, &parts::fit(show.font, &meta, Face::Mono, 12, CENTRED));
+    let keep = naming(
+        show.font,
         format(format_args!(
             "This device will keep {}.",
             removal.removed_name.as_str()
@@ -639,7 +619,7 @@ pub fn confirm(list: &mut List, removal: &RemovalView, slide: &Slide, show: &Sho
         21,
         chrome::ORANGE,
     );
-    lines(list, &prose, 191, 16);
+    parts::prose_at(list, &prose, 191, 16);
     slider(list, "SLIDE TO DECLINE", slide, show.now);
 }
 
@@ -676,7 +656,7 @@ pub fn rivals(list: &mut List, requests: [&RemovalView; 2], selected: usize, sho
             removal.removed
         ));
         list.text(parts::text(
-            &fitted(show.font, &title, Face::Heavy, 23, COLUMN),
+            &parts::fit(show.font, &title, Face::Heavy, 23, COLUMN),
             88,
             top + 25,
             Face::Heavy,
@@ -719,7 +699,8 @@ pub fn removed(list: &mut List, by: u8, name: &Name, show: &Show) {
     parts::meta(list, "GROUP CHANGE");
     list.outline(rect(215, 130, 251, 166), chrome::ORANGE);
     list.fill(rect(223, 147, 243, 150), chrome::ORANGE);
-    let by = show.naming(
+    let by = naming(
+        show.font,
         format(format_args!(
             "You were removed by {} [{by:02}].",
             name.as_str()
@@ -728,7 +709,7 @@ pub fn removed(list: &mut List, by: u8, name: &Name, show: &Show) {
         17,
         COLUMN,
     );
-    lines(
+    parts::prose_at(
         list,
         &[
             &by,

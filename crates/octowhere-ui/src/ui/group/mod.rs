@@ -1786,36 +1786,27 @@ fn remove_confirm(
         &removals::device_caption(id, device),
         font,
     );
-    let reads = format(format_args!(
-        "{} can still read the group",
-        member.name.as_str()
-    ));
-    let reads = if crate::ui::text::style(font, chrome::WHITE, 17, Face::Sans.index())
-        .advance(&reads)
-        <= 290.0
-    {
-        reads
-    } else {
-        format(format_args!("The member can still read the group"))
-    };
-    for (i, line) in [
-        "This takes effect in some minutes.",
-        &reads,
-        "until then. It cannot be undone.",
-        "Others can decline for themselves.",
-    ]
-    .iter()
-    .enumerate()
-    {
-        list.text(parts::text(
-            line,
-            parts::PROSE_X,
-            211 + 24 * i as i32,
-            Face::Sans,
-            17,
-            chrome::WHITE,
-        ));
-    }
+    let reads = removals::naming(
+        font,
+        format(format_args!(
+            "{} can still read the group",
+            member.name.as_str()
+        )),
+        "The member can still read the group",
+        17,
+        removals::COLUMN,
+    );
+    parts::prose_at(
+        list,
+        &[
+            "This takes effect in some minutes.",
+            &reads,
+            "until then. It cannot be undone.",
+            "Others can decline for themselves.",
+        ],
+        211,
+        17,
+    );
     removals::slider(list, "SLIDE TO REMOVE", slide, now);
 }
 

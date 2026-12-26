@@ -299,17 +299,14 @@ pub fn conversations(mail: &Mail) -> Vec<Conversation, CONVERSATIONS> {
 /// A screen's title, cut short where even its smallest size runs too wide; the caption under
 /// it names the conversation in full by its id.
 fn title(list: &mut List, content: &str, font: &FontdueRenderer<'static, Color>) {
-    let smallest = style(
+    let content = parts::fit(
         font,
-        chrome::WHITE,
-        u32::from(TITLE_SMALLEST),
-        Face::Title.index(),
+        content,
+        Face::Title,
+        TITLE_SMALLEST,
+        TITLE_WIDTH as f32,
     );
-    parts::title(
-        list,
-        &parts::fitted(&smallest, content, TITLE_WIDTH as f32),
-        font,
-    );
+    parts::title(list, &content, font);
 }
 
 /// The Messages root: every conversation with messages, newest first, and NEW MESSAGE.
@@ -415,7 +412,6 @@ fn inbox_row(list: &mut List, conversation: &Conversation, top: i32, mail: &Mail
         } else {
             format(format_args!("{}", newest.text()))
         };
-        let preview_style = style(mail.font, chrome::WHITE, 15, Face::Sans.index());
         let ink = if newest.kind == MessageKind::Help {
             chrome::ORANGE
         } else if unread {
@@ -425,7 +421,7 @@ fn inbox_row(list: &mut List, conversation: &Conversation, top: i32, mail: &Mail
         };
         scaled.text(
             list,
-            &parts::fitted(&preview_style, &preview, PREVIEW_WIDTH),
+            &parts::fit(mail.font, &preview, Face::Sans, 15, PREVIEW_WIDTH),
             (94, top + 55),
             Face::Sans,
             15,
@@ -463,15 +459,15 @@ pub fn inbox_row_at(point: Point, scroll: i32, mail: &Mail) -> Option<Thread> {
         .flatten()
 }
 
-/// A message's body, broken into lines as its row shows it.
-fn lines(mail: &Mail, message: &MessageView) -> Vec<core::ops::Range<usize>, { text::LINES }> {
-    let body = style(
+/// A message's body, broken into lines as its row and REVIEW show it.
+fn lines(mail: &Mail, body: &str) -> Vec<core::ops::Range<usize>, { text::LINES }> {
+    let style = style(
         mail.font,
         chrome::WHITE,
         u32::from(BODY_SIZE),
         Face::Sans.index(),
     );
-    wrap(&body, message.text(), BODY_WIDTH)
+    wrap(&style, body, BODY_WIDTH)
 }
 
 /// How far below a message's first line its state sits, by how many lines its body takes.
@@ -490,7 +486,7 @@ fn thread_rows<'m>(
 ) -> impl Iterator<Item = (&'m MessageView, i32, i32)> {
     let mut top = FIRST;
     mail.newest_first(thread).map(move |message| {
-        let height = message_height(lines(mail, message).len());
+        let height = message_height(lines(mail, message.text()).len());
         let row = (message, top, height);
         top += height;
         row
@@ -538,7 +534,7 @@ pub fn showing(thread: Thread, scroll: i32, mail: &Mail) -> Vec<Showing, SHOWING
             continue;
         }
         let scaled = Scaled::new(top, height);
-        for (i, line) in lines(mail, message).iter().enumerate() {
+        for (i, line) in lines(mail, message.text()).iter().enumerate() {
             let ink = top + 27 + i as i32 * BODY_PITCH;
             let (from, to) = (
                 scaled.y(ink as f32),
@@ -806,7 +802,7 @@ fn message_row(
         11,
         chrome::GRAY,
     );
-    let lines = lines(mail, message);
+    let lines = lines(mail, message.text());
     for (i, line) in lines.iter().enumerate() {
         scaled.text(
             list,
@@ -981,20 +977,10 @@ pub fn draft_header(list: &mut List, thread: Thread, mail: &Mail) {
     ));
 }
 
-fn review_lines(text: &str, mail: &Mail) -> Vec<core::ops::Range<usize>, { text::LINES }> {
-    let body = style(
-        mail.font,
-        chrome::WHITE,
-        u32::from(BODY_SIZE),
-        Face::Sans.index(),
-    );
-    wrap(&body, text, BODY_WIDTH)
-}
-
 /// How far the review's body scrolls at most.
 #[must_use]
 pub fn review_scroll(text: &str, mail: &Mail) -> i32 {
-    let lines = review_lines(text, mail).len() as i32;
+    let lines = lines(mail, text).len() as i32;
     let content = REVIEW_TOP - REVIEW_VIEWPORT.top_left.y + lines * REVIEW_PITCH;
     (content - REVIEW_VIEWPORT.size.height as i32).max(0)
 }
@@ -1008,7 +994,7 @@ pub fn review(list: &mut List, thread: Thread, text: &str, scroll: i32, since: u
     parts::title(list, "REVIEW", mail.font);
     recipient(list, thread, mail);
     list.clip(Some(REVIEW_VIEWPORT));
-    for (i, line) in review_lines(text, mail).iter().enumerate() {
+    for (i, line) in lines(mail, text).iter().enumerate() {
         list.text(parts::text(
             &text[line.clone()],
             BODY_X,
@@ -1036,10 +1022,9 @@ pub fn review(list: &mut List, thread: Thread, text: &str, scroll: i32, since: u
     } else if let Some(newer) =
         received(thread, mail).filter(|message| message.id > since && message.unread)
     {
-        let newer_style = style(mail.font, chrome::ORANGE, 14, Face::Sans.index());
         let newer = format(format_args!("New: {}", newer.text()));
         list.text(parts::centred(
-            &parts::fitted(&newer_style, &newer, NEWER_WIDTH),
+            &parts::fit(mail.font, &newer, Face::Sans, 14, NEWER_WIDTH),
             CENTRE,
             428,
             Face::Sans,

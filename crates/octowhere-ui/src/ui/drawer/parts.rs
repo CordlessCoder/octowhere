@@ -9,7 +9,7 @@ use embedded_graphics::{
 
 use super::super::{
     group::layout::{Align, Arc, Face, Line, List, Text, Vertical, format, rect},
-    text::largest_fitting,
+    text::{largest_fitting, style},
 };
 use crate::chrome::{self, Color, FontdueRenderer};
 
@@ -37,9 +37,9 @@ const TOUCH_HEIGHT: u32 = 40;
 /// Where a button's reason for being unavailable sits, under [`FOOTER_HIGH`] or [`PAIR`].
 const REASON_TOP: i32 = 419;
 /// Prose's reading column, size and line pitch.
-pub const PROSE_X: i32 = 88;
+const PROSE_X: i32 = 88;
 const PROSE_SIZE: u8 = 18;
-pub const PROSE_PITCH: i32 = 24;
+const PROSE_PITCH: i32 = 24;
 /// Rows of figures: their label and value columns, first row and pitch.
 const FIGURE_LABEL: i32 = 88;
 const FIGURE_VALUE: i32 = 291;
@@ -94,6 +94,19 @@ pub fn fitted(style: &FontdueRenderer<'static, Color>, content: &str, width: f32
         }
     }
     line
+}
+
+/// As [`fitted`], for text in `face` at `size`.
+#[must_use]
+pub fn fit(
+    font: &FontdueRenderer<'static, Color>,
+    content: &str,
+    face: Face,
+    size: u8,
+    width: f32,
+) -> Line {
+    let style = style(font, chrome::WHITE, u32::from(size), face.index());
+    fitted(&style, content, width)
 }
 
 /// The screen's title: Saira Expanded at 32 px, smaller as far as 26 px where its ink is too wide.
@@ -154,40 +167,30 @@ pub fn button(list: &mut List, area: Rectangle, label: &str, enabled: bool) {
     } else {
         (chrome::DISABLED, chrome::DISABLED)
     };
-    list.outline(area, outline);
-    let middle = area.center();
-    list.text(
-        Text::new(label, Face::Mono, 12, ink)
-            .at(middle.x, middle.y)
-            .vertical(Vertical::Middle),
-    );
+    coloured(list, area, label, outline, ink);
 }
 
 /// A button that writes or sends, outlined and labelled in `LIME`, or dimmed while it cannot be
 /// used.
 pub fn action(list: &mut List, area: Rectangle, label: &str, enabled: bool) {
-    coloured(
-        list,
-        area,
-        label,
-        if enabled {
-            chrome::LIME
-        } else {
-            chrome::DISABLED
-        },
-    );
+    let color = if enabled {
+        chrome::LIME
+    } else {
+        chrome::DISABLED
+    };
+    coloured(list, area, label, color, color);
 }
 
 /// A button that changes the group, outlined and labelled in `ORANGE`.
 pub fn consequential(list: &mut List, area: Rectangle, label: &str) {
-    coloured(list, area, label, chrome::ORANGE);
+    coloured(list, area, label, chrome::ORANGE, chrome::ORANGE);
 }
 
-fn coloured(list: &mut List, area: Rectangle, label: &str, color: Color) {
-    list.outline(area, color);
+fn coloured(list: &mut List, area: Rectangle, label: &str, outline: Color, ink: Color) {
+    list.outline(area, outline);
     let middle = area.center();
     list.text(
-        Text::new(label, Face::Mono, 12, color)
+        Text::new(label, Face::Mono, 12, ink)
             .at(middle.x, middle.y)
             .vertical(Vertical::Middle),
     );
@@ -233,15 +236,20 @@ pub fn fingerprint(bytes: &[u8; 8]) -> Line {
     line
 }
 
-/// Lines of prose down the reading column from `top`.
+/// Lines of prose down the reading column from `top`, at the usual size.
 pub fn prose(list: &mut List, lines: &[&str], top: i32) {
+    prose_at(list, lines, top, PROSE_SIZE);
+}
+
+/// As [`prose`], at `size`.
+pub fn prose_at(list: &mut List, lines: &[&str], top: i32, size: u8) {
     for (i, line) in lines.iter().enumerate() {
         list.text(text(
             line,
             PROSE_X,
             top + i as i32 * PROSE_PITCH,
             Face::Sans,
-            PROSE_SIZE,
+            size,
             chrome::WHITE,
         ));
     }
