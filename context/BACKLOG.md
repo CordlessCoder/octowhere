@@ -600,8 +600,6 @@ Candidates to measure:
   is the candidate there.
 - `f64` arithmetic left on the board: `HardIron`'s fit and the NMEA coordinates use it directly,
   once per sample or fix.
-- fontdue still takes its square roots from libm, which computes them in integers;
-  `octowhere_motion::trig::sqrt` has the FPU's.
 - AES-SIV for the protocol, which is software AES today; the chip's AES accelerator could take its
   blocks. It runs once per packet, so it only matters if profiling says so. X25519 runs once per
   pairing and does not qualify.
