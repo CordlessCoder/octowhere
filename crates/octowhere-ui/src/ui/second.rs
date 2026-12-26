@@ -17,7 +17,7 @@ use super::{
     icon::{Glyph, Tile},
     panel,
     picker::Picker,
-    rest::{AlwaysOn, Timeout},
+    rest::{AlwaysOn, Timeout, level_of},
     reveal::{Reveal, draw_revealed},
     screens::{Battery, PeripheralState, Radio},
     startup::Replay,
@@ -396,7 +396,7 @@ const STEPS: i32 = 10;
 /// The lowest level, which keeps the screen readable enough to undo.
 const FLOOR_PERCENT: i32 = 10;
 /// The display's level at [`FLOOR_PERCENT`].
-pub const FLOOR_LEVEL: u8 = super::rest::level_of(FLOOR_PERCENT as u8);
+pub const FLOOR_LEVEL: u8 = level_of(FLOOR_PERCENT as u8);
 
 impl Brightness {
     #[must_use]
@@ -405,12 +405,6 @@ impl Brightness {
             opened: level,
             level,
         }
-    }
-
-    /// The display's level for `percent` of full.
-    #[must_use]
-    pub fn level_of(percent: i32) -> u8 {
-        super::rest::level_of(percent as u8)
     }
 
     /// The percentage under column `x`: the track runs from nothing at its left end to full at
@@ -433,7 +427,7 @@ impl Brightness {
             | GestureEvent::DragEnd(drag)
                 if in_field(drag.start) =>
             {
-                let level = Self::level_of(Self::percent_at(drag.current.x));
+                let level = level_of(Self::percent_at(drag.current.x) as u8);
                 if level != self.level {
                     self.level = level;
                     effects.brightness = Some(level);
@@ -1459,9 +1453,9 @@ mod tests {
 
     #[test]
     fn a_drag_sets_any_percentage_from_ten_to_full() {
-        assert_eq!(Brightness::level_of(10), 26);
-        assert_eq!(Brightness::level_of(47), 120);
-        assert_eq!(Brightness::level_of(100), 255);
+        assert_eq!(level_of(10), 26);
+        assert_eq!(level_of(47), 120);
+        assert_eq!(level_of(100), 255);
         assert_eq!(
             [60, 66, 99, 223, 400, 460].map(Brightness::percent_at),
             [10, 10, 10, 47, 100, 100]
