@@ -9,7 +9,7 @@ use embedded_graphics::{
 use super::group::layout::List;
 
 /// Draws a button over an area, with its label, as it looks while it can be used or cannot.
-type Look = fn(&mut List, Rectangle, &str, bool);
+pub type Look = fn(&mut List, Rectangle, &str, bool);
 
 /// A screen's buttons, no two of which take the same tap.
 pub type Controls<A> = heapless::Vec<Control<A>, 4>;

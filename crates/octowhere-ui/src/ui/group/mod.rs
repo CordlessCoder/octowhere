@@ -23,9 +23,9 @@ use self::{
 };
 use super::{
     backdrop::{Backdrop, Pattern},
-    control,
+    control::{self, Control, Controls, Look},
     drawer::{
-        parts::{self, FOOTER, TOP_HIT},
+        parts::{self, FOOTER},
         removals::{self, Show},
     },
     ease::Ease,
@@ -324,6 +324,85 @@ impl Session {
     fn caption(&self) -> &'static str {
         caption(self.role)
     }
+
+    /// Follows the code's slide and the list of devices found.
+    fn follow(
+        &mut self,
+        event: &GestureEvent,
+        mesh: &MeshView,
+        now: Micros,
+        request: &mut Option<Request>,
+    ) {
+        let Some(pairing) = self.view(mesh).filter(|_| !self.stop) else {
+            return;
+        };
+        match pairing.phase {
+            Phase::Compare { .. } => {
+                if self.slider.handle(event, now) {
+                    *request = Some(Request::Accept);
+                }
+            }
+            Phase::Found => {
+                let candidates = &pairing.candidates;
+                if self.chose.is_none()
+                    && let Some(row) = self.scroll.handle(event, candidates.len(), now)
+                {
+                    self.chose = Some(row);
+                    *request = Some(Request::Choose(candidates[row]));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn controls(&self, mesh: &MeshView) -> Controls<Act> {
+        let hub = || Act::Go(Screen::Hub);
+        let pairing = self.view(mesh);
+        match (self.refused(mesh), pairing.map(|pairing| pairing.phase)) {
+            // It names the removal under way when it was refused, which VIEW REQUEST opens
+            // whatever is under way by the time it is tapped.
+            (Some(Refused::Removing { key }), _) => [
+                nav("BACK", hub()),
+                action("VIEW REQUEST", ACTION, Act::Out(Exit::Request(key)))
+                    .when(!self.request_gone),
+            ]
+            .into(),
+            (None, Some(Phase::Done(Done::Added { .. })))
+                if mesh.group.as_ref().is_some_and(|group| !group.is_full()) =>
+            {
+                [
+                    primary("ADD ANOTHER", ADDED_ACTIONS[0], Act::Start(Role::Add)),
+                    action("VIEW GROUP", ADDED_ACTIONS[1], hub()),
+                ]
+                .into()
+            }
+            (None, Some(Phase::Done(_))) => [action("VIEW GROUP", ACTION, hub())].into(),
+            (None, Some(Phase::Ended(end))) => {
+                let label = if end == End::Unconfirmed {
+                    "VIEW GROUP"
+                } else {
+                    "BACK TO GROUP"
+                };
+                let waited = pairing
+                    .and_then(|pairing| recovery_of(mesh, pairing))
+                    .filter(|recovery| recovery.phase.is_final());
+                let act = waited.map_or_else(hub, |recovery| Act::Seen(recovery.session));
+                [action(label, ACTION, act)].into()
+            }
+            (Some(_), _) => [action("BACK TO GROUP", ACTION, hub())].into(),
+            _ if self.stop => [
+                nav("BACK", Act::Stop(false)),
+                action("MISMATCH", ACTIONS[0], Act::End(Request::Mismatch)),
+                action("DECLINE", ACTIONS[1], Act::End(Request::Decline)),
+            ]
+            .into(),
+            // Too late to cancel: the group is being stored.
+            (_, Some(Phase::Storing | Phase::Finishing)) => Controls::new(),
+            (_, Some(Phase::Compare { .. })) => [nav("STOP", Act::Stop(true))].into(),
+            _ if self.cancelled => Controls::new(),
+            _ => [nav("CANCEL", Act::End(Request::Cancel))].into(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -389,6 +468,38 @@ enum Screen {
     EndWait,
     /// Before a finished compass calibration is forgotten.
     Recalibrate,
+}
+
+impl Screen {
+    /// This device's page, or the group screen while it is in no group.
+    fn own(mesh: &MeshView, from: From) -> Self {
+        mesh.group.as_ref().map_or(Self::Hub, |group| Self::Member {
+            id: group.own,
+            from,
+        })
+    }
+
+    /// Member `id`'s page, from the list.
+    fn member(id: u8) -> Self {
+        Self::Member {
+            id,
+            from: From::Members,
+        }
+    }
+}
+
+/// What a tap on one of the group screens' buttons does.
+enum Act {
+    Go(Screen),
+    Out(Exit),
+    Start(Role),
+    /// On to the group screen from how a founding's wait ended, which that shows no more, by its
+    /// session.
+    Seen(u32),
+    /// Opens the STOP sheet over the code, or closes it.
+    Stop(bool),
+    /// Ends the pairing with this request.
+    End(Request),
 }
 
 /// Where the group screens go after a step.
@@ -577,142 +688,19 @@ impl Flow {
         font: &FontdueRenderer<'static, Color>,
         request: &mut Option<Request>,
     ) -> Exit {
-        let tap = match *event {
-            GestureEvent::Tap(point) => Some(point),
-            _ => None,
-        };
-        let tapped = |area: Rectangle| tap.is_some_and(|point| area.contains(point));
-        // The removal screens' controls, from the drawer's parts, take its touch height.
-        let pressed = |area: Rectangle| tap.is_some_and(|point| parts::pressed(area, point));
-        let own = mesh.group.as_ref().map(|group| group.own);
         let next = match &mut self.screen {
-            Screen::Hub => {
-                if let Some(recovery) = unseen_recovery(mesh, memory) {
-                    if tapped(ACTION) {
-                        memory.recovery_seen = recovery.session;
-                    }
-                    None
-                } else if pending_recovery(mesh).is_some() {
-                    if tapped(NAV_HIT) {
-                        return Exit::Panel;
-                    }
-                    tapped(PENDING_ACTION).then_some(Screen::EndWait)
-                } else {
-                    match &mesh.group {
-                        _ if tapped(NAV_HIT) => return Exit::Panel,
-                        None if tapped(ACTIONS[0]) => Some(Screen::Entry(Role::Add)),
-                        None if tapped(ACTIONS[1]) => Some(Screen::Entry(Role::Join)),
-                        Some(_) if tapped(OWN_CARD) && mesh.removals.removed_by.is_some() => {
-                            Some(Screen::Leave { from: From::Hub })
-                        }
-                        Some(group) if tapped(OWN_CARD) => Some(Screen::Member {
-                            id: group.own,
-                            from: From::Hub,
-                        }),
-                        Some(_) if tapped(HUB_ACTIONS[0]) => {
-                            self.from_face = false;
-                            Some(Screen::Members(Roster::default()))
-                        }
-                        Some(_) if tapped(HUB_ACTIONS[1]) => Some(Screen::PairOptions),
-                        _ => None,
-                    }
-                }
-            }
-            Screen::PairOptions => {
-                if tapped(NAV_HIT) {
-                    Some(Screen::Hub)
-                } else if tapped(ACTIONS[0]) {
-                    Some(
-                        if mesh.group.as_ref().is_some_and(|group| group.is_full()) {
-                            Screen::Full
-                        } else {
-                            Screen::Entry(Role::Add)
-                        },
-                    )
-                } else if tapped(ACTIONS[1]) {
-                    Some(if mesh.group.is_some() {
-                        Screen::JoinWarning
-                    } else {
-                        Screen::Entry(Role::Join)
-                    })
-                } else {
-                    None
-                }
-            }
             Screen::Members(roster) => {
                 roster.follow(mesh.group.as_ref());
                 let Roster { scroll, order } = roster;
-                if tapped(NAV_HIT) {
-                    if self.from_face {
-                        return Exit::Face;
-                    }
-                    Some(Screen::Hub)
-                } else {
-                    scroll
-                        .handle(event, order.len(), now)
-                        .map(|row| Screen::Member {
-                            id: order[row],
-                            from: From::Members,
-                        })
-                }
+                scroll
+                    .handle(event, order.len(), now)
+                    .map(|row| Screen::Member {
+                        id: order[row],
+                        from: From::Members,
+                    })
             }
-            Screen::EndWait => {
-                if tapped(NAV_HIT) {
-                    Some(Screen::Hub)
-                } else {
-                    tapped(ACTION).then_some(Screen::PairOptions)
-                }
-            }
-            Screen::Recalibrate => {
-                if tapped(NAV_HIT) {
-                    return Exit::Panel;
-                }
-                if tapped(ACTION) {
-                    return Exit::Recalibrate;
-                }
-                None
-            }
-            Screen::Member { id, from } => {
-                let (id, from) = (*id, *from);
-                if Some(id) == own {
-                    if tapped(NAV_HIT) {
-                        Some(match from {
-                            From::Hub => Screen::Hub,
-                            From::Members => Screen::Members(Roster::default()),
-                        })
-                    } else if tapped(ACTIONS[0]) {
-                        Some(Screen::Name {
-                            keyboard: Keyboard::new(mesh.name),
-                            asked: None,
-                            back: Some(from),
-                        })
-                    } else if tapped(ACTIONS[1]) {
-                        Some(Screen::Leave { from })
-                    } else {
-                        None
-                    }
-                } else if let Some(removal) = pending_removal_of(mesh, id) {
-                    if pressed(FOOTER) {
-                        return Exit::Request(removal.key);
-                    }
-                    tapped(TOP_HIT).then_some(Screen::Members(Roster::default()))
-                } else if tapped(NAV_HIT) {
-                    Some(Screen::Members(Roster::default()))
-                } else if tapped(REMOVE) {
-                    remove(mesh, id)
-                } else if let Some(member) = mesh.group.as_ref().and_then(|group| group.member(id))
-                {
-                    if tapped(CONTACT[0]) && mesh.radio {
-                        return Exit::Write(Thread::Member(id, member.device));
-                    }
-                    if tapped(CONTACT[1]) && face::placeable(member) {
-                        return Exit::Find(member.device);
-                    }
-                    None
-                } else {
-                    None
-                }
-            }
+            // Nothing on it is taken until the mesh answers.
+            Screen::RemoveConfirm { asked: Some(_), .. } => return Exit::Stay,
             Screen::RemoveConfirm {
                 id,
                 device,
@@ -720,85 +708,38 @@ impl Flow {
                 asked,
             } => {
                 let (id, device) = (*id, *device);
-                if asked.is_some() {
-                    None
-                } else if let Some(why) = cannot_remove(mesh, id, &device) {
-                    Some(Screen::RemoveUnavailable {
-                        id,
-                        why,
-                        gone: false,
-                    })
-                } else if slide.handle(event, now, &removals::SLIDE) {
+                let why = cannot_remove(mesh, id, &device);
+                if why.is_none() && slide.handle(event, now, &removals::SLIDE) {
                     *request = Some(Request::Remove { id, device });
                     *asked = Some(mesh.answered);
-                    None
-                } else if tapped(TOP_HIT) || pressed(FOOTER) {
-                    Some(Screen::Member {
-                        id,
-                        from: From::Members,
-                    })
-                } else {
-                    None
                 }
+                why.map(|why| Screen::RemoveUnavailable {
+                    id,
+                    why,
+                    gone: false,
+                })
             }
-            Screen::Removing { .. } => {
-                (tapped(TOP_HIT) || pressed(FOOTER)).then_some(Screen::Members(Roster::default()))
-            }
-            Screen::RemoveUnavailable { id, why, gone } => match *why {
-                NotRemoved::Mesh(Unremovable::Underway { key }) if pressed(FOOTER) => {
-                    if *gone {
-                        None
-                    } else {
-                        return Exit::Request(key);
-                    }
-                }
-                _ if tapped(TOP_HIT) => Some(Screen::Member {
-                    id: *id,
-                    from: From::Members,
-                }),
-                _ => pressed(FOOTER).then_some(Screen::Members(Roster::default())),
-            },
-            Screen::Leave { from } => {
-                let from = *from;
-                if tapped(NAV_HIT) {
-                    own.map(|id| Screen::Member { id, from })
-                        .or(Some(Screen::Hub))
-                } else {
-                    tapped(ACTION).then(|| Screen::LeaveSlide {
-                        slider: Slider::default(),
-                        asked: None,
-                        from,
-                    })
-                }
-            }
-            Screen::LeaveSlide {
-                slider,
-                asked,
-                from,
-            } => {
-                if asked.is_some() {
-                    None
-                } else if slider.handle(event, now) {
+            Screen::LeaveSlide { slider, asked, .. } => {
+                if asked.is_none() && slider.handle(event, now) {
                     *request = Some(Request::Leave);
                     *asked = Some(mesh.answered);
-                    None
-                } else if tapped(NAV_HIT) {
-                    Some(Screen::Leave { from: *from })
+                }
+                None
+            }
+            Screen::JoinSlide { slider, asked } => {
+                if asked.is_none() && slider.handle(event, now) {
+                    // Leaving cannot be undone, so it waits for a radio to join with.
+                    if mesh.radio {
+                        *request = Some(Request::Leave);
+                        *asked = Some(mesh.answered);
+                        None
+                    } else {
+                        Some(Screen::NoRadio(Role::Join))
+                    }
                 } else {
                     None
                 }
             }
-            Screen::LeaveDone => {
-                if tapped(NAV_HIT) {
-                    return Exit::Panel;
-                }
-                if tapped(ACTIONS[0]) {
-                    Some(Screen::Entry(Role::Add))
-                } else {
-                    tapped(ACTIONS[1]).then_some(Screen::Entry(Role::Join))
-                }
-            }
-            Screen::LeaveFailed => (tapped(NAV_HIT) || tapped(ACTION)).then_some(Screen::Hub),
             Screen::Name {
                 keyboard,
                 asked,
@@ -808,9 +749,7 @@ impl Flow {
                 Outcome::Stay | Outcome::Review(_) => None,
                 Outcome::Cancel | Outcome::Unchanged => match *back {
                     None => return Exit::Panel,
-                    Some(from) => own
-                        .map(|id| Screen::Member { id, from })
-                        .or(Some(Screen::Hub)),
+                    Some(from) => Some(Screen::own(mesh, from)),
                 },
                 Outcome::Save(name) => {
                     *request = Some(Request::Rename(name));
@@ -819,73 +758,250 @@ impl Flow {
                     None
                 }
             },
-            Screen::NameFailed { keyboard, back } => tapped(ACTION).then(|| {
-                let mut keyboard = keyboard.clone();
-                keyboard.resume();
-                Screen::Name {
-                    keyboard,
-                    asked: None,
-                    back: *back,
-                }
-            }),
-            Screen::Entry(role) => {
-                let role = *role;
-                if tapped(NAV_HIT) {
-                    Some(Screen::Hub)
-                } else if tapped(ACTION) {
-                    Some(self::start(role, mesh, request))
-                } else {
-                    None
-                }
+            Screen::Pairing(session) => {
+                session.follow(event, mesh, now, request);
+                None
             }
-            Screen::JoinWarning => {
-                if tapped(NAV_HIT) {
-                    Some(Screen::Hub)
-                } else {
-                    tapped(ACTION).then(|| Screen::JoinSlide {
-                        slider: Slider::default(),
-                        asked: None,
-                    })
-                }
-            }
-            Screen::JoinSlide { slider, asked } => {
-                if asked.is_some() {
-                    None
-                } else if slider.handle(event, now) {
-                    // Leaving cannot be undone, so it waits for a radio to join with.
-                    if mesh.radio {
-                        *request = Some(Request::Leave);
-                        *asked = Some(mesh.answered);
-                        None
-                    } else {
-                        Some(Screen::NoRadio(Role::Join))
-                    }
-                } else if tapped(NAV_HIT) {
-                    Some(Screen::JoinWarning)
-                } else {
-                    None
-                }
-            }
-            Screen::Full | Screen::NoRadio(_) => tapped(ACTION).then_some(Screen::Hub),
-            // Refused while a removal is under way, its VIEW REQUEST opens that removal, which
-            // the refusal names, whatever is under way by the time it is tapped.
-            Screen::Pairing(session) => match session.refused(mesh) {
-                Some(Refused::Removing { key }) => {
-                    if tapped(NAV_HIT) {
-                        Some(Screen::Hub)
-                    } else if tapped(ACTION) && !session.request_gone {
-                        return Exit::Request(key);
-                    } else {
-                        None
-                    }
-                }
-                _ => handle_pairing(session, event, mesh, memory, now, request),
-            },
+            _ => None,
         };
         if let Some(next) = next {
             self.screen = next;
+        } else if let GestureEvent::Tap(point) = *event
+            && let Some(act) = control::hit(self.controls(mesh, memory), point)
+        {
+            return self.act(act, mesh, memory, request);
         }
         Exit::Stay
+    }
+
+    fn act(
+        &mut self,
+        act: Act,
+        mesh: &MeshView,
+        memory: &mut Memory,
+        request: &mut Option<Request>,
+    ) -> Exit {
+        // What the group screen opens goes back to it.
+        self.from_face &= !matches!(self.screen, Screen::Hub);
+        match (act, &mut self.screen) {
+            (Act::Go(screen), _) => self.screen = screen,
+            (Act::Out(exit), _) => return exit,
+            (Act::Start(role), _) => self.screen = start(role, mesh, request),
+            (Act::Seen(session), _) => {
+                memory.recovery_seen = memory.recovery_seen.max(session);
+                self.screen = Screen::Hub;
+            }
+            (Act::Stop(stop), Screen::Pairing(session)) => session.stop = stop,
+            (Act::End(end), Screen::Pairing(session)) => {
+                *request = Some(end);
+                session.stop = false;
+                session.cancelled = true;
+            }
+            (Act::Stop(_) | Act::End(_), _) => {}
+        }
+        Exit::Stay
+    }
+
+    /// The buttons of what shows.
+    fn controls(&self, mesh: &MeshView, memory: &Memory) -> Controls<Act> {
+        let go = Act::Go;
+        let members = || Act::Go(Screen::Members(Roster::default()));
+        let group = mesh.group.as_ref();
+        match &self.screen {
+            Screen::Hub => {
+                if let Some(recovery) = unseen_recovery(mesh, memory) {
+                    return [action("VIEW GROUP", ACTION, Act::Seen(recovery.session))].into();
+                }
+                let back = nav("BACK", Act::Out(Exit::Panel));
+                if pending_recovery(mesh).is_some() {
+                    return [back, action("PAIR", PENDING_ACTION, go(Screen::EndWait))].into();
+                }
+                let Some(group) = group else {
+                    return roles(back, mesh);
+                };
+                let from = From::Hub;
+                let (label, look, to): (_, Look, _) = if mesh.removals.removed_by.is_some() {
+                    (
+                        "LEAVE THE OLD GROUP  >",
+                        |list, area, label, _| card(list, area, label, chrome::ORANGE),
+                        Screen::Leave { from },
+                    )
+                } else {
+                    let id = group.own;
+                    (
+                        "THIS DEVICE  >",
+                        |list, area, label, _| card(list, area, label, chrome::GRAY),
+                        Screen::Member { id, from },
+                    )
+                };
+                [
+                    back,
+                    Control::new(label, OWN_CARD, look, go(to)),
+                    action("MEMBERS", HUB_ACTIONS[0], members()),
+                    action("PAIR", HUB_ACTIONS[1], go(Screen::PairOptions)),
+                ]
+                .into()
+            }
+            Screen::PairOptions => roles(nav("BACK", go(Screen::Hub)), mesh),
+            Screen::Members(_) => [nav(
+                "BACK",
+                if self.from_face {
+                    Act::Out(Exit::Face)
+                } else {
+                    go(Screen::Hub)
+                },
+            )]
+            .into(),
+            Screen::EndWait => [
+                nav("BACK", go(Screen::Hub)),
+                action("CONTINUE TO PAIR", ACTION, go(Screen::PairOptions)),
+            ]
+            .into(),
+            Screen::Recalibrate => [
+                nav("BACK", Act::Out(Exit::Panel)),
+                action("CALIBRATE", ACTION, Act::Out(Exit::Recalibrate)),
+            ]
+            .into(),
+            Screen::Member { id, from } if group.is_some_and(|group| group.own == *id) => [
+                nav(
+                    "BACK",
+                    match from {
+                        From::Hub => go(Screen::Hub),
+                        From::Members => members(),
+                    },
+                ),
+                action(
+                    "NAME",
+                    ACTIONS[0],
+                    go(Screen::Name {
+                        keyboard: Keyboard::new(mesh.name),
+                        asked: None,
+                        back: Some(*from),
+                    }),
+                ),
+                action("LEAVE", ACTIONS[1], go(Screen::Leave { from: *from })),
+            ]
+            .into(),
+            Screen::Member { id, .. } => {
+                if let Some(removal) = pending_removal_of(mesh, *id) {
+                    let request = Act::Out(Exit::Request(removal.key));
+                    return [
+                        parts::back(members()),
+                        parts::button("VIEW REQUEST", FOOTER, request),
+                    ]
+                    .into();
+                }
+                let back = nav("BACK", members());
+                let Some(member) = group.and_then(|group| group.member(*id)) else {
+                    return [back].into();
+                };
+                let thread = Thread::Member(*id, member.device);
+                [
+                    back,
+                    action("MESSAGE", CONTACT[0], Act::Out(Exit::Write(thread))).when(mesh.radio),
+                    action("FIND", CONTACT[1], Act::Out(Exit::Find(member.device)))
+                        .when(face::placeable(member)),
+                    Control::new(
+                        "REMOVE",
+                        REMOVE,
+                        |list, area, label, _| outlined(list, area, label, chrome::ORANGE),
+                        go(remove(mesh, *id, member.device)),
+                    ),
+                ]
+                .into()
+            }
+            Screen::RemoveConfirm { id, .. } => {
+                let member = || go(Screen::member(*id));
+                if group.is_none_or(|group| group.member(*id).is_none()) {
+                    return [nav("BACK", member())].into();
+                }
+                [
+                    parts::back(member()),
+                    parts::button("CANCEL", FOOTER, member()),
+                ]
+                .into()
+            }
+            Screen::Removing { .. } => [
+                parts::back(members()),
+                parts::button("VIEW GROUP", FOOTER, members()),
+            ]
+            .into(),
+            Screen::RemoveUnavailable { id, why, gone } => [
+                parts::back(go(Screen::member(*id))),
+                match why {
+                    NotRemoved::Mesh(Unremovable::Underway { key }) => {
+                        parts::button("VIEW REQUEST", FOOTER, Act::Out(Exit::Request(*key)))
+                            .when(!gone)
+                    }
+                    _ => parts::button("VIEW GROUP", FOOTER, members()),
+                },
+            ]
+            .into(),
+            Screen::Leave { from } => [
+                nav("BACK", go(Screen::own(mesh, *from))),
+                action(
+                    "CONTINUE",
+                    ACTION,
+                    go(Screen::LeaveSlide {
+                        slider: Slider::default(),
+                        asked: None,
+                        from: *from,
+                    }),
+                ),
+            ]
+            .into(),
+            Screen::LeaveSlide {
+                asked: None, from, ..
+            } => [nav("BACK", go(Screen::Leave { from: *from }))].into(),
+            Screen::JoinSlide { asked: None, .. } => [nav("BACK", go(Screen::JoinWarning))].into(),
+            Screen::LeaveDone => roles(nav("BACK", Act::Out(Exit::Panel)), mesh),
+            Screen::LeaveFailed => [
+                nav("BACK", go(Screen::Hub)),
+                action("BACK TO GROUP", ACTION, go(Screen::Hub)),
+            ]
+            .into(),
+            Screen::NameFailed { keyboard, back } => {
+                let mut keyboard = keyboard.clone();
+                keyboard.resume();
+                let edit = Screen::Name {
+                    keyboard,
+                    asked: None,
+                    back: *back,
+                };
+                [action("RETURN TO EDIT", ACTION, go(edit))].into()
+            }
+            Screen::Entry(role) => {
+                let label = match role {
+                    Role::Add => "START SEARCH",
+                    Role::Join => "START JOIN",
+                };
+                [
+                    nav("BACK", go(Screen::Hub)),
+                    primary(label, ACTION, Act::Start(*role)),
+                ]
+                .into()
+            }
+            Screen::JoinWarning => [
+                nav("BACK", go(Screen::Hub)),
+                action(
+                    "CONTINUE",
+                    ACTION,
+                    go(Screen::JoinSlide {
+                        slider: Slider::default(),
+                        asked: None,
+                    }),
+                ),
+            ]
+            .into(),
+            Screen::Full | Screen::NoRadio(_) => {
+                [action("BACK TO GROUP", ACTION, go(Screen::Hub))].into()
+            }
+            Screen::Pairing(session) => session.controls(mesh),
+            // The keyboard has its own, and a slide let go has none while the mesh answers.
+            Screen::Name { .. } | Screen::LeaveSlide { .. } | Screen::JoinSlide { .. } => {
+                Controls::new()
+            }
+        }
     }
 
     /// Takes up what the mesh has answered, and moves what moves on its own. Returns where to go
@@ -937,13 +1053,7 @@ impl Flow {
             } => match answered(*asked) {
                 Some(Answer::Renamed(true)) => Some(match *back {
                     None => return (Exit::Panel, false),
-                    Some(from) => mesh
-                        .group
-                        .as_ref()
-                        .map_or(Screen::Hub, |group| Screen::Member {
-                            id: group.own,
-                            from,
-                        }),
+                    Some(from) => Screen::own(mesh, from),
                 }),
                 Some(Answer::Renamed(false)) => Some(Screen::NameFailed {
                     keyboard: keyboard.clone(),
@@ -993,6 +1103,8 @@ impl Flow {
         font: &FontdueRenderer<'static, Color>,
     ) {
         list.clear();
+        // An outline clears what is in it, so the card comes before the name on it.
+        control::draw(self.controls(mesh, memory), list);
         let l = list;
         match &self.screen {
             Screen::Hub
@@ -1009,7 +1121,6 @@ impl Flow {
                     Card {
                         title: "GROUP",
                         caption: "GROUP / LOCAL",
-                        back: true,
                         glyph: GROUP,
                         heading: "NO GROUP",
                         color: chrome::WHITE,
@@ -1019,17 +1130,9 @@ impl Flow {
                         ],
                     }
                     .draw(l);
-                    pair(l, ACTIONS, ["ADD", "JOIN"]);
                 }
                 Some(group) => {
-                    head(
-                        l,
-                        "GROUP",
-                        "GROUP / LOCAL",
-                        Some("BACK"),
-                        GROUP,
-                        chrome::GRAY,
-                    );
+                    head(l, "GROUP", "GROUP / LOCAL", GROUP, chrome::GRAY);
                     let removed = mesh.removals.removed_by.map(|(_, name, _)| {
                         format(format_args!("BY {}", layout::upper(name.as_str())))
                     });
@@ -1046,7 +1149,6 @@ impl Flow {
                             chrome::WHITE,
                         );
                     }
-                    l.outline(OWN_CARD, chrome::GRAY);
                     l.left(
                         &format(format_args!("{:02}", group.own)),
                         107,
@@ -1056,13 +1158,6 @@ impl Flow {
                         chrome::GRAY,
                     );
                     name(l, mesh.name.as_str(), 147, 213, false, 22);
-                    let (card, color) = if removed.is_some() {
-                        ("LEAVE THE OLD GROUP  >", chrome::ORANGE)
-                    } else {
-                        ("THIS DEVICE  >", chrome::GRAY)
-                    };
-                    l.centred(card, CENTRE, 255, Face::Mono, 14, color);
-                    pair(l, HUB_ACTIONS, ["MEMBERS", "PAIR"]);
                     footer(l, COVER);
                 }
             },
@@ -1070,7 +1165,6 @@ impl Flow {
                 Card {
                     title: "PAIRING",
                     caption: "GROUP / CHOOSE ROLE",
-                    back: true,
                     glyph: GROUP,
                     heading: "PAIR A DEVICE",
                     color: chrome::WHITE,
@@ -1080,7 +1174,6 @@ impl Flow {
                     ],
                 }
                 .draw(l);
-                pair(l, ACTIONS, ["ADD", "JOIN"]);
             }
             Screen::Members(roster) => members(l, mesh, gnss, roster, now),
             Screen::Member { id, .. } => match mesh.group.as_ref() {
@@ -1089,7 +1182,6 @@ impl Flow {
                         l,
                         "DEVICE",
                         &format(format_args!("GROUP / ID {id:02}")),
-                        Some("BACK"),
                         GROUP,
                         chrome::GRAY,
                     );
@@ -1106,14 +1198,13 @@ impl Flow {
                             &format(format_args!("{:02} MEMBERS / STORED", group.count())),
                         ],
                     );
-                    pair(l, ACTIONS, ["NAME", "LEAVE"]);
                     footer(l, COVER);
                 }
                 Some(group) => match (group.member(*id), pending_removal_of(mesh, *id)) {
                     (Some(member), Some(removal)) => {
                         pending_member(l, *id, member, &removal, now, font);
                     }
-                    (Some(member), None) => member_detail(l, *id, member, mesh.radio, now, font),
+                    (Some(member), None) => member_detail(l, *id, member, now, font),
                     (None, _) => gone(l),
                 },
                 None => gone(l),
@@ -1142,15 +1233,13 @@ impl Flow {
                         parts::meta(l, "YOUR REQUEST");
                     }
                 }
-                control::draw([parts::back(())], l);
-                control::draw([parts::button("VIEW GROUP", FOOTER, ())], l);
             }
-            Screen::RemoveUnavailable { id, why, gone } => {
-                remove_unavailable(l, *id, *why, *gone, mesh, font);
+            Screen::RemoveUnavailable { id, why, .. } => {
+                remove_unavailable(l, *id, *why, mesh, font);
             }
             Screen::Recalibrate => {
                 l.set_backdrop(Backdrop::Beside(Pattern::Hazard));
-                head(l, "COMPASS", "CALIBRATED", Some("BACK"), DONE, chrome::GRAY);
+                head(l, "COMPASS", "CALIBRATED", DONE, chrome::GRAY);
                 big(l, "START AGAIN?", chrome::ORANGE);
                 copy(
                     l,
@@ -1159,7 +1248,6 @@ impl Flow {
                         "YOU TURN THE DEVICE ALL WAYS AGAIN",
                     ],
                 );
-                action(l, "CALIBRATE", ACTION);
                 footer(l, COVER);
             }
             Screen::Leave { .. } => {
@@ -1172,19 +1260,16 @@ impl Flow {
                 Card {
                     title: "LEAVE",
                     caption: "GROUP / THIS DEVICE",
-                    back: true,
                     glyph: GROUP,
                     heading: "LEAVE GROUP?",
                     color: chrome::ORANGE,
                     copy: &["DELETE MEMBERSHIP HERE", told],
                 }
                 .draw(l);
-                action(l, "CONTINUE", ACTION);
             }
-            Screen::LeaveSlide { slider, asked, .. } => {
-                let nav = asked.is_none().then_some("BACK");
+            Screen::LeaveSlide { slider, .. } => {
                 l.set_backdrop(Backdrop::Beside(Pattern::Hazard));
-                head(l, "LEAVE", "GROUP / CONFIRM", nav, GROUP, chrome::ORANGE);
+                head(l, "LEAVE", "GROUP / CONFIRM", GROUP, chrome::ORANGE);
                 l.centred("LEAVE GROUP", CENTRE, 188, Face::Heavy, 30, chrome::ORANGE);
                 copy_at(
                     l,
@@ -1204,41 +1289,35 @@ impl Flow {
                 Card {
                     title: "GROUP",
                     caption: "GROUP / LOCAL",
-                    back: true,
                     glyph: GROUP,
                     heading: "LEFT GROUP",
                     color: chrome::WHITE,
                     copy: &["THIS DEVICE IS NO LONGER A MEMBER", told],
                 }
                 .draw(l);
-                pair(l, ACTIONS, ["ADD", "JOIN"]);
             }
             Screen::LeaveFailed => {
                 Card {
                     title: "LEAVE",
                     caption: "GROUP / LOCAL",
-                    back: true,
                     glyph: FAULT,
                     heading: "SAVE FAILED",
                     color: chrome::RED,
                     copy: &["GROUP COULD NOT BE CLEARED", "MEMBERSHIP IS STILL STORED"],
                 }
                 .draw(l);
-                action(l, "BACK TO GROUP", ACTION);
             }
             Screen::Name { keyboard, .. } => keyboard.draw(font, l),
             Screen::NameFailed { .. } => {
                 Card {
                     title: "MY NAME",
                     caption: "NAME / LOCAL",
-                    back: false,
                     glyph: FAULT,
                     heading: "SAVE FAILED",
                     color: chrome::RED,
                     copy: &["LAST SAVED NAME IS KEPT", "YOUR DRAFT IS STILL AVAILABLE"],
                 }
                 .draw(l);
-                action(l, "RETURN TO EDIT", ACTION);
             }
             Screen::Entry(role) => entry(l, *role, mesh),
             Screen::JoinWarning => {
@@ -1246,7 +1325,6 @@ impl Flow {
                 Card {
                     title: "PAIRING",
                     caption: "JOIN",
-                    back: true,
                     glyph: GROUP,
                     heading: "LEAVE GROUP?",
                     color: chrome::ORANGE,
@@ -1256,12 +1334,10 @@ impl Flow {
                     ],
                 }
                 .draw(l);
-                action(l, "CONTINUE", ACTION);
             }
-            Screen::JoinSlide { slider, asked } => {
-                let nav = asked.is_none().then_some("BACK");
+            Screen::JoinSlide { slider, .. } => {
                 l.set_backdrop(Backdrop::Beside(Pattern::Hazard));
-                head(l, "PAIRING", "JOIN", nav, GROUP, chrome::ORANGE);
+                head(l, "PAIRING", "JOIN", GROUP, chrome::ORANGE);
                 l.centred("LEAVE FIRST", CENTRE, 188, Face::Heavy, 30, chrome::ORANGE);
                 copy_at(
                     l,
@@ -1283,21 +1359,18 @@ impl Flow {
                 Card {
                     title: "PAIRING",
                     caption: caption(*role),
-                    back: false,
                     glyph: FAULT,
                     heading: "NO RADIO",
                     color: chrome::RED,
                     copy: &["RADIO DID NOT START", "PAIRING UNAVAILABLE"],
                 }
                 .draw(l);
-                action(l, "BACK TO GROUP", ACTION);
             }
             Screen::Pairing(session) => pairing(l, session, mesh, now),
             Screen::EndWait => {
                 Card {
                     title: "GROUP",
                     caption: "GROUP / RECOVERY",
-                    back: true,
                     glyph: WAIT,
                     heading: "END CURRENT WAIT?",
                     color: chrome::ORANGE,
@@ -1307,7 +1380,6 @@ impl Flow {
                     ],
                 }
                 .draw_status(l);
-                action(l, "CONTINUE TO PAIR", ACTION);
             }
         }
     }
@@ -1335,116 +1407,47 @@ fn start(role: Role, mesh: &MeshView, request: &mut Option<Request>) -> Screen {
     Screen::Pairing(Session::new(role, mesh))
 }
 
-/// Whether a pairing that ended at `phase` offers to add another member: it added one, and the
-/// group has room.
-fn offers_another(mesh: &MeshView, phase: Option<Phase>) -> bool {
-    matches!(phase, Some(Phase::Done(Done::Added { .. })))
-        && mesh.group.as_ref().is_some_and(|group| !group.is_full())
-}
-
-/// What a pairing that ended offers: VIEW GROUP, and ADD ANOTHER over it while it can.
-fn finished_actions(list: &mut List, another: bool) {
-    if another {
-        primary(list, "ADD ANOTHER", ADDED_ACTIONS[0]);
-        action(list, "VIEW GROUP", ADDED_ACTIONS[1]);
-    } else {
-        action(list, "VIEW GROUP", ACTION);
-    }
-}
-
-fn handle_pairing(
-    session: &mut Session,
-    event: &GestureEvent,
-    mesh: &MeshView,
-    memory: &mut Memory,
-    now: Micros,
-    request: &mut Option<Request>,
-) -> Option<Screen> {
-    let tap = match *event {
-        GestureEvent::Tap(point) => Some(point),
-        _ => None,
-    };
-    let tapped = |area: Rectangle| tap.is_some_and(|point| area.contains(point));
-    let pairing = session.view(mesh);
-    let phase = pairing.map(|pairing| pairing.phase);
-    if session.refused(mesh).is_some() || phase.is_some_and(Phase::is_final) {
-        let another = offers_another(mesh, phase);
-        let (view, add) = if another {
-            (tapped(ADDED_ACTIONS[1]), tapped(ADDED_ACTIONS[0]))
-        } else {
-            (tapped(ACTION), false)
-        };
-        if (view || add)
-            && let Some(recovery) = pairing.and_then(|pairing| recovery_of(mesh, pairing))
-            && recovery.phase.is_final()
-        {
-            memory.recovery_seen = memory.recovery_seen.max(recovery.session);
-        }
-        if add {
-            return Some(start(Role::Add, mesh, request));
-        }
-        return view.then_some(Screen::Hub);
-    }
-    if session.stop {
-        if tapped(NAV_HIT) {
-            session.stop = false;
-        } else if tapped(ACTIONS[0]) || tapped(ACTIONS[1]) {
-            *request = Some(if tapped(ACTIONS[0]) {
-                Request::Mismatch
-            } else {
-                Request::Decline
-            });
-            session.stop = false;
-            session.cancelled = true;
-        }
-        return None;
-    }
-    match phase {
-        // Too late to cancel: the group is being stored.
-        Some(Phase::Storing | Phase::Finishing) => {}
-        Some(Phase::Compare { .. }) if tapped(NAV_HIT) => session.stop = true,
-        _ if tapped(NAV_HIT) => {
-            if !session.cancelled {
-                session.cancelled = true;
-                *request = Some(Request::Cancel);
-            }
-        }
-        Some(Phase::Compare { .. }) => {
-            if session.slider.handle(event, now) {
-                *request = Some(Request::Accept);
-            }
-        }
-        Some(Phase::Found) => {
-            let candidates = pairing.map_or(&[][..], |pairing| &pairing.candidates);
-            if session.chose.is_none()
-                && let Some(row) = session.scroll.handle(event, candidates.len(), now)
-            {
-                session.chose = Some(row);
-                *request = Some(Request::Choose(candidates[row]));
-            }
-        }
-        _ => {}
-    }
-    None
-}
-
-/// The title, the caption under it, the top button when the screen has one, and the status
-/// glyph.
-fn head(
-    list: &mut List,
-    title: &str,
-    caption: &str,
-    nav: Option<&str>,
-    glyph: Glyph,
-    color: Color,
-) {
+/// The title, the caption under it and the status glyph.
+fn head(list: &mut List, title: &str, caption: &str, glyph: Glyph, color: Color) {
     list.centred(title, CENTRE, 30, Face::Title, 27, chrome::WHITE);
     list.centred(caption, CENTRE, 70, Face::Mono, 13, chrome::GRAY);
-    if let Some(nav) = nav {
-        list.outline(NAV, chrome::GRAY);
-        list.centred(nav, 132, 109, Face::Mono, 14, chrome::WHITE);
-    }
     list.glyph(glyph, color);
+}
+
+/// The button at the top.
+fn nav(label: &'static str, act: Act) -> Control<Act> {
+    let look = |list: &mut List, area, label: &str, _| {
+        list.outline(area, chrome::GRAY);
+        list.centred(label, 132, 109, Face::Mono, 14, chrome::WHITE);
+    };
+    Control::new(label, NAV, look, act).touched(NAV_HIT)
+}
+
+/// ADD and JOIN, each to its first screen or the one that says what stands in its way.
+fn roles(back: Control<Act>, mesh: &MeshView) -> Controls<Act> {
+    let group = mesh.group.as_ref();
+    let add = if group.is_some_and(view::GroupView::is_full) {
+        Screen::Full
+    } else {
+        Screen::Entry(Role::Add)
+    };
+    let join = if group.is_some() {
+        Screen::JoinWarning
+    } else {
+        Screen::Entry(Role::Join)
+    };
+    [
+        back,
+        action("ADD", ACTIONS[0], Act::Go(add)),
+        action("JOIN", ACTIONS[1], Act::Go(join)),
+    ]
+    .into()
+}
+
+/// This device's card on the group screen, whose name the screen draws in it.
+fn card(list: &mut List, area: Rectangle, label: &str, ink: Color) {
+    list.outline(area, chrome::GRAY);
+    list.centred(label, CENTRE, 255, Face::Mono, 14, ink);
 }
 
 /// A screen's status heading, smaller when long.
@@ -1482,23 +1485,34 @@ fn name(list: &mut List, text: &str, x: i32, top: i32, centred: bool, size: u8) 
     });
 }
 
-/// An outlined action, its label in `ink`.
-fn action_in(list: &mut List, label: &str, area: Rectangle, ink: Color) {
-    list.outline(area, chrome::GRAY);
-    action_label(list, label, area, ink, chrome::BLACK);
-}
-
-fn action(list: &mut List, label: &str, area: Rectangle) {
-    action_in(list, label, area, chrome::WHITE);
+/// An outlined action.
+fn action(label: &'static str, area: Rectangle, act: Act) -> Control<Act> {
+    let look = |list: &mut List, area, label: &str, on| {
+        outlined(
+            list,
+            area,
+            label,
+            if on { chrome::WHITE } else { chrome::DISABLED },
+        );
+    };
+    Control::new(label, area, look, act)
 }
 
 /// A screen's main action, filled.
-fn primary(list: &mut List, label: &str, area: Rectangle) {
-    list.fill(area, chrome::WHITE);
-    action_label(list, label, area, chrome::BLACK, chrome::WHITE);
+fn primary(label: &'static str, area: Rectangle, act: Act) -> Control<Act> {
+    let look = |list: &mut List, area, label: &str, _| {
+        list.fill(area, chrome::WHITE);
+        action_label(list, area, label, chrome::BLACK, chrome::WHITE);
+    };
+    Control::new(label, area, look, act)
 }
 
-fn action_label(list: &mut List, label: &str, area: Rectangle, ink: Color, on: Color) {
+fn outlined(list: &mut List, area: Rectangle, label: &str, ink: Color) {
+    list.outline(area, chrome::GRAY);
+    action_label(list, area, label, ink, chrome::BLACK);
+}
+
+fn action_label(list: &mut List, area: Rectangle, label: &str, ink: Color, on: Color) {
     let middle = Point::new(
         area.top_left.x + area.size.width as i32 / 2,
         area.top_left.y + area.size.height as i32 / 2,
@@ -1511,12 +1525,6 @@ fn action_label(list: &mut List, label: &str, area: Rectangle, ink: Color, on: C
     );
 }
 
-fn pair(list: &mut List, areas: [Rectangle; 2], labels: [&str; 2]) {
-    for (area, label) in areas.into_iter().zip(labels) {
-        action(list, label, area);
-    }
-}
-
 fn footer(list: &mut List, text: &str) {
     list.centred(text, CENTRE, 420, Face::Mono, 12, chrome::GRAY);
 }
@@ -1526,7 +1534,6 @@ fn gone(list: &mut List) {
     Card {
         title: "MEMBER",
         caption: "GROUP",
-        back: true,
         glyph: GROUP,
         heading: "NOT LISTED",
         color: chrome::GRAY,
@@ -1588,7 +1595,6 @@ fn members(list: &mut List, mesh: &MeshView, gnss: &Gnss, roster: &Roster, now: 
         list,
         "MEMBERS",
         &format(format_args!("GROUP / {count:02}")),
-        Some("BACK"),
         GROUP,
         chrome::GRAY,
     );
@@ -1654,7 +1660,6 @@ fn member_detail(
     list: &mut List,
     id: u8,
     member: &MemberView,
-    radio: bool,
     now: Micros,
     font: &FontdueRenderer<'static, Color>,
 ) {
@@ -1662,7 +1667,6 @@ fn member_detail(
         list,
         "MEMBER",
         &format(format_args!("GROUP / ID {id:02}")),
-        Some("BACK"),
         GROUP,
         chrome::GRAY,
     );
@@ -1699,10 +1703,6 @@ fn member_detail(
         None => line("JOINED TIME UNKNOWN"),
     };
     list.centred(&joined, CENTRE, 280, Face::Mono, 13, chrome::GRAY);
-    let enabled = |on: bool| if on { chrome::WHITE } else { chrome::DISABLED };
-    action_in(list, "MESSAGE", CONTACT[0], enabled(radio));
-    action_in(list, "FIND", CONTACT[1], enabled(face::placeable(member)));
-    action_in(list, "REMOVE", REMOVE, chrome::ORANGE);
     footer(list, COVER);
 }
 
@@ -1731,10 +1731,9 @@ fn cannot_remove(mesh: &MeshView, id: u8, device: &[u8; 8]) -> Option<NotRemoved
     }
 }
 
-/// REMOVE on member `id`: its confirmation, or why it cannot go ahead.
-fn remove(mesh: &MeshView, id: u8) -> Option<Screen> {
-    let device = mesh.group.as_ref()?.member(id)?.device;
-    Some(match cannot_remove(mesh, id, &device) {
+/// REMOVE on member `id`, the device `device`: its confirmation, or why it cannot go ahead.
+fn remove(mesh: &MeshView, id: u8, device: [u8; 8]) -> Screen {
+    match cannot_remove(mesh, id, &device) {
         Some(why) => Screen::RemoveUnavailable {
             id,
             why,
@@ -1746,7 +1745,7 @@ fn remove(mesh: &MeshView, id: u8) -> Option<Screen> {
             slide: Slide::default(),
             asked: None,
         },
-    })
+    }
 }
 
 /// The removal of member `id`, the device `device`, to confirm with the slide.
@@ -1760,7 +1759,6 @@ fn remove_confirm(
     font: &FontdueRenderer<'static, Color>,
 ) {
     list.set_backdrop(Backdrop::Beside(Pattern::Hazard));
-    control::draw([parts::back(())], list);
     parts::title(list, "REMOVE", font);
     parts::meta(list, "GROUP CHANGE");
     removals::target(
@@ -1791,7 +1789,6 @@ fn remove_confirm(
         17,
     );
     removals::slide(list, "SLIDE TO REMOVE", slide.travel(now, &removals::SLIDE));
-    control::draw([parts::button("CANCEL", FOOTER, ())], list);
 }
 
 /// Why member `id` cannot be removed, and where to go from here.
@@ -1799,11 +1796,9 @@ fn remove_unavailable(
     list: &mut List,
     id: u8,
     why: NotRemoved,
-    gone: bool,
     mesh: &MeshView,
     font: &FontdueRenderer<'static, Color>,
 ) {
-    control::draw([parts::back(())], list);
     parts::title(list, "REMOVE", font);
     parts::meta(list, "GROUP CHANGE");
     if let Some(member) = mesh.group.as_ref().and_then(|group| group.member(id)) {
@@ -1846,15 +1841,6 @@ fn remove_unavailable(
             chrome::GRAY,
         ));
     }
-    match why {
-        NotRemoved::Mesh(Unremovable::Underway { .. }) => {
-            control::draw(
-                [parts::button("VIEW REQUEST", FOOTER, ()).when(!gone)],
-                list,
-            );
-        }
-        _ => control::draw([parts::button("VIEW GROUP", FOOTER, ())], list),
-    }
 }
 
 /// A member a removal under way will remove at its switch: still a member until then.
@@ -1866,7 +1852,6 @@ fn pending_member(
     now: Micros,
     font: &FontdueRenderer<'static, Color>,
 ) {
-    control::draw([parts::back(())], list);
     parts::title(list, "MEMBER", font);
     parts::meta(list, &removals::device_caption(id, &member.device));
     let (contact, _) = direct(member, false, now, list);
@@ -1910,7 +1895,6 @@ fn pending_member(
         17,
         chrome::WHITE,
     ));
-    control::draw([parts::button("VIEW REQUEST", FOOTER, ())], list);
 }
 
 fn entry(list: &mut List, role: Role, mesh: &MeshView) {
@@ -1932,14 +1916,13 @@ fn entry(list: &mut List, role: Role, mesh: &MeshView) {
             ["ON THE OTHER DEVICE", "CHOOSE ADD MEMBER"],
         ),
     };
-    let (caption, glyph, start) = match role {
-        Role::Add => ("ADD / NOT ACTIVE", ADD, "START SEARCH"),
-        Role::Join => ("JOIN / NOT ACTIVE", JOIN, "START JOIN"),
+    let (caption, glyph) = match role {
+        Role::Add => ("ADD / NOT ACTIVE", ADD),
+        Role::Join => ("JOIN / NOT ACTIVE", JOIN),
     };
     Card {
         title: "PAIRING",
         caption,
-        back: true,
         glyph,
         heading,
         color: chrome::WHITE,
@@ -1949,14 +1932,12 @@ fn entry(list: &mut List, role: Role, mesh: &MeshView) {
     if let Some(this) = this {
         list.centred(&this, CENTRE, 164, Face::Mono, 13, chrome::GRAY);
     }
-    primary(list, start, ACTION);
 }
 
 /// A plain page: a heading in its colour, and lines of copy under it.
 struct Card<'a> {
     title: &'a str,
     caption: &'a str,
-    back: bool,
     glyph: Glyph,
     heading: &'a str,
     color: Color,
@@ -1988,8 +1969,7 @@ impl Card<'_> {
         } else {
             self.color
         };
-        let nav = self.back.then_some("BACK");
-        head(list, self.title, self.caption, nav, self.glyph, color);
+        head(list, self.title, self.caption, self.glyph, color);
     }
 }
 
@@ -1999,14 +1979,12 @@ fn full(list: &mut List, caption: &str, count: usize) {
     Card {
         title: "PAIRING",
         caption,
-        back: false,
         glyph: GROUP,
         heading: "GROUP FULL",
         color: chrome::ORANGE,
         copy: &[&count, "ADDING IS UNAVAILABLE"],
     }
     .draw(list);
-    action(list, "BACK TO GROUP", ACTION);
 }
 
 /// A pairing that ended without a member, and why.
@@ -2106,19 +2084,12 @@ fn ended(list: &mut List, session: &Session, pairing: &PairingView, end: End) {
     Card {
         title: "PAIRING",
         caption: session.caption(),
-        back: false,
         glyph,
         heading,
         color,
         copy: &copy,
     }
     .draw(list);
-    let label = if end == End::Unconfirmed {
-        "VIEW GROUP"
-    } else {
-        "BACK TO GROUP"
-    };
-    action(list, label, ACTION);
 }
 
 /// The other device by its name once it has sent one, and by its address until then.
@@ -2145,58 +2116,54 @@ fn pairing(list: &mut List, session: &Session, mesh: &MeshView, now: Micros) {
     match session.refused(mesh) {
         None => {}
         Some(Refused::Removing { .. }) => {
-            let (first, ink) = if session.request_gone {
-                ("THE REQUEST IS NO LONGER LISTED", chrome::DISABLED)
+            let first = if session.request_gone {
+                "THE REQUEST IS NO LONGER LISTED"
             } else {
-                ("A MEMBER IS BEING REMOVED", chrome::WHITE)
+                "A MEMBER IS BEING REMOVED"
             };
             Card {
                 title: "PAIRING",
                 caption,
-                back: true,
                 glyph: GROUP,
                 heading: "REMOVING",
                 color: chrome::ORANGE,
                 copy: &[first, "ADD ONCE THE KEY HAS CHANGED"],
             }
             .draw(list);
-            return action_in(list, "VIEW REQUEST", ACTION, ink);
+            return;
         }
         Some(Refused::InGroup) => {
             Card {
                 title: "PAIRING",
                 caption,
-                back: false,
                 glyph: GROUP,
                 heading: "IN A GROUP",
                 color: chrome::ORANGE,
                 copy: &["LEAVE THIS GROUP TO JOIN ANOTHER", "NOT PAIRED"],
             }
             .draw(list);
-            return action(list, "BACK TO GROUP", ACTION);
+            return;
         }
         Some(Refused::NoRandom) => {
             Card {
                 title: "PAIRING",
                 caption,
-                back: false,
                 glyph: FAULT,
                 heading: "UNAVAILABLE",
                 color: chrome::RED,
                 copy: &["NO RANDOM SOURCE FOR KEYS", "PAIRING UNAVAILABLE"],
             }
             .draw(list);
-            return action(list, "BACK TO GROUP", ACTION);
+            return;
         }
     }
     let Some(pairing) = session.view(mesh) else {
         // Asked for, and not yet taken up: the role's first screen, with no time to count.
         return discovery(list, session, mesh, None, now);
     };
-    let cancel = (!session.cancelled).then_some("CANCEL");
     match pairing.phase {
         Phase::Found if session.role == Role::Add => {
-            head(list, "PAIRING", caption, cancel, JOIN, chrome::GRAY);
+            head(list, "PAIRING", caption, JOIN, chrome::GRAY);
             list.centred(
                 "SELECT DEVICE / UNVERIFIED",
                 CENTRE,
@@ -2237,13 +2204,13 @@ fn pairing(list: &mut List, session: &Session, mesh: &MeshView, now: Micros) {
         }
         Phase::Searching | Phase::Found => discovery(list, session, mesh, pairing.deadline, now),
         Phase::Connecting => {
-            head(list, "PAIRING", caption, cancel, WAIT, chrome::GRAY);
+            head(list, "PAIRING", caption, WAIT, chrome::GRAY);
             big(list, "PREPARING", chrome::WHITE);
             copy(list, &["WORKING OUT THE CODE", "NOT PAIRED YET"]);
             footer(list, COVER);
         }
         Phase::Compare { .. } if session.stop => {
-            head(list, "PAIRING", caption, Some("BACK"), CODE, chrome::ORANGE);
+            head(list, "PAIRING", caption, CODE, chrome::ORANGE);
             big(list, "STOP PAIRING", chrome::ORANGE);
             copy(
                 list,
@@ -2252,15 +2219,14 @@ fn pairing(list: &mut List, session: &Session, mesh: &MeshView, now: Micros) {
                     "OR DECLINE THIS PAIRING",
                 ],
             );
-            pair(list, ACTIONS, ["MISMATCH", "DECLINE"]);
             footer(list, COVER);
         }
         Phase::Compare { code } | Phase::Waiting { code } => {
             let waiting = matches!(pairing.phase, Phase::Waiting { .. });
             if waiting {
-                head(list, "PAIRING", caption, cancel, WAIT, chrome::GRAY);
+                head(list, "PAIRING", caption, WAIT, chrome::GRAY);
             } else {
-                head(list, "PAIRING", caption, Some("STOP"), CODE, chrome::ORANGE);
+                head(list, "PAIRING", caption, CODE, chrome::ORANGE);
             }
             list.centred(&peer(pairing), CENTRE, 165, Face::Mono, 14, chrome::GRAY);
             if waiting {
@@ -2298,15 +2264,11 @@ fn pairing(list: &mut List, session: &Session, mesh: &MeshView, now: Micros) {
             let left = pairing_left(pairing.deadline, now, list);
             footer(list, &format(format_args!("{left} LEFT / COVER CANCELS")));
         }
-        Phase::Transfer { done, total } => progress(
-            list,
-            session,
-            pairing,
-            Progress::Moving(done, total),
-            cancel,
-        ),
-        Phase::Storing => progress(list, session, pairing, Progress::Storing, None),
-        Phase::Finishing => progress(list, session, pairing, Progress::Finishing, None),
+        Phase::Transfer { done, total } => {
+            progress(list, session, pairing, Progress::Moving(done, total))
+        }
+        Phase::Storing => progress(list, session, pairing, Progress::Storing),
+        Phase::Finishing => progress(list, session, pairing, Progress::Finishing),
         Phase::Done(done) => finished(list, session, mesh, pairing, done),
         Phase::Ended(End::Unconfirmed) if session.founding => match recovery_of(mesh, pairing) {
             Some(recovery) => recovery_screen(list, &recovery, now),
@@ -2316,7 +2278,6 @@ fn pairing(list: &mut List, session: &Session, mesh: &MeshView, now: Micros) {
             Card {
                 title: "GROUP",
                 caption: "GROUP / RECOVERY",
-                back: false,
                 glyph: WAIT,
                 heading: "CHECK MEMBER",
                 color: chrome::ORANGE,
@@ -2327,7 +2288,6 @@ fn pairing(list: &mut List, session: &Session, mesh: &MeshView, now: Micros) {
                 ],
             }
             .draw_status(list);
-            action(list, "VIEW GROUP", ACTION);
         }
         Phase::Ended(end) => ended(list, session, pairing, end),
     }
@@ -2342,9 +2302,8 @@ fn discovery(
     now: Micros,
 ) {
     let caption = session.caption();
-    let cancel = (!session.cancelled).then_some("CANCEL");
     let left = pairing_left(deadline, now, list);
-    head(list, "PAIRING", caption, cancel, WAIT, chrome::GRAY);
+    head(list, "PAIRING", caption, WAIT, chrome::GRAY);
     if deadline.is_some() {
         let top = match session.role {
             Role::Add => 342,
@@ -2459,22 +2418,9 @@ enum Progress {
     Finishing,
 }
 
-fn progress(
-    list: &mut List,
-    session: &Session,
-    pairing: &PairingView,
-    progress: Progress,
-    nav: Option<&str>,
-) {
+fn progress(list: &mut List, session: &Session, pairing: &PairingView, progress: Progress) {
     let add = session.role == Role::Add;
-    head(
-        list,
-        "PAIRING",
-        session.caption(),
-        nav,
-        TRANSFER,
-        chrome::GRAY,
-    );
+    head(list, "PAIRING", session.caption(), TRANSFER, chrome::GRAY);
     let (heading, label, (done, total)) = match progress {
         Progress::Moving(done, total) => (
             if add { "SENDING" } else { "RECEIVING" },
@@ -2538,7 +2484,6 @@ fn finished(
     let caption = session.caption();
     let count = pairing.group.map_or(0, |(_, count)| count);
     let me = mesh.name.as_str();
-    let another = offers_another(mesh, Some(pairing.phase));
     match done {
         Done::Joined {
             confirmed: false, ..
@@ -2546,19 +2491,17 @@ fn finished(
             Card {
                 title: "PAIRING",
                 caption,
-                back: false,
                 glyph: WAIT,
                 heading: "GROUP STORED",
                 color: chrome::ORANGE,
                 copy: &["LOCAL MEMBERSHIP IS STORED", "PEER RECEIPT NOT CONFIRMED"],
             }
             .draw(list);
-            action(list, "VIEW GROUP", ACTION);
         }
         Done::Added { id, .. } if session.founding => {
             let own = pairing.group.map_or(0, |(own, _)| own);
             let other = other(pairing);
-            head(list, "PAIRING", caption, None, DONE, chrome::GRAY);
+            head(list, "PAIRING", caption, DONE, chrome::GRAY);
             big(list, "GROUP CREATED", chrome::WHITE);
             copy(
                 list,
@@ -2567,7 +2510,6 @@ fn finished(
                     &format(format_args!("{id:02} {other} / GROUP {count:02}")),
                 ],
             );
-            finished_actions(list, another);
             footer(list, HELP);
         }
         Done::Joined {
@@ -2575,7 +2517,7 @@ fn finished(
             returning: false,
             ..
         } if count == 2 => {
-            head(list, "PAIRING", caption, None, DONE, chrome::GRAY);
+            head(list, "PAIRING", caption, DONE, chrome::GRAY);
             big(list, "JOINED", chrome::WHITE);
             copy(
                 list,
@@ -2584,31 +2526,22 @@ fn finished(
                     &format(format_args!("GROUP {count:02} MEMBERS")),
                 ],
             );
-            action(list, "VIEW GROUP", ACTION);
             footer(list, HELP);
         }
         Done::Added { id, returning } => {
             let word = if returning { "RESTORED" } else { "ADDED" };
-            member_done(list, caption, word, &other(pairing), id, count, another);
+            member_done(list, caption, word, &other(pairing), id, count);
         }
         Done::Joined { id, returning, .. } => {
             let word = if returning { "RESTORED" } else { "JOINED" };
-            member_done(list, caption, word, me, id, count, false);
+            member_done(list, caption, word, me, id, count);
         }
     }
 }
 
 /// The member a pairing added or restored, or this device as it joined, with its id.
-fn member_done(
-    list: &mut List,
-    caption: &str,
-    word: &str,
-    who: &str,
-    id: u8,
-    count: u8,
-    another: bool,
-) {
-    head(list, "PAIRING", caption, None, DONE, chrome::GRAY);
+fn member_done(list: &mut List, caption: &str, word: &str, who: &str, id: u8, count: u8) {
+    head(list, "PAIRING", caption, DONE, chrome::GRAY);
     list.centred(word, CENTRE, 164, Face::Mono, 16, chrome::GRAY);
     name(list, who, CENTRE, 196, true, 31);
     list.centred(
@@ -2627,7 +2560,6 @@ fn member_done(
         14,
         chrome::GRAY,
     );
-    finished_actions(list, another);
     footer(list, HELP);
 }
 
@@ -2673,14 +2605,7 @@ fn recovery_peer(recovery: &RecoveryView) -> layout::Line {
 
 /// The group screen while a founding waits: the device it waits for, and the time left.
 fn pending_hub(list: &mut List, recovery: &RecoveryView, now: Micros) {
-    head(
-        list,
-        "GROUP",
-        "GROUP / LOCAL",
-        Some("BACK"),
-        WAIT,
-        chrome::ORANGE,
-    );
+    head(list, "GROUP", "GROUP / LOCAL", WAIT, chrome::ORANGE);
     list.centred(
         "GROUP PENDING",
         CENTRE,
@@ -2734,7 +2659,6 @@ fn pending_hub(list: &mut List, recovery: &RecoveryView, now: Micros) {
         _ => (line("HEARD / STORING THE GROUP"), chrome::WHITE),
     };
     list.centred(&line, CENTRE, 310, Face::Mono, 16, color);
-    action(list, "PAIR", PENDING_ACTION);
     footer(list, COVER);
 }
 
@@ -2806,14 +2730,12 @@ fn recovery_screen(list: &mut List, recovery: &RecoveryView, now: Micros) {
     Card {
         title: "GROUP",
         caption: "GROUP / RECOVERY",
-        back: false,
         glyph,
         heading,
         color,
         copy: &[&lines[0], &lines[1], &lines[2]],
     }
     .draw_status(list);
-    action(list, "VIEW GROUP", ACTION);
 }
 
 #[cfg(test)]
