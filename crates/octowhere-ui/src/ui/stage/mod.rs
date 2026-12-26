@@ -593,19 +593,23 @@ impl Stage {
         let page = self.page.as_ref().and_then(|(page, _)| page.next_change());
         let radio = self.radio_due.filter(|_| self.page.is_some());
         let group = self.page.as_ref().and(self.group_list.due());
+        let drawer = self.drawer_list.due();
+        let reading = self.drawer.as_ref().and_then(Drawer::read_due);
+        let members = self.members_list.due();
+        // Nothing of these steps while the screen rests or a modal lies over it, so a time of
+        // theirs that passes then would never move on.
+        let covered = self.watches_for_wake() || self.modal.is_some();
+        let under = [page, radio, group, drawer, reading, members]
+            .into_iter()
+            .flatten()
+            .filter(|_| !covered)
+            .min();
         let toast = self
             .toast
             .filter(|toast| !self.stays(toast))
             .map(|toast| toast.since + TOAST_FOR);
         let help_shows = self.help_list.due();
-        let drawer = self
-            .drawer_list
-            .due()
-            .into_iter()
-            .chain(self.drawer.as_ref().and_then(Drawer::read_due))
-            .min();
         let overlay = self.overlay.due();
-        let members = self.members_list.due();
         [
             self.breathing.then_some(self.breath_due),
             self.startup_due,
@@ -614,13 +618,9 @@ impl Stage {
             help_shows,
             self.gesture.lift_due(),
             silent_lift,
-            page,
-            radio,
-            group,
+            under,
             toast,
-            drawer,
             overlay,
-            members,
         ]
         .into_iter()
         .flatten()

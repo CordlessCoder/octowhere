@@ -12,10 +12,10 @@ use octowhere_ui::{
         compass::CompassView,
         group::view::{GroupView, IDS, MemberView, MeshView, Name, Position},
         members,
-        rest::{Rest, Timeout},
+        rest::{AlwaysOn, Rest, Timeout},
         screens::{Gnss, GnssHealth, PeripheralState, Screen},
         second::Page,
-        stage::{Input, Motion, Sensors, Stage},
+        stage::{Input, Key, Motion, Sensors, Stage},
     },
 };
 use octowhere_ui_script::{Driver, FRAME};
@@ -123,9 +123,18 @@ fn compass(heading: Option<u16>) -> CompassView {
 
 /// The member face with `group` and a fix, facing 47° magnetic.
 fn start(group: impl FnOnce(u64) -> Option<GroupView>) -> Driver<'static> {
+    start_with(AlwaysOn::Off, group)
+}
+
+/// The same, resting as `always_on` has it.
+fn start_with(
+    always_on: AlwaysOn,
+    group: impl FnOnce(u64) -> Option<GroupView>,
+) -> Driver<'static> {
     let mut driver = Driver::on(Screen::Members);
     driver.stage = Stage::new(PeripheralState {
         timeout: Timeout::Never,
+        always_on,
         ..PeripheralState::default()
     });
     driver.stage.show(Screen::Members);
@@ -781,4 +790,34 @@ fn a_button_floods_from_where_it_is_drawn() {
         differing(&flooded[0], &flooded[1])
     });
     assert_eq!(apart, [0, 0]);
+}
+
+/// The frame loop sleeps until the next change, so one that has passed, on a face that no longer
+/// steps, would keep it running for as long as the face is hidden.
+#[test]
+fn a_hidden_face_asks_for_no_step() {
+    type Hide = fn(&mut Driver);
+    let rest: Hide = |driver| _ = driver.key(Key::Short);
+    let hides: [(&str, AlwaysOn, Hide); 4] = [
+        ("the always-on face", AlwaysOn::Dim, rest),
+        ("off", AlwaysOn::Off, rest),
+        ("help", AlwaysOn::Off, |driver| _ = driver.key(Key::Long)),
+        ("power off", AlwaysOn::Off, |driver| driver.ask_power_off()),
+    ];
+    for (over, always_on, hide) in hides {
+        let mut driver = start_with(always_on, |now| Some(group(&PLACED, now)));
+        driver.sensors(sensors(driver.now(), true));
+        driver.wait(2 * SECOND);
+        hide(&mut driver);
+        driver.settle();
+        for _ in 0..180 {
+            driver.step(Input::default());
+            let due = driver.stage.next_change();
+            assert!(
+                driver.stage.is_changing() || due.is_none_or(|due| due + 2 * FRAME > driver.now()),
+                "under {over}, due {due:?} at {}",
+                driver.now()
+            );
+        }
+    }
 }
