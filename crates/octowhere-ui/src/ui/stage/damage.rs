@@ -8,8 +8,15 @@ use super::{
     surface::{Crossing, Surface},
 };
 use crate::ui::{
-    clock_screen, compass_screen, gesture::Micros, list::List, motion::wipe::Slab, panel,
-    screens::Screen, settings::Page,
+    clock_screen,
+    compass::CompassView,
+    compass_screen,
+    gesture::Micros,
+    list::List,
+    motion::wipe::Slab,
+    panel,
+    screens::{PeripheralState, Screen},
+    settings::Page,
 };
 
 /// A surface and its list.
@@ -132,6 +139,13 @@ impl Stage {
             Surface::Face(Screen::Members) => Some(hasher.hash_one(self.members_context(0))),
             Surface::Panel(_) => {
                 let members = self.mesh.group.as_ref().map(|group| group.count());
+                // Where the compass points changes many times a second, and it shows none of it.
+                let compass = CompassView {
+                    live: state.compass.live,
+                    calibration_percent: state.compass.calibration_percent,
+                    ..CompassView::default()
+                };
+                let state = PeripheralState { compass, ..*state };
                 Some(hasher.hash_one((state, members, self.mesh.name)))
             }
             _ => None,
