@@ -15,7 +15,7 @@ use crate::ui::{
     picker::Picker,
     rest::{AlwaysOn, Timeout},
     screens::{DEFAULT_BRIGHTNESS, Screen},
-    second::{self, Effects, Next, Page, Store},
+    second::{self, Chooser, Effects, Next, Page, Store},
 };
 
 /// Where the drag in progress goes, decided when it leaves the tap slop.
@@ -236,10 +236,8 @@ impl Stage {
             Cell::Brightness => {
                 Page::Brightness(second::Brightness::new(self.peripherals.brightness))
             }
-            Cell::Timeout => Page::Timeout(second::TimeoutChooser::new(self.peripherals.timeout)),
-            Cell::AlwaysOn => {
-                Page::AlwaysOn(second::AlwaysOnChooser::new(self.peripherals.always_on))
-            }
+            Cell::Timeout => Page::Choose(Chooser::timeout(self.peripherals.timeout)),
+            Cell::AlwaysOn => Page::Choose(Chooser::always_on(self.peripherals.always_on)),
             Cell::Group => Page::Group(Flow::group()),
             Cell::Name => Page::Group(Flow::name(&self.mesh)),
             Cell::Device => Page::Device(second::Device::default()),

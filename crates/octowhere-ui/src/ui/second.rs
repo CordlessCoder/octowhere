@@ -14,7 +14,7 @@ use super::{
     backdrop::{self, Pattern},
     compass::CompassSensor,
     gesture::{GestureEvent, Micros},
-    group::layout::{Align, Face, Text, Vertical},
+    group::layout::{Align, Face, Line, Text, Vertical, format, line},
     icon::{Glyph, Tile},
     panel,
     picker::Picker,
@@ -105,10 +105,7 @@ pub enum Page {
     Device(Device),
     Clear(Clear),
     Picker(Picker),
-    Replay(ReplayChooser),
-    Timeout(TimeoutChooser),
-    AlwaysOn(AlwaysOnChooser),
-    Sound(SoundChooser),
+    Choose(Chooser),
     /// The group screens, which the stage steps and draws itself, since they need the mesh.
     Group(super::group::Flow),
 }
@@ -139,10 +136,7 @@ impl Page {
             Self::Brightness(editor) => editor.handle(event, effects),
             Self::Device(page) => page.handle(event, peripherals),
             Self::Clear(confirm) => confirm.handle(event, effects),
-            Self::Replay(chooser) => chooser.handle(event),
-            Self::Timeout(chooser) => chooser.handle(event, effects),
-            Self::AlwaysOn(chooser) => chooser.handle(event, effects),
-            Self::Sound(chooser) => chooser.handle(event, effects),
+            Self::Choose(chooser) => chooser.handle(event, effects),
             Self::Picker(picker) => picker.handle(event, peripherals, effects),
             Self::Group(_) => Next::Stay,
         }
@@ -203,10 +197,7 @@ impl Page {
             Self::Brightness(editor) => editor.draw(accents, font, target),
             Self::Device(page) => page.draw(peripherals, accents, font, target),
             Self::Clear(confirm) => confirm.draw(accents, font, target),
-            Self::Replay(chooser) => chooser.draw(accents, font, target),
-            Self::Timeout(chooser) => chooser.draw(accents, font, target),
-            Self::AlwaysOn(chooser) => chooser.draw(accents, font, target),
-            Self::Sound(chooser) => chooser.draw(accents, font, target),
+            Self::Choose(chooser) => chooser.draw(accents, font, target),
             Self::Picker(picker) => picker.draw(peripherals, accents, font, target),
             Self::Group(_) => Ok(()),
         }
@@ -572,9 +563,12 @@ impl Device {
             GestureEvent::Tap(point) if in_top_cap(point) => return Next::Panel,
             GestureEvent::Tap(point) if (LIST_TOP..=LIST_BOTTOM).contains(&point.y) => {
                 let page = if self.sound_box().contains(point) {
-                    Page::Sound(SoundChooser::new(peripherals.volume))
+                    Page::Choose(Chooser::new(
+                        Choices::Sound,
+                        peripherals.volume.byte().into(),
+                    ))
                 } else if self.replay_box().contains(point) {
-                    Page::Replay(ReplayChooser::default())
+                    Page::Choose(Chooser::new(Choices::Replay, 0))
                 } else if self.clear_box().contains(point) {
                     Page::Clear(Clear::default())
                 } else {
@@ -767,314 +761,6 @@ impl Device {
     }
 }
 
-/// A list stepped by a vertical drag and chosen by a tap below the top cap: the layout of
-/// round 3's timeout screen, which the replay chooser shares.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-struct Stepper {
-    index: usize,
-    /// The index when the current drag started, and how far the finger had already moved.
-    grabbed: Option<(usize, i32)>,
-}
-
-/// What a gesture did to a [`Stepper`].
-enum Step {
-    Stay,
-    Cancel,
-    Choose(usize),
-}
-
-#[derive(Clone, Copy)]
-enum StepperKind {
-    Replay,
-    /// A setting kept by a tap.
-    Keep,
-}
-
-impl StepperKind {
-    fn footer(self) -> &'static str {
-        match self {
-            Self::Replay => "DRAG TO CHOOSE / TAP TO REPLAY",
-            Self::Keep => "DRAG TO CHOOSE / TAP TO KEEP",
-        }
-    }
-}
-
-/// A few words about the active choice, at the right of its slab in `accent`.
-fn draw_slab_note<D: CoverageTarget<Color = Color>>(
-    text: &str,
-    accent: Color,
-    font: &FontdueRenderer<'static, Color>,
-    target: &mut D,
-) -> Result<(), D::Error> {
-    Text::new(text, Face::Bold, 12, chrome::BLACK)
-        .on(accent)
-        .at(370, 249)
-        .align(Align::Right)
-        .draw(font, target)
-}
-
-/// Travel per step of the choices, as the zone picker's.
-const CHOICE_TRAVEL: f32 = 40.0;
-/// Travel per step of the always-on levels, finer than the other choices' for their number.
-const LEVEL_TRAVEL: f32 = 20.0;
-const CHOICE_MIDDLE: i32 = 242;
-
-impl Stepper {
-    fn at(index: usize) -> Self {
-        Self {
-            index,
-            grabbed: None,
-        }
-    }
-
-    fn stepped(from: usize, travel: i32, per_step: f32, len: usize) -> usize {
-        let steps = libm::truncf(-travel as f32 / per_step) as isize;
-        (from as isize + steps).clamp(0, len as isize - 1) as usize
-    }
-
-    fn handle(&mut self, event: &GestureEvent, len: usize) -> Step {
-        self.handle_by(event, len, CHOICE_TRAVEL, false)
-    }
-
-    /// As [`handle`](Self::handle), `per_step` pixels a choice. `from_drag` counts the travel
-    /// from where the drag began rather than the touch, for steps finer than the tap slop,
-    /// which would otherwise skip the first choices.
-    fn handle_by(
-        &mut self,
-        event: &GestureEvent,
-        len: usize,
-        per_step: f32,
-        from_drag: bool,
-    ) -> Step {
-        match *event {
-            GestureEvent::DragStart(drag) if drag.is_horizontal() => self.grabbed = None,
-            GestureEvent::DragStart(drag) => {
-                let before = if from_drag { drag.offset().y } else { 0 };
-                self.grabbed = Some((self.index, before));
-                self.index = Self::stepped(self.index, drag.offset().y - before, per_step, len);
-            }
-            GestureEvent::DragMove(drag) | GestureEvent::DragEnd(drag) => {
-                if let Some((from, before)) = self.grabbed {
-                    self.index = Self::stepped(from, drag.offset().y - before, per_step, len);
-                }
-                if matches!(event, GestureEvent::DragEnd(_)) {
-                    self.grabbed = None;
-                }
-            }
-            GestureEvent::Tap(point) if in_top_cap(point) => return Step::Cancel,
-            GestureEvent::Tap(_) => return Step::Choose(self.index),
-            _ => {}
-        }
-        Step::Stay
-    }
-
-    /// Draws the active choice, its neighbours and the footer.
-    fn draw<D: CoverageTarget<Color = Color>>(
-        &self,
-        len: usize,
-        label: impl Fn(usize) -> String<16>,
-        kind: StepperKind,
-        accents: Accents,
-        font: &FontdueRenderer<'static, Color>,
-        target: &mut D,
-    ) -> Result<(), D::Error> {
-        let replay = matches!(kind, StepperKind::Replay);
-        let failure = replay && self.index > 0;
-        let accent = if failure {
-            chrome::ORANGE
-        } else {
-            chrome::VIOLET
-        };
-        draw_slab(207, 277, accent, target)?;
-        let chosen = Self::display_label(self.index, &label, replay);
-        let size = if failure {
-            25
-        } else if replay {
-            36
-        } else {
-            43
-        };
-        Text::new(&chosen, Face::Heavy, size, chrome::BLACK)
-            .on(accent)
-            .at(TEXT_LEFT, CHOICE_MIDDLE)
-            .align(Align::Left)
-            .vertical(Vertical::Middle)
-            .draw(font, target)?;
-        if replay && !failure {
-            draw_slab_note("SUCCESSFUL BOOT", accent, font, target)?;
-        }
-        // Their capitals' tops, which centre either size on the same rows.
-        let (size, tops) = if replay {
-            (20, [159, 300])
-        } else {
-            (23, [157, 298])
-        };
-        let neighbours = if replay {
-            [
-                Some((self.index + len - 1) % len),
-                Some((self.index + 1) % len),
-            ]
-        } else {
-            [
-                self.index.checked_sub(1),
-                Some(self.index + 1).filter(|&next| next < len),
-            ]
-        };
-        for (neighbour, top) in neighbours.into_iter().zip(tops) {
-            if let Some(index) = neighbour {
-                let line = Self::display_label(index, &label, replay);
-                Text::new(&line, Face::Bold, size, chrome::GRAY)
-                    .at(TEXT_LEFT, top)
-                    .align(Align::Left)
-                    .vertical(Vertical::Cap)
-                    .draw(font, target)?;
-            }
-        }
-        let mut position = String::<20>::new();
-        if failure {
-            _ = write!(position, "DEMO / {:02} OF {:02}", self.index, len - 1);
-        } else if !replay {
-            _ = write!(position, "{:02} / {:02}", self.index + 1, len);
-        }
-        if !position.is_empty() {
-            let color = if failure {
-                chrome::ORANGE
-            } else {
-                chrome::GRAY
-            };
-            Text::new(&position, Face::Mono, 12, color)
-                .at(371, 337)
-                .align(Align::Right)
-                .draw(font, target)?;
-        }
-        draw_footer(kind.footer(), accents, font, target)
-    }
-
-    fn display_label(
-        index: usize,
-        label: &impl Fn(usize) -> String<16>,
-        replay: bool,
-    ) -> String<24> {
-        let mut text = String::new();
-        if replay && index > 0 {
-            _ = write!(text, "{:02} ", index);
-        }
-        _ = text.push_str(&label(index));
-        text
-    }
-}
-
-/// The replay chooser: a good start-up or one part failing.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct ReplayChooser {
-    stepper: Stepper,
-}
-
-impl ReplayChooser {
-    fn handle(&mut self, event: &GestureEvent) -> Next {
-        match self.stepper.handle(event, Replay::ALL.len()) {
-            Step::Stay => Next::Stay,
-            Step::Cancel => Next::Open(alloc::boxed::Box::new(Page::Device(Device::default()))),
-            Step::Choose(index) => Next::ReplayStartUp(Replay::ALL[index]),
-        }
-    }
-
-    fn draw<D: CoverageTarget<Color = Color>>(
-        &self,
-        accents: Accents,
-        font: &FontdueRenderer<'static, Color>,
-        target: &mut D,
-    ) -> Result<(), D::Error> {
-        let choice = Replay::ALL[self.stepper.index];
-        // The captions count the choices and BACK.
-        const _: () = assert!(Replay::ALL.len() + 1 == 9);
-        let section = if choice.glyph().is_some() {
-            "FAILURE DEMO / 09"
-        } else {
-            "REPLAY / 09"
-        };
-        let icon_color = if choice.glyph().is_some() {
-            chrome::ORANGE
-        } else {
-            chrome::VIOLET
-        };
-        match Replay::ALL[self.stepper.index].glyph() {
-            Some(glyph) => draw_cap(section, "BACK", glyph, icon_color, accents, font, target)?,
-            None => {
-                draw_cap_around_icon(section, "BACK", font, target)?;
-                super::startup::draw_mark_icon(ICON.bounds(), icon_color, target)?;
-            }
-        }
-        self.stepper.draw(
-            Replay::ALL.len(),
-            |index| fixed(Replay::ALL[index].label()),
-            StepperKind::Replay,
-            accents,
-            font,
-            target,
-        )
-    }
-}
-
-/// The timeout screen: a timeout from the five, kept by a tap below the top cap.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct TimeoutChooser {
-    stepper: Stepper,
-}
-
-impl TimeoutChooser {
-    #[must_use]
-    pub fn new(timeout: Timeout) -> Self {
-        let index = Timeout::ALL
-            .iter()
-            .position(|&each| each == timeout)
-            .unwrap_or(0);
-        Self {
-            stepper: Stepper::at(index),
-        }
-    }
-
-    fn handle(&mut self, event: &GestureEvent, effects: &mut Effects) -> Next {
-        match self.stepper.handle(event, Timeout::ALL.len()) {
-            Step::Stay => Next::Stay,
-            Step::Cancel => Next::Panel,
-            Step::Choose(index) => {
-                effects.store = Some(Store::Timeout(Timeout::ALL[index]));
-                Next::Panel
-            }
-        }
-    }
-
-    fn draw<D: CoverageTarget<Color = Color>>(
-        &self,
-        accents: Accents,
-        font: &FontdueRenderer<'static, Color>,
-        target: &mut D,
-    ) -> Result<(), D::Error> {
-        draw_cap(
-            "TIMEOUT / 03",
-            "CANCEL",
-            &panel::TIMEOUT,
-            chrome::VIOLET,
-            accents,
-            font,
-            target,
-        )?;
-        self.stepper.draw(
-            Timeout::ALL.len(),
-            |index| fixed(Timeout::ALL[index].label()),
-            StepperKind::Keep,
-            accents,
-            font,
-            target,
-        )
-    }
-}
-
-fn fixed(label: &str) -> String<16> {
-    String::try_from(label).unwrap_or_default()
-}
-
 /// How the always-on setting reads, on its screen and in the panel.
 #[must_use]
 pub fn choice_label(choice: AlwaysOn) -> String<16> {
@@ -1087,112 +773,234 @@ pub fn choice_label(choice: AlwaysOn) -> String<16> {
     text
 }
 
-/// The always-on screen: off, the dim level, or a fixed level, kept by a tap below the top
-/// cap.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct AlwaysOnChooser {
-    stepper: Stepper,
+/// What a [`Chooser`] lists.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Choices {
+    /// A good start-up or one part failing, to play again.
+    Replay,
+    Timeout,
+    /// Off, the dim level, or a fixed one.
+    AlwaysOn,
+    /// How loud the device is. Keeping one plays a sound at it.
+    Sound,
 }
 
-impl AlwaysOnChooser {
-    #[must_use]
-    pub fn new(choice: AlwaysOn) -> Self {
+impl Choices {
+    fn len(self) -> usize {
+        match self {
+            Self::Replay => Replay::ALL.len(),
+            Self::Timeout => Timeout::ALL.len(),
+            Self::AlwaysOn => AlwaysOn::CHOICES,
+            Self::Sound => Volume::ALL.len(),
+        }
+    }
+
+    fn label(self, index: usize) -> Line {
+        match self {
+            Self::Replay if index > 0 => {
+                format(format_args!("{index:02} {}", Replay::ALL[index].label()))
+            }
+            Self::Replay => line(Replay::ALL[index].label()),
+            Self::Timeout => line(Timeout::ALL[index].label()),
+            Self::AlwaysOn => line(&choice_label(AlwaysOn::choice(index))),
+            Self::Sound => line(Volume::ALL[index].label()),
+        }
+    }
+}
+
+/// Travel per step of a list.
+pub const STEP_TRAVEL: f32 = 40.0;
+/// Travel per step of the always-on levels, finer for their number.
+const LEVEL_TRAVEL: f32 = 20.0;
+
+/// The choice of `len` that `travel` down the screen steps to from `from`.
+pub fn stepped(from: usize, travel: f32, per_step: f32, len: usize) -> usize {
+    let steps = libm::truncf(-travel / per_step) as isize;
+    (from as isize + steps).clamp(0, len as isize - 1) as usize
+}
+
+/// A list stepped by a vertical drag, whose choice is taken by a tap below the top cap.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Chooser {
+    pub of: Choices,
+    index: usize,
+    /// The index when the current drag started, and how far the finger had already moved.
+    grabbed: Option<(usize, i32)>,
+}
+
+impl Chooser {
+    fn new(of: Choices, index: usize) -> Self {
         Self {
-            stepper: Stepper::at(choice.index()),
+            of,
+            index,
+            grabbed: None,
+        }
+    }
+
+    #[must_use]
+    pub fn timeout(timeout: Timeout) -> Self {
+        let index = Timeout::ALL.iter().position(|&each| each == timeout);
+        Self::new(Choices::Timeout, index.unwrap_or(0))
+    }
+
+    #[must_use]
+    pub fn always_on(choice: AlwaysOn) -> Self {
+        Self::new(Choices::AlwaysOn, choice.index())
+    }
+
+    fn drag_to(&mut self, travel: i32) {
+        if let Some((from, before)) = self.grabbed {
+            let per_step = match self.of {
+                Choices::AlwaysOn => LEVEL_TRAVEL,
+                _ => STEP_TRAVEL,
+            };
+            self.index = stepped(from, (travel - before) as f32, per_step, self.of.len());
         }
     }
 
     fn handle(&mut self, event: &GestureEvent, effects: &mut Effects) -> Next {
-        match self
-            .stepper
-            .handle_by(event, AlwaysOn::CHOICES, LEVEL_TRAVEL, true)
-        {
-            Step::Stay => Next::Stay,
-            Step::Cancel => Next::Panel,
-            Step::Choose(index) => {
-                effects.store = Some(Store::AlwaysOn(AlwaysOn::choice(index)));
-                Next::Panel
+        match *event {
+            GestureEvent::DragStart(drag) if drag.is_horizontal() => self.grabbed = None,
+            GestureEvent::DragStart(drag) => {
+                // The levels' steps are finer than the tap slop. Counted from the touch, they
+                // would skip the first.
+                let before = match self.of {
+                    Choices::AlwaysOn => drag.offset().y,
+                    _ => 0,
+                };
+                self.grabbed = Some((self.index, before));
+                self.drag_to(drag.offset().y);
+            }
+            GestureEvent::DragMove(drag) => self.drag_to(drag.offset().y),
+            GestureEvent::DragEnd(drag) => {
+                self.drag_to(drag.offset().y);
+                self.grabbed = None;
+            }
+            GestureEvent::Tap(point) if in_top_cap(point) => return self.back(),
+            GestureEvent::Tap(_) => {
+                effects.store = Some(match self.of {
+                    Choices::Replay => return Next::ReplayStartUp(Replay::ALL[self.index]),
+                    Choices::Timeout => Store::Timeout(Timeout::ALL[self.index]),
+                    Choices::AlwaysOn => Store::AlwaysOn(AlwaysOn::choice(self.index)),
+                    Choices::Sound => Store::Sound(Volume::ALL[self.index]),
+                });
+                return self.back();
+            }
+            _ => {}
+        }
+        Next::Stay
+    }
+
+    /// Goes back to where the list was opened from.
+    fn back(&self) -> Next {
+        let device = match self.of {
+            Choices::Timeout | Choices::AlwaysOn => return Next::Panel,
+            Choices::Replay => Device::default(),
+            Choices::Sound => Device::at_end(),
+        };
+        Next::Open(alloc::boxed::Box::new(Page::Device(device)))
+    }
+
+    fn draw<D: CoverageTarget<Color = Color>>(
+        &self,
+        accents: Accents,
+        font: &FontdueRenderer<'static, Color>,
+        target: &mut D,
+    ) -> Result<(), D::Error> {
+        let len = self.of.len();
+        let replay = self.of == Choices::Replay;
+        let failure = replay && self.index > 0;
+        let accent = if failure {
+            chrome::ORANGE
+        } else {
+            chrome::VIOLET
+        };
+        // The captions count the choices and BACK.
+        const _: () = assert!(Replay::ALL.len() + 1 == 9);
+        let (section, button, glyph) = match self.of {
+            Choices::Replay if failure => {
+                ("FAILURE DEMO / 09", "BACK", Replay::ALL[self.index].glyph())
+            }
+            Choices::Replay => ("REPLAY / 09", "BACK", None),
+            Choices::Timeout => ("TIMEOUT / 03", "CANCEL", Some(&panel::TIMEOUT)),
+            Choices::AlwaysOn => ("ALWAYS ON / 04", "CANCEL", Some(&panel::ALWAYS_ON)),
+            Choices::Sound => ("SOUND / 08", "CANCEL", Some(&SPEAKER)),
+        };
+        draw_cap_around_icon(section, button, font, target)?;
+        match glyph {
+            Some(glyph) => ICON.draw(glyph, accent, accents.icon_rows, target)?,
+            None => super::startup::draw_mark_icon(ICON.bounds(), accent, target)?,
+        }
+
+        draw_slab(207, 277, accent, target)?;
+        let size = match self.of {
+            Choices::Replay if failure => 25,
+            Choices::Replay => 36,
+            _ => 43,
+        };
+        Text::new(&self.of.label(self.index), Face::Heavy, size, chrome::BLACK)
+            .on(accent)
+            .at(TEXT_LEFT, 242)
+            .align(Align::Left)
+            .vertical(Vertical::Middle)
+            .draw(font, target)?;
+        let note = match self.of {
+            Choices::Replay if !failure => "SUCCESSFUL BOOT",
+            Choices::Sound if Volume::ALL[self.index] == Volume::Off => "HELP CALLS STILL RING",
+            _ => "",
+        };
+        Text::new(note, Face::Bold, 12, chrome::BLACK)
+            .on(accent)
+            .at(370, 249)
+            .align(Align::Right)
+            .draw(font, target)?;
+
+        let neighbours = if replay {
+            [
+                Some((self.index + len - 1) % len),
+                Some((self.index + 1) % len),
+            ]
+        } else {
+            [
+                self.index.checked_sub(1),
+                Some(self.index + 1).filter(|&next| next < len),
+            ]
+        };
+        // Their capitals' tops, which centre either size on the same rows.
+        let (size, tops) = if replay {
+            (20, [159, 300])
+        } else {
+            (23, [157, 298])
+        };
+        for (neighbour, top) in neighbours.into_iter().zip(tops) {
+            if let Some(index) = neighbour {
+                Text::new(&self.of.label(index), Face::Bold, size, chrome::GRAY)
+                    .at(TEXT_LEFT, top)
+                    .align(Align::Left)
+                    .vertical(Vertical::Cap)
+                    .draw(font, target)?;
             }
         }
-    }
 
-    fn draw<D: CoverageTarget<Color = Color>>(
-        &self,
-        accents: Accents,
-        font: &FontdueRenderer<'static, Color>,
-        target: &mut D,
-    ) -> Result<(), D::Error> {
-        draw_cap(
-            "ALWAYS ON / 04",
-            "CANCEL",
-            &panel::ALWAYS_ON,
-            chrome::VIOLET,
-            accents,
-            font,
-            target,
-        )?;
-        self.stepper.draw(
-            AlwaysOn::CHOICES,
-            |index| choice_label(AlwaysOn::choice(index)),
-            StepperKind::Keep,
-            accents,
-            font,
-            target,
-        )
-    }
-}
-
-/// The sound screen: how loud the device is, kept by a tap below the top cap, which plays a sound
-/// at that volume.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct SoundChooser {
-    stepper: Stepper,
-}
-
-impl SoundChooser {
-    #[must_use]
-    pub fn new(volume: Volume) -> Self {
-        Self {
-            stepper: Stepper::at(usize::from(volume.byte())),
-        }
-    }
-
-    fn handle(&mut self, event: &GestureEvent, effects: &mut Effects) -> Next {
-        match self.stepper.handle(event, Volume::ALL.len()) {
-            Step::Stay => return Next::Stay,
-            Step::Cancel => {}
-            Step::Choose(index) => effects.store = Some(Store::Sound(Volume::ALL[index])),
-        }
-        Next::Open(alloc::boxed::Box::new(Page::Device(Device::at_end())))
-    }
-
-    fn draw<D: CoverageTarget<Color = Color>>(
-        &self,
-        accents: Accents,
-        font: &FontdueRenderer<'static, Color>,
-        target: &mut D,
-    ) -> Result<(), D::Error> {
-        draw_cap(
-            "SOUND / 08",
-            "CANCEL",
-            &SPEAKER,
-            chrome::VIOLET,
-            accents,
-            font,
-            target,
-        )?;
-        self.stepper.draw(
-            Volume::ALL.len(),
-            |index| fixed(Volume::ALL[index].label()),
-            StepperKind::Keep,
-            accents,
-            font,
-            target,
-        )?;
-        if Volume::ALL[self.stepper.index] == Volume::Off {
-            draw_slab_note("HELP CALLS STILL RING", chrome::VIOLET, font, target)?;
-        }
-        Ok(())
+        let (position, color) = if failure {
+            let position = format_args!("DEMO / {:02} OF {:02}", self.index, len - 1);
+            (format(position), chrome::ORANGE)
+        } else if replay {
+            (Line::new(), chrome::GRAY)
+        } else {
+            let position = format_args!("{:02} / {:02}", self.index + 1, len);
+            (format(position), chrome::GRAY)
+        };
+        Text::new(&position, Face::Mono, 12, color)
+            .at(371, 337)
+            .align(Align::Right)
+            .draw(font, target)?;
+        let footer = if replay {
+            "DRAG TO CHOOSE / TAP TO REPLAY"
+        } else {
+            "DRAG TO CHOOSE / TAP TO KEEP"
+        };
+        draw_footer(footer, accents, font, target)
     }
 }
 

@@ -30,9 +30,7 @@ use crate::{
 const TOP_CAP: i32 = 150;
 const BAND: core::ops::Range<i32> = 186..330;
 const AUTO: Rectangle = Rectangle::new(Point::new(178, 326), Size::new(110, 34));
-/// Travel per step of the list, and the release speed, in pixels per second, past which it
-/// keeps stepping.
-const STEP_TRAVEL: f32 = 40.0;
+/// The release speed, in pixels per second, past which the list keeps stepping.
 const FLING: f32 = 500.0;
 /// How quickly a fling slows: its speed falls by a factor of e every this.
 const FLING_TIME_CONSTANT: f32 = 200_000.0;
@@ -340,8 +338,7 @@ impl Picker {
     }
 
     fn stepped(&self, from: usize, travel: f32) -> usize {
-        let steps = libm::truncf(-travel / STEP_TRAVEL) as isize;
-        (from as isize + steps).clamp(0, self.len() as isize - 1) as usize
+        second::stepped(from, travel, second::STEP_TRAVEL, self.len())
     }
 
     pub fn handle(

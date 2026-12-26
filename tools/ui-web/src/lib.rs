@@ -29,7 +29,7 @@ use octowhere_ui::{
         group::view::{Carriage, GroupView, MessagesView, Name, Phase, Position, Request, Text},
         rest::{Rest, Timeout},
         screens::{Battery, Gnss, GnssHealth, PeripheralState, Screen},
-        second::Page,
+        second::{Choices, Page},
         shift,
         stage::{Input, Key, Motion, Sensors, Stage, Store, Touch, TouchGesture},
         startup::{Outcome, Part, Report},
@@ -861,11 +861,13 @@ impl Device {
                 Page::Device(_) => 3,
                 Page::Clear(_) => 4,
                 Page::Picker(_) => 5,
-                Page::Replay(_) => 6,
-                Page::Timeout(_) => 7,
-                Page::AlwaysOn(_) => 8,
+                Page::Choose(chooser) => match chooser.of {
+                    Choices::Replay => 6,
+                    Choices::Timeout => 7,
+                    Choices::AlwaysOn => 8,
+                    Choices::Sound => 22,
+                },
                 Page::Group(_) => 10,
-                Page::Sound(_) => 22,
             }
         } else {
             u32::from(self.stage.panel_offset() > 0)

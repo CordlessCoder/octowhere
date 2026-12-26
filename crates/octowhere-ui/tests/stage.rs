@@ -1029,7 +1029,7 @@ fn the_time_types_in_again_when_a_fix_or_zone_replaces_it_and_not_on_a_tick() {
 use octowhere_ui::ui::{
     panel,
     screens::{Battery, Gnss, PeripheralState},
-    second::Page,
+    second::{Choices, Page},
     stage::{Store, Update},
 };
 
@@ -1830,7 +1830,7 @@ fn open_replay_chooser(steps: i32) -> Driver<'static> {
     let mut driver = open_device_page();
     scroll_device_to_end(&mut driver);
     tap(&mut driver, 233, 298);
-    assert!(matches!(driver.stage.page(), Some(Page::Replay(_))));
+    assert!(matches!(driver.stage.page(), Some(Page::Choose(list)) if list.of == Choices::Replay));
     if steps > 0 {
         driver.swipe(
             Point::new(233, 330),
@@ -2368,7 +2368,7 @@ fn rest_damage_redraws_what_changed() {
 fn the_timeout_screen_steps_through_the_five_and_keeps_one_on_a_tap() {
     let mut driver = open_panel(Screen::Clock);
     tap_cell(&mut driver, panel::Cell::Timeout);
-    assert!(matches!(driver.stage.page(), Some(Page::Timeout(_))));
+    assert!(matches!(driver.stage.page(), Some(Page::Choose(list)) if list.of == Choices::Timeout));
     // Up two steps from 1 MIN, past 5 MIN, to NEVER, and no further.
     driver.swipe(Point::new(233, 300), Point::new(233, 170), 300_000);
     let updates = tap(&mut driver, 233, 258);

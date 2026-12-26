@@ -8,7 +8,7 @@ use octowhere_ui::ui::{
     panel,
     rest::{Rest, Timeout},
     screens::{Gnss, GnssHealth, PeripheralState, Screen},
-    second::Page,
+    second::{Choices, Page},
     stage::{Input, Key, Sensors, Stage, Store, Update},
     startup::{Outcome, Part},
 };
@@ -254,7 +254,7 @@ fn open_sound(driver: &mut Driver) {
         driver.swipe(Point::new(233, 440), Point::new(233, 80), 300_000);
     }
     tap(driver, 233, 240);
-    assert!(matches!(driver.stage.page(), Some(Page::Sound(_))));
+    assert!(matches!(driver.stage.page(), Some(Page::Choose(list)) if list.of == Choices::Sound));
 }
 
 #[test]
