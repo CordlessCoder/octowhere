@@ -438,11 +438,6 @@ impl Keyboard {
         core::str::from_utf8(&self.draft).unwrap_or_default()
     }
 
-    /// Whether REVIEW has something to show.
-    fn reviewable(&self) -> bool {
-        self.draft.iter().any(|&c| c != b' ')
-    }
-
     fn name_style(font: &FontdueRenderer<'static, Color>) -> FontdueRenderer<'static, Color> {
         style(font, chrome::WHITE, 18, Face::Mono.index())
     }
@@ -636,7 +631,7 @@ impl Keyboard {
             let pressed = self.held == Some((index, true));
             let color = match key.action {
                 Action::Case => chrome::VIOLET,
-                Action::Save if message && !self.reviewable() => chrome::DISABLED,
+                Action::Save if message && self.is_empty() => chrome::DISABLED,
                 Action::Save if message => chrome::LIME,
                 Action::Char(_) | Action::Save => chrome::WHITE,
                 Action::Delete | Action::Cancel | Action::Mode(_) => chrome::GRAY,

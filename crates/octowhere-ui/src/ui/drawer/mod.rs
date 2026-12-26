@@ -362,13 +362,6 @@ impl Drawer {
         self.roots.is_moving()
     }
 
-    fn root_index(&self) -> usize {
-        match self.root() {
-            Root::Events => 0,
-            Root::Messages => 1,
-        }
-    }
-
     /// Acts on a gesture, and returns what the stage should do.
     pub fn handle(
         &mut self,
@@ -393,7 +386,7 @@ impl Drawer {
         mail: &Mail,
         now: Micros,
     ) -> Exit {
-        let root = self.root_index();
+        let root = self.roots.page();
         match *event {
             GestureEvent::Down(_) => self.roots.handle(event, now),
             GestureEvent::DragStart(drag) => {
@@ -454,7 +447,7 @@ impl Drawer {
     }
 
     fn follow(&mut self, drag: &Drag, events: &Events, mail: &Mail) {
-        let root = self.root_index();
+        let root = self.roots.page();
         if let Grab::Scroll(from) = self.grab {
             let content = if root == 0 {
                 content_height(&rows(events))
