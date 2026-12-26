@@ -555,6 +555,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "fearless_simd"
+version = "1.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f01f72121f35ff82c86494a151be666e9f76c6614e4b30a98db901247630d908"
+dependencies = [
+ "libm",
+]
+
+[[package]]
 name = "fiat-crypto"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -595,16 +604,18 @@ checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 [[package]]
 name = "fontdue"
 version = "0.9.5"
-source = "git+https://github.com/CordlessCoder/fontdue?rev=b046a1b84093010ddc5d53a9af65b7ffa36887f6#b046a1b84093010ddc5d53a9af65b7ffa36887f6"
+source = "git+https://github.com/CordlessCoder/fontdue?rev=1085b4bb560c3430d402be4f9e5bdf2827ff9146#1085b4bb560c3430d402be4f9e5bdf2827ff9146"
 dependencies = [
+ "fearless_simd",
  "hashbrown",
+ "libm",
  "ttf-parser",
 ]
 
 [[package]]
 name = "fontdue-macros"
 version = "0.9.5"
-source = "git+https://github.com/CordlessCoder/fontdue?rev=b046a1b84093010ddc5d53a9af65b7ffa36887f6#b046a1b84093010ddc5d53a9af65b7ffa36887f6"
+source = "git+https://github.com/CordlessCoder/fontdue?rev=1085b4bb560c3430d402be4f9e5bdf2827ff9146#1085b4bb560c3430d402be4f9e5bdf2827ff9146"
 dependencies = [
  "fontdue",
  "litrs",

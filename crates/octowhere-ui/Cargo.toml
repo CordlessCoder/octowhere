@@ -19,8 +19,8 @@ embassy-sync = "0.8"
 embedded-graphics = "0.8"
 embedded-graphics-core = "0.4"
 embedded-layout = "0.4.2"
-fontdue = { git = "https://github.com/CordlessCoder/fontdue", rev = "b046a1b84093010ddc5d53a9af65b7ffa36887f6", default-features = false, features = ["hashbrown"] }
-fontdue-macros = { git = "https://github.com/CordlessCoder/fontdue", rev = "b046a1b84093010ddc5d53a9af65b7ffa36887f6" }
+fontdue = { git = "https://github.com/CordlessCoder/fontdue", rev = "1085b4bb560c3430d402be4f9e5bdf2827ff9146", default-features = false, features = ["hashbrown"] }
+fontdue-macros = { git = "https://github.com/CordlessCoder/fontdue", rev = "1085b4bb560c3430d402be4f9e5bdf2827ff9146" }
 heapless = "0.9.3"
 libm = "0.2.16"
 octowhere-tz = { path = "../tz", default-features = false }
