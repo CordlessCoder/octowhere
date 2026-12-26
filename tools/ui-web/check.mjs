@@ -92,7 +92,12 @@ async function play(scene) {
     },
   };
 
-  wasm.start(0, 0);
+  // A visitor starts a scene from wherever they left the page: here with the second of two devices
+  // selected, and the first without a fix and its magnetometer stopped.
+  wasm.start_devices(2, 1, UTC0);
+  wasm.set(10, 0);
+  wasm.set(5, 2);
+  wasm.focus(1);
   const run = scene.play(new Director(page));
   let ended = false;
   while (!ended) {
@@ -104,6 +109,12 @@ async function play(scene) {
   }
   picture("the end");
   return now / 1000;
+}
+
+const unknown = names.filter((name) => !SCENES.some((scene) => scene.id === name));
+if (unknown.length) {
+  console.error(`no scene ${unknown.join(", ")}; there are ${SCENES.map((scene) => scene.id).join(", ")}`);
+  process.exit(1);
 }
 
 let failed = false;

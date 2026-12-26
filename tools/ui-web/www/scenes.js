@@ -132,13 +132,18 @@ class Director {
 
   // --- What stands round the devices ---
 
-  start(devices, { startUp = false, grouped = true } = {}) {
-    for (const [reading, value] of [[0, 37], [1, 0], [2, 0], [3, 100], [4, 0], [5, 0], [6, 0], [8, 0], [10, 1], [11, 0], [13, 0]]) {
-      this.wasm.set(reading, value);
-    }
-    if (!startUp) this.wasm.set(14, 0);
-    this.page.start(devices, startUp, grouped);
+  start(devices, { startUp = false, grouped = true, failing = 0 } = {}) {
     // The devices keep their readings from the last run, and where they stand.
+    const reset = (n) => {
+      this.wasm.focus(n);
+      for (const [reading, value] of [[0, 37], [1, 0], [2, 0], [3, 100], [4, 0], [5, 0], [6, 0], [8, 0], [10, 1], [11, 0], [13, 0], [14, failing]]) {
+        this.wasm.set(reading, value);
+      }
+    };
+    reset(0);
+    this.page.start(devices, startUp, grouped);
+    for (let n = 1; n < devices; n++) reset(n);
+    this.wasm.focus(0);
     if (devices > 1) this.page.range(1_500);
   }
 
@@ -162,7 +167,6 @@ const SCENES = [
     title: "Take the tour",
     about: "From the start-up through every main screen. 50 s.",
     *play(d) {
-      d.wasm.set(14, 0);
       d.start(1, { startUp: true });
       d.say("Power on. The self-test checks each part, then the device shows its name.");
       yield* d.until("the start-up to end", () => (d.wasm.status() & 1) === 0, 20_000);
@@ -355,8 +359,7 @@ const SCENES = [
     title: "Break something",
     about: "A radio that never answers, then a magnetometer that stops. 25 s.",
     *play(d) {
-      d.wasm.set(14, 7);
-      d.start(1, { startUp: true });
+      d.start(1, { startUp: true, failing: 7 });
       d.say("The radio does not answer the self-test. The device says so, and starts without it.");
       yield* d.until("the start-up to end", () => (d.wasm.status() & 1) === 0, 20_000);
       yield* d.faces("clock");
