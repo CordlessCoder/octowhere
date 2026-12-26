@@ -47,14 +47,19 @@ fn tap(driver: &mut Driver, x: i32, y: i32) {
     driver.wait(300_000);
 }
 
-/// Opens the group screen from the panel's second page.
-fn open_group(driver: &mut Driver) {
+/// Opens the panel's second page, which has the group's row.
+fn open_panel(driver: &mut Driver) {
     driver.swipe(Point::new(233, 80), Point::new(233, 420), 250_000);
     driver.settle();
     driver.wait(600_000);
     driver.swipe(Point::new(380, 250), Point::new(80, 250), 300_000);
     driver.settle();
     driver.wait(400_000);
+}
+
+/// Opens the group screen from the panel.
+fn open_group(driver: &mut Driver) {
+    open_panel(driver);
     tap(driver, 233, 190);
 }
 
@@ -126,6 +131,29 @@ fn adding_at_the_code() -> Driver<'static> {
         matches!(phase(driver), Some(Phase::Compare { .. }))
     });
     driver
+}
+
+/// The panel's row counts the members, and follows them while it shows.
+#[test]
+fn the_open_panel_follows_who_is_in_the_group() {
+    let picture = |driver: &Driver| {
+        let mut fb = FB::boxed();
+        driver.stage.draw(&mut *fb);
+        fb
+    };
+    let panel = |count| {
+        let mut driver = start(Some(count));
+        open_panel(&mut driver);
+        driver
+    };
+    let mut driver = panel(2);
+    let now = driver.now();
+    sim(&mut driver).view_mut().group = Some(sim::group(3, now));
+    driver.wait(100_000);
+    // As a panel opened now, above the notice that tells of the member.
+    let (followed, opened) = (picture(&driver), picture(&panel(3)));
+    let above = ..466 * 2 * 240;
+    assert!(followed.buffer()[above] == opened.buffer()[above]);
 }
 
 #[test]
