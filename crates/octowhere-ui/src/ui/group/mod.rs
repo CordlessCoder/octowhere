@@ -2303,16 +2303,7 @@ fn pairing(list: &mut List, session: &Session, mesh: &MeshView, now: Micros) {
             } else {
                 session.slider.draw("SLIDE IF", "CODES MATCH", now, list);
             }
-            let left = pairing.deadline.map_or_else(
-                || line("--:--"),
-                |deadline| {
-                    let (left, next) = words::countdown(deadline, now);
-                    if let Some(next) = next {
-                        list.changes_at(next);
-                    }
-                    format(format_args!("{left}"))
-                },
-            );
+            let left = pairing_left(pairing.deadline, now, list);
             footer(list, &format(format_args!("{left} LEFT / COVER CANCELS")));
         }
         Phase::Transfer { done, total } => progress(
@@ -2376,16 +2367,7 @@ fn discovery(
 ) {
     let caption = session.caption();
     let cancel = (!session.cancelled).then_some("CANCEL");
-    let left = match deadline {
-        Some(deadline) => {
-            let (left, next) = words::countdown(deadline, now);
-            if let Some(next) = next {
-                list.changes_at(next);
-            }
-            format(format_args!("{left}"))
-        }
-        None => line("--:--"),
-    };
+    let left = pairing_left(deadline, now, list);
     head(list, "PAIRING", caption, cancel, WAIT, chrome::GRAY);
     if deadline.is_some() {
         let top = match session.role {
@@ -2678,7 +2660,12 @@ fn time_left(until: At, now: Micros, list: &mut List) -> layout::Line {
     if let Some(next) = next {
         list.changes_at(next);
     }
-    format(format_args!("{left}"))
+    line(&left)
+}
+
+/// The time a pairing has left, once the mesh has given its deadline.
+fn pairing_left(deadline: Option<At>, now: Micros, list: &mut List) -> layout::Line {
+    deadline.map_or_else(|| line("--:--"), |deadline| time_left(deadline, now, list))
 }
 
 /// A status screen as the 2026-10-03 hand-off lays them out: a heading, up to three lines under
