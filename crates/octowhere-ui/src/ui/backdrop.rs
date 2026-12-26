@@ -50,6 +50,8 @@ pub enum Backdrop {
     /// The member face's grid, turned this many degrees anticlockwise so that it keeps to
     /// true north.
     Grid(u16),
+    /// The barcodes' bars that end within this many pixels of the panel's sides.
+    Barcode(u8),
     /// The clock's scatter at a level, clear of every [`Shape::Space`] and line of tokens.
     Scatter(u8),
     /// The compass's field, and what turns with the heading over it.
@@ -104,6 +106,7 @@ impl Backdrop {
             }
             Self::Chevrons(breath) => draw_chevrons(breath, clear, target),
             Self::Grid(turn) => members::draw_grid(turn, target),
+            Self::Barcode(reach) => draw_barcode(reach.into(), target),
             Self::Scatter(level) => clock_screen::draw_scatter(level, clear, target),
             Self::Compass(field, turn) => {
                 field.map_or(Ok(()), |field| field.draw(font, target))?;

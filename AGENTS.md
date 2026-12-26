@@ -720,10 +720,9 @@ A crash restarts the board (owner, 2026-12-25). `firmware/src/recovery.rs` has t
 ## Rendering
 
 - Damage is `chrome::Dirty`, spans of columns per pair of rows at the panel's 2 × 2 write grain
-  (`ui/dirty.rs`). `Stage::changed` holds what a step changed: on a settled face, a group
-  screen, the drawer and help, the items of its list that differ from the last step's, where they
-  were and where they are; on the settled panel, the cells that changed; elsewhere, the whole
-  panel.
+  (`ui/dirty.rs`). `Stage::changed` holds what a step changed: on a settled face, the
+  panel, a group screen, the drawer and help, the items of its list that differ from the last
+  step's, where they were and where they are; elsewhere, the whole panel.
 - Each framebuffer repaints the previous step's damage and its own, since it last held the frame
   before that, drawing through `chrome::Clip`. The flush sends only the step's own damage, since
   the panel already shows the step before. A buffer not yet drawn is drawn in full. The spans are

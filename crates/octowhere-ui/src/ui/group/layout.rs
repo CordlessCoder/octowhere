@@ -518,7 +518,12 @@ impl List {
 
     /// An outlined box over black.
     pub fn outline(&mut self, rect: Rectangle, color: Color) {
-        self.push(Shape::Boxed(rect, 1, color, chrome::BLACK));
+        self.framed(rect, 1, color);
+    }
+
+    /// A box over black, its outline `width` pixels wide.
+    pub fn framed(&mut self, rect: Rectangle, width: u8, color: Color) {
+        self.push(Shape::Boxed(rect, width, color, chrome::BLACK));
     }
 
     pub fn boxed(&mut self, rect: Rectangle, outline: Color, fill: Color) {
@@ -533,8 +538,7 @@ impl List {
 
     /// An icon in its frame, with the first `rows` rows of its modules.
     pub fn tile(&mut self, tile: Tile, glyph: &Glyph, color: Color, rows: u8) {
-        let frame = tile.frame() as u8;
-        self.push(Shape::Boxed(tile.bounds(), frame, color, chrome::BLACK));
+        self.framed(tile.bounds(), tile.frame() as u8, color);
         self.modules(tile, glyph, color, rows);
     }
 

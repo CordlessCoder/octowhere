@@ -9,24 +9,24 @@ use embedded_graphics::{
 use heapless::String;
 
 use super::{
-    backdrop, clock_screen,
-    group::layout::{Align, Face, Text},
+    backdrop::Backdrop,
+    clock_screen,
+    group::layout::{Align, Face, List, Text, format, rect},
     icon::{self, Glyph, Tile},
     screens::PeripheralState,
 };
-use crate::chrome::{self, Color, CoverageTarget, FontdueRenderer, Window};
+use crate::chrome::{self, CENTER, Color};
 
 /// Each row's top rule, then the rule under the last.
 const RULE_TOP: [i32; 5] = [83, 160, 227, 294, 370];
 const RULE_LEFT: [i32; 4] = [83, 57, 57, 83];
 const RULE_RIGHT: [i32; 4] = [383, 409, 409, 383];
-const CENTER_X: i32 = 233;
 const MARKERS_TOP: i32 = 387;
 const MARKER: i32 = 8;
 const MARKERS_LEFT: i32 = 221;
 const MARKER_PITCH: i32 = 16;
 /// How far in from the panel's sides the backdrop may reach, clear of the widest rows.
-const BACKDROP_REACH: i32 = 55;
+const BACKDROP_REACH: u8 = 55;
 
 pub const ZONE: Glyph = [0b11011, 0b10001, 0b00100, 0b10001, 0b11011];
 pub const BRIGHTNESS: Glyph = [0b00001, 0b00011, 0b00111, 0b01111, 0b11111];
@@ -116,7 +116,6 @@ pub fn cell_at(point: Point, page: usize) -> Option<Cell> {
 }
 
 /// What a cell shows from the readings.
-#[derive(Clone, Debug, Eq, PartialEq)]
 struct Content {
     glyph: &'static Glyph,
     icon: Color,
@@ -215,135 +214,79 @@ fn content(cell: Cell, peripherals: &PeripheralState) -> Content {
     }
 }
 
-fn marker(page: usize) -> Rectangle {
-    Rectangle::new(
-        Point::new(MARKERS_LEFT + page as i32 * MARKER_PITCH, MARKERS_TOP),
-        Size::new_equal(MARKER as u32),
-    )
-}
-
-fn icon_tile(cell: Cell) -> Tile {
-    let row = cell.index() % 4;
-    Tile {
-        corner: Point::new(RULE_RIGHT[row] - 47, RULE_TOP[row] + 13),
-        module: 7,
-        padding: 4,
-    }
-}
-
-fn draw_cell<D: CoverageTarget<Color = Color>>(
-    cell: Cell,
-    peripherals: &PeripheralState,
-    font: &FontdueRenderer<'static, Color>,
-    target: &mut D,
-) -> Result<(), D::Error> {
-    if !target.visible(&cell.bounds()) {
-        return Ok(());
-    }
-    let i = cell.index();
-    let row = i % 4;
-    let x = RULE_LEFT[row];
-    let top = RULE_TOP[row];
-    let content = content(cell, peripherals);
-    icon_tile(cell).draw(content.glyph, content.icon, 5, target)?;
-    let mut index = String::<2>::new();
-    _ = write!(index, "{:02}", i + 1);
-    let mut value = String::<24>::new();
-    if let Some(tag) = content.tag {
-        _ = write!(value, "{tag}  ");
-    }
-    _ = value.push_str(&content.value);
-    for (text, x, top) in [
-        (
-            Text::new(&index, Face::Mono, 12, chrome::GRAY),
-            x + 13,
-            top + 10,
-        ),
-        (
-            Text::new(cell.name(), Face::Heavy, 20, chrome::WHITE),
-            x + 45,
-            top + 9,
-        ),
-        (
-            Text::new(&value, Face::Bold, 20, content.value_color),
-            x + 45,
-            top + 38,
-        ),
-    ] {
-        text.at(x, top).align(Align::Pen).draw(font, target)?;
-    }
-    let marker = Rectangle::new(Point::new(x, top + 12), Size::new(3, 16));
-    target.fill_solid(
-        &marker,
-        if cell == Cell::Compass && content.icon == chrome::ORANGE {
-            chrome::ORANGE
-        } else {
-            chrome::shade(chrome::BLUE, 30)
-        },
-    )
-}
-
-/// The rules. Each spans the wider of the rows it lies between (owner, 2026-10-03).
-fn draw_rules<D: CoverageTarget<Color = Color>>(target: &mut D) -> Result<(), D::Error> {
+/// Builds a page of the panel into `list`.
+pub fn view(peripherals: &PeripheralState, page: usize, list: &mut List) {
+    list.set_backdrop(Backdrop::Barcode(BACKDROP_REACH));
+    // Each rule spans the wider of the rows it lies between (owner, 2026-10-03).
     for (rule, top) in RULE_TOP.into_iter().enumerate() {
         let (above, below) = (rule.saturating_sub(1), rule.min(3));
         let start = RULE_LEFT[above].min(RULE_LEFT[below]);
         let end = RULE_RIGHT[above].max(RULE_RIGHT[below]);
-        target.fill_solid(
-            &Rectangle::new(Point::new(start, top), Size::new((end - start) as u32, 1)),
+        list.fill(
+            rect(start, top, end, top + 1),
             chrome::shade(chrome::GRAY, 145),
-        )?;
-    }
-    Ok(())
-}
-
-pub fn draw<D: CoverageTarget<Color = Color>>(
-    peripherals: &PeripheralState,
-    page: usize,
-    font: &FontdueRenderer<'static, Color>,
-    target: &mut D,
-) -> Result<(), D::Error> {
-    backdrop::draw_barcode(BACKDROP_REACH, target)?;
-    {
-        let rows = &mut Window::new(
-            &mut *target,
-            Point::zero(),
-            Rectangle::new(Point::new(0, 83), Size::new(466, 288)),
         );
-        draw_rules(rows)?;
-        for cell in cells(page) {
-            draw_cell(cell, peripherals, font, rows)?;
-        }
     }
-    Text::new("SETTINGS", Face::Title, 27, chrome::WHITE)
-        .at(CENTER_X, 29)
-        .draw(font, target)?;
+    for cell in cells(page) {
+        view_cell(cell, peripherals, list);
+    }
     let subtitle = if page == 0 {
         "DISPLAY / 01"
     } else {
         "DEVICE / 02"
     };
+    list.centred("SETTINGS", CENTER.x, 29, Face::Title, 27, chrome::WHITE);
     for (line, top) in [(subtitle, 64), ("DRAG UP TO CLOSE", 406)] {
-        Text::new(line, Face::Mono, 12, chrome::GRAY)
-            .at(CENTER_X, top)
-            .draw(font, target)?;
+        list.centred(line, CENTER.x, top, Face::Mono, 12, chrome::GRAY);
     }
     for index in 0..2 {
-        let square = marker(index);
+        let marker = Rectangle::new(
+            Point::new(MARKERS_LEFT + index as i32 * MARKER_PITCH, MARKERS_TOP),
+            Size::new_equal(MARKER as u32),
+        );
         if page == index {
-            target.fill_solid(&square, chrome::WHITE)?;
+            list.fill(marker, chrome::WHITE);
         } else {
-            target.fill_solid(&square, chrome::GRAY)?;
-            target.fill_solid(&square.offset(-2), chrome::BLACK)?;
+            list.framed(marker, 2, chrome::GRAY);
         }
     }
-    Ok(())
 }
 
-/// Whether a cell's contents differ between two readings.
-#[must_use]
-pub fn cell_changed(cell: Cell, before: &PeripheralState, after: &PeripheralState) -> bool {
-    content(cell, before) != content(cell, after)
+fn view_cell(cell: Cell, peripherals: &PeripheralState, list: &mut List) {
+    let content = content(cell, peripherals);
+    let row = cell.index() % 4;
+    let (x, top) = (RULE_LEFT[row], RULE_TOP[row]);
+    let tile = Tile {
+        corner: Point::new(RULE_RIGHT[row] - 47, top + 13),
+        module: 7,
+        padding: 4,
+    };
+    list.tile(tile, content.glyph, content.icon, 5);
+    let mut text = |text: &str, x, top, face, size, color| {
+        let text = Text::new(text, face, size, color).at(x, top);
+        list.text(text.align(Align::Pen));
+    };
+    let index = format(format_args!("{:02}", cell.index() + 1));
+    text(&index, x + 13, top + 10, Face::Mono, 12, chrome::GRAY);
+    text(cell.name(), x + 45, top + 9, Face::Heavy, 20, chrome::WHITE);
+    let value = match content.tag {
+        Some(tag) => format(format_args!("{tag}  {}", content.value)),
+        None => format(format_args!("{}", content.value)),
+    };
+    text(
+        &value,
+        x + 45,
+        top + 38,
+        Face::Bold,
+        20,
+        content.value_color,
+    );
+    let marker = if cell == Cell::Compass && content.icon == chrome::ORANGE {
+        chrome::ORANGE
+    } else {
+        chrome::shade(chrome::BLUE, 30)
+    };
+    list.fill(rect(x, top + 12, x + 3, top + 28), marker);
 }
 
 #[cfg(test)]

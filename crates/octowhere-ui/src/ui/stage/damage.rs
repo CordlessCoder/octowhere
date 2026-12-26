@@ -16,22 +16,15 @@ use crate::ui::{
     second::{self, Page},
 };
 
-/// A surface and its list, which is empty for one that draws itself.
+/// A surface and its list, which is empty for a page that draws itself.
 pub(super) struct Shown {
     pub(super) surface: Surface,
     pub(super) list: Box<List>,
-    own: Option<Own>,
+    own: Option<PageDrawn>,
 }
 
-/// What a surface that draws itself was drawn from, for the next step's damage.
-#[expect(
-    clippy::large_enum_variant,
-    reason = "the stage holds at most two of them"
-)]
-enum Own {
-    Panel(PeripheralState, usize),
-    Page(Page, second::Accents, PeripheralState),
-}
+/// What a page that draws itself was drawn from.
+type PageDrawn = (Page, second::Accents, PeripheralState);
 
 /// What the display showed after a step: a surface, and what a slab or an opening brings over it.
 #[derive(Clone, Copy, PartialEq)]
@@ -157,52 +150,42 @@ impl Stage {
                     help.view(list, &self.help_context(now));
                 }
             }
-            Surface::Panel(_) => {}
+            Surface::Panel(page) => panel::view(&self.peripherals, page, list),
         }
     }
 
-    /// Marks what changed on a surface that draws itself since it was drawn from `before`, and
-    /// returns what it is drawn from now.
-    fn track_own(&mut self, surface: Surface, before: Option<Own>) -> Option<Own> {
-        let now = match surface {
-            Surface::Panel(page) => Own::Panel(self.peripherals, page),
-            Surface::Page => match &self.page {
-                Some((Page::Group(_), _)) | None => return None,
-                Some((page, _)) => Own::Page(page.clone(), self.page_accents, self.peripherals),
-            },
-            _ => return None,
-        };
-        let changed = &mut self.changed;
-        match (before, &now) {
-            (Some(Own::Panel(before, _)), Own::Panel(after, page)) => {
-                for cell in panel::cells(*page) {
-                    if panel::cell_changed(cell, &before, after) {
-                        changed.add(cell.bounds());
-                    }
-                }
-            }
-            (Some(Own::Page(page, accents, state)), Own::Page(now, now_accents, now_state)) => {
-                if accents != *now_accents || now.readings_changed(&state, now_state) {
-                    changed.make_full();
-                } else if page != *now {
-                    match now.scroll_damage(&page) {
-                        Some(lines) => lines.iter().for_each(|&line| changed.add(line)),
-                        None => changed.make_full(),
-                    }
-                }
-            }
-            _ => changed.make_full(),
+    /// Marks what changed on a page that draws itself since it was drawn from `before`, and returns
+    /// what it is drawn from now.
+    fn track_own(&mut self, surface: Surface, before: Option<PageDrawn>) -> Option<PageDrawn> {
+        let (page, _) = self.page.as_ref().filter(|_| surface == Surface::Page)?;
+        if matches!(page, Page::Group(_)) {
+            return None;
         }
-        Some(now)
+        let (accents, state) = (self.page_accents, self.peripherals);
+        match before {
+            Some((was, was_accents, was_state))
+                if was_accents == accents && !page.readings_changed(&was_state, &state) =>
+            {
+                if was != *page {
+                    match page.scroll_damage(&was) {
+                        Some(lines) => lines.iter().for_each(|&line| self.changed.add(line)),
+                        None => self.changed.make_full(),
+                    }
+                }
+            }
+            _ => self.changed.make_full(),
+        }
+        Some((page.clone(), accents, state))
     }
 
-    /// Follows the readings the compass shows as `step` of its way to the always-on face leaves
-    /// it. What else rests stays as it was.
+    /// Follows the readings the compass or the panel shows as `step` of its way to the always-on
+    /// face leaves it. What else rests stays as it was.
     pub(super) fn show_resting(&mut self, surface: Surface, step: u32, now: Micros) {
-        if surface != Surface::Face(Screen::Compass) {
-            return;
+        match surface {
+            Surface::Face(Screen::Compass) => self.accents = compass_screen::resting(step),
+            Surface::Panel(_) => {}
+            _ => return,
         }
-        self.accents = compass_screen::resting(step);
         let shown = self.front.take();
         self.front = Some(self.build(shown, surface, now));
     }

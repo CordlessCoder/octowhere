@@ -15,7 +15,6 @@ use crate::{
         drawer::Root,
         group::layout::List,
         motion::wipe::{self, Slab},
-        panel,
         rest::Rest,
         screens::{self, Screen},
         second::Page,
@@ -171,7 +170,6 @@ impl Stage {
         screens::clear_around(list.and_then(List::painted), target)
             .expect("clearing the panel failed");
         match surface {
-            Surface::Panel(page) => panel::draw(&self.peripherals, page, &self.renderer, target),
             Surface::Page if !matches!(self.page, Some((Page::Group(_), _)) | None) => {
                 self.page.as_ref().map_or(Ok(()), |(page, _)| {
                     page.draw(&self.peripherals, self.page_accents, &self.renderer, target)
