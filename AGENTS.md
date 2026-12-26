@@ -365,8 +365,9 @@ and a feature names one. The check rebuilds a temporary manifest with a stable c
 
 Measure the flash image with `espflash save-image`, not the section totals. `xtensa-esp-elf-size`
 counts bytes that alignment padding absorbs, and the two disagree by a wide margin on this target.
-The image is currently 1,963,760 bytes, 12.54% of the 15,663,104-byte app partition that
-`partitions.csv` gives it (the plain build at `2d4c90e`; it was 1,844,992 at `6cc9087`, 1,841,904 at `a5b7a23`,
+The image is currently 1,970,048 bytes, 12.58% of the 15,663,104-byte app partition that
+`partitions.csv` gives it (the plain build at `4248ff8`; it was 1,963,760 at `2d4c90e`, before
+the kerning, 1,844,992 at `6cc9087`, 1,841,904 at `a5b7a23`,
 1,841,408 at `9d0f999`, which dropped the slots, 1,846,208 at `0d2c723`, 1,840,576 at `a691310`,
 1,840,544 at `96bcb72`,
 1,839,344 at `407e1bf`, before
@@ -998,7 +999,9 @@ sets values and statuses. Hanken Grotesk Light (`SANS`) sets the clock's band li
 picker's lower neighbour, the always-on face's battery value, the group screens' explanations and
 messages' bodies. Saira Expanded SemiBold (`DISPLAY`) sets the screens' titles. Maratype sets the
 identity's title and nothing else: the owner rejected it on every other screen.
-`ui/text.rs` has the helpers that place text by its ink.
+`ui/text.rs` has the helpers that place text by its ink. fontdue kerns the two that have kerning,
+Hanken Grotesk and Saira, so there `advance` of a line's start is not where the next character goes:
+take it from `pens`.
 
 The repository is public, so a font goes in `assets/` only if its licence allows that. The fonts in
 `assets/fonts` are under the SIL Open Font License, each family's beside it, and `tools/fonts.py`
