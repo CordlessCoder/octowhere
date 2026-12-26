@@ -110,7 +110,7 @@ until the feature set is complete, because profiling an incomplete firmware pric
       `80ac3cd` and `0cc1cd0` (it was 315 ms without a fix of its own): the grid 35 to 40 ms,
       the ring's arcs 16 to 30 ms, the text 12 to 17 ms
       (`docs/logs/display/runtime-screens-2026-10-04/`). The strokes have since come to measure
-      only the pixels they can cover (`669e525`, 2026-12-25), for the grid 9,600 a draw against
+      only the pixels they can cover (`2f7559b`, 2026-12-25), for the grid 9,600 a draw against
       26,800. On the host the grid took 0.07 ms against 0.28 and the whole draw a little over
       half; no board has timed it. To: run `bench/member-face-draw` (`member-face-bench`), which
       logs the old strokes and the new beside each other, then judge the turn with a calibrated

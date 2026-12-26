@@ -110,7 +110,7 @@ result can be repeated. `AGENTS.md` [lists them](../AGENTS.md#measurement-code).
   always-on face and power off have run only on the host. They are timed for 30 pictures a
   second, and several redraw the whole panel; whether the board keeps up has not been measured.
 - **The cheaper drawing of the member face** of the same date. On the host its pixels match the slower
-  drawing, but for two edges fixed with it (`44d506d`). No board has timed it: the 82 to 99 ms above
+  drawing, but for two edges fixed with it (`cfd7659`). No board has timed it: the 82 to 99 ms above
   are from before it.
 - **More than two real devices.** Hidden nodes, and two devices starting at the same instant, have
   been tested only in the simulator.

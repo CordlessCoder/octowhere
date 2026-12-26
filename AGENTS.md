@@ -529,7 +529,7 @@ tracker a stand-in fix once per boot, for a board with no sky, and deletes the s
 boot to clear it after (`reference-position-bench`, `reference-position-forget`); results in
 `docs/logs/gnss/reference-position-2026-10-13/`.
 And `bench/member-face-draw` turns the member
-face with 1, 4 and 31 others placed, drawn by the strokes as they were before `669e525` and as they
+face with 1, 4 and 31 others placed, drawn by the strokes as they were before `2f7559b` and as they
 are, and logs the medians of the whole draw and of each kind of part (`member-face-bench`, which
 needs no fix, compass or second board; `cargo run --release -p octowhere-ui --features face-bench
 --example face_bench` runs it on the host). It has not run on a board. And `bench/power` steps the
@@ -844,7 +844,7 @@ errata workaround, are in [`docs/hardware-notes.md`](docs/hardware-notes.md).
   in the RAM the second-stage bootloader frees after boot (`#[esp_hal::ram(reclaimed)]`), and
   128 KiB as a static in `.bss`. Core 0's stack is whatever DRAM `.data` and `.bss` leave,
   119,556 bytes at `da41826`, 87,788 with the sound, which took 5,768, and 80,580 with the motion, help
-  and crash recovery (`71c88c4`), and 96,340 since the start-up left the tasks' polls (below);
+  and crash recovery (`32665db`), and 96,340 since the start-up left the tasks' polls (below);
   `_stack_end_cpu0` and `_stack_start_cpu0` in the ELF give it
   exactly. The tasks' futures are statics, so the stack shrinks as they grow. It was about
   19 KiB with the whole heap in `.bss`, and the clock face overflowed it. The mesh's work took
