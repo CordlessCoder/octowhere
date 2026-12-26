@@ -734,10 +734,9 @@ A crash restarts the board (owner, 2026-12-25). `firmware/src/recovery.rs` has t
   skip work outside them, which is what makes a partial redraw cheap: glyphs, ticks and whole
   text lines outside the damage are never rasterized. It is a hint, so a drawing must still clip.
   Laying text out is not free either, since the font and zone tables sit in flash behind the
-  data cache the framebuffers keep evicting. So the clock face checks each part against a fixed
-  region (the `*_INK` constants in `clock_screen.rs`) before laying it out, and
-  `each_line_stays_in_its_region` checks every character each line can show against its region.
-  `ClockView` works out the local time once per reading for the same reason.
+  data cache the framebuffers keep evicting. So a list keeps each item's box from the step that
+  brought it, and an item is laid out again only where the damage meets that box. `ClockView` works
+  out the local time once per reading for the same reason.
 - Every draw target the screens use is a `chrome::CoverageTarget`, which takes antialiased
   coverage a row at a time and blends it with what is underneath. `chrome::Window` shifts and
   clips once per row, and stands in for embedded-graphics' `translated` and `clipped`, which go

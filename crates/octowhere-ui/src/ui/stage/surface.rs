@@ -11,8 +11,9 @@ use crate::{
     board,
     chrome::{self, Color, CoverageTarget, Window},
     ui::{
-        always_on,
+        always_on, compass_screen,
         drawer::Root,
+        group::layout::List,
         motion::wipe::{self, Slab},
         panel,
         rest::Rest,
@@ -166,18 +167,16 @@ impl Stage {
         if !target.visible(&area) {
             return;
         }
-        if !matches!(surface, Surface::Face(_)) {
-            screens::clear(target).expect("clearing the panel failed");
-        }
+        let list = self.list(surface);
+        let painted = match surface {
+            Surface::Face(Screen::Compass) => Some(compass_screen::SLAB),
+            _ => list.and_then(List::painted),
+        };
+        screens::clear_around(painted, target).expect("clearing the panel failed");
         match surface {
-            Surface::Face(screen) => screens::render(
-                screen,
-                &screens::State {
-                    peripherals: self.peripherals,
-                    compass_accents: self.accents,
-                    clock_accents: self.clock_accents,
-                },
-                self.list(surface),
+            Surface::Face(Screen::Compass) => compass_screen::draw(
+                &self.peripherals.compass,
+                self.accents,
                 &self.renderer,
                 target,
             ),
@@ -187,9 +186,7 @@ impl Stage {
                     page.draw(&self.peripherals, self.page_accents, &self.renderer, target)
                 })
             }
-            _ => self
-                .list(surface)
-                .map_or(Ok(()), |list| list.draw(&self.renderer, target)),
+            _ => list.map_or(Ok(()), |list| list.draw(&self.renderer, target)),
         }
         .expect("drawing a screen failed");
         self.draw_overlay_over(surface, target);

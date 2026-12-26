@@ -14,27 +14,26 @@ use embedded_graphics::{
 use heapless::String;
 
 use super::{
-    always_on, charging,
+    always_on,
+    backdrop::Backdrop,
+    charging,
     clock::{ClockState, ClockView, DateTime, ZoneMode, ZoneState},
+    group::layout::{Align, Face, List, Shape, Text, Tokens, Vertical, draw_across, format},
     icon::{self, Glyph, Tile},
     motion::{build, rouse},
-    reveal::{Reveal, draw_revealed, revealed_bounds},
+    reveal::Reveal,
     scatter::{Changes, Field, Law, Look, Scatter, Tones},
     screens::Battery,
-    text::{self, style},
 };
-use crate::chrome::{
-    self, CENTER, Color, CoverageTarget, DISPLAY, FontdueRenderer, MONO, MONO_BOLD, MONO_HEAVY,
-    OnBackground, SANS, Window,
-};
+use crate::chrome::{self, Color, CoverageTarget, FontdueRenderer, Window};
 
-const DIGITS_PX: u32 = 136;
+const DIGITS_PX: u8 = 136;
 /// The pens that centre the digits' ink on columns 103 and 185, and the seconds' on 401 and
 /// 425, in Mono ExtraBold or in the withheld time's Bold dashes.
 const HOURS: Point = Point::new(62, 184);
 const MINUTES: Point = Point::new(62, 305);
 const SECONDS: Point = Point::new(389, 244);
-const SECONDS_PX: u32 = 40;
+const SECONDS_PX: u8 = 40;
 const LABEL: Point = Point::new(262, 225);
 const TILE: Tile = Tile {
     corner: Point::new(262, 90),
@@ -44,39 +43,22 @@ const TILE: Tile = Tile {
 /// The band ends on the page's own circle, just inside the glass, so a swipe carries
 /// its ends round with the page.
 const BAND_ROWS: core::ops::Range<i32> = 198..318;
-/// The band reaches past the glass by the pixel shift's reach, so it meets the edge shifted.
-const BAND_RADIUS: f32 = (chrome::GLASS + super::shift::REACH) as f32;
-const BAND: Rectangle = Rectangle::new(Point::new(0, 198), Size::new(466, 120));
-/// Where each line's ink and reveal blocks can land, whatever it shows, with a pixel spare.
-/// A part whose region the damage misses is skipped without laying its text out.
-/// `each_line_stays_in_its_region` checks every character each line can hold.
+/// What the scatter leaves to the hours, whatever they show.
 const HOURS_INK: Rectangle = Rectangle::new(Point::new(62, 85), Size::new(166, 103));
-const MINUTES_INK: Rectangle = Rectangle::new(Point::new(62, 206), Size::new(166, 103));
-const SECONDS_INK: Rectangle = Rectangle::new(Point::new(388, 215), Size::new(50, 31));
-const LABEL_INK: Rectangle = Rectangle::new(Point::new(260, 211), Size::new(80, 19));
-const NO_DATA_INK: Rectangle = Rectangle::new(Point::new(70, 245), Size::new(163, 24));
-/// `NO DATA`'s ink starts on the digits' ink column, centred on this row.
-const NO_DATA_LEFT: i32 = 71;
-const NO_DATA_MIDDLE_TWICE: i32 = 515;
-/// The band's two lines, UTC and the battery, by their baselines, their pen, and the region either's ink and reveal blocks can reach.
+/// Where `NO DATA`'s ink starts, on the digits' ink column, and the row it is centred on.
+const NO_DATA: Point = Point::new(71, 257);
+/// The band's two lines, UTC and the battery, by their baselines and their pen.
 const BAND_LINES: [i32; 2] = [248, 266];
 const BAND_LINE_LEFT: i32 = 262;
-const BAND_LINES_INK: Rectangle = Rectangle::new(Point::new(260, 234), Size::new(112, 36));
 /// The battery gauge under the band lines: a black well, and the fill inset three, from the
 /// left. No outline: the black keeps a fill in the band's colour apart from the band.
 const WELL: Rectangle = Rectangle::new(Point::new(262, 281), Size::new(178, 30));
-const FILL: Rectangle = Rectangle::new(Point::new(265, 284), Size::new(172, 24));
-/// With no level, the fill holds static stripes at 45°, each `HATCH_BAND` px of every
-/// `HATCH_PITCH` along a row, falling a pixel left each row down, from this column on the top
-/// row.
-const HATCH_START: i32 = 238;
-const HATCH_BAND: i32 = 15;
-const HATCH_PITCH: i32 = 35;
+pub(super) const FILL: Rectangle = Rectangle::new(Point::new(265, 284), Size::new(172, 24));
 const LOW: u8 = 15;
 /// The token lines by their caps' tops, their sizes, and the widest the zone's line may be
 /// before its name moves to a line of its own.
 const LINE_TOPS: [i32; 3] = [340, 368, 386];
-const LINE_SIZES: [u32; 3] = [19, 14, 14];
+const LINE_SIZES: [u8; 3] = [19, 14, 14];
 const ZONE_LINE_MAX: f32 = 320.0;
 /// The 24-hour rail: a cell an hour, and a hollow marker on the local hour.
 const RAIL_LEFT: i32 = 92;
@@ -86,8 +68,6 @@ const RAIL_MARKER: Rectangle = Rectangle::new(Point::new(-1, 408), Size::new(8, 
 const RAIL_HOLE: Rectangle = Rectangle::new(Point::new(1, 410), Size::new(4, 7));
 const RAIL: Rectangle = Rectangle::new(Point::new(91, 408), Size::new(284, 11));
 const RAIL_LEVEL: u8 = 74;
-/// Scatter keeps this far from every element on the field, which the design gives as a halo.
-const HALO: u32 = 2;
 /// The scatter: denser upper right, quieter lower left, clear of the band.
 const UPPER: Field = Field {
     center: Point::new(304, 139),
@@ -121,18 +101,6 @@ const BUILD_HAIR_LEVEL: u8 = 101;
 const RTC: Glyph = [0b11111, 0b10001, 0b10101, 0b10001, 0b11111];
 const STOPPED: Glyph = [0b01010, 0b01010, 0b01010, 0b01010, 0b01010];
 const NO_ZONE: Glyph = [0b01110, 0b10001, 0b00110, 0b00000, 0b00100];
-
-fn band() -> &'static super::smooth::DiscRows {
-    static BAND_DISC: embassy_sync::once_lock::OnceLock<super::smooth::DiscRows> =
-        embassy_sync::once_lock::OnceLock::new();
-    BAND_DISC.get_or_init(|| super::smooth::DiscRows::new(BAND_ROWS, CENTER, BAND_RADIUS))
-}
-
-/// The part of the settled face that the band always paints solid, so a clear can leave it.
-#[must_use]
-pub fn solid_band() -> Rectangle {
-    band().solid()
-}
 
 /// How far each of the face's accents has come in, 0 to 255 along each one's own window: the
 /// band label and lines, the first token line, the zone's lines, the scatter's bloom, its
@@ -333,137 +301,6 @@ pub fn abbreviation(view: &ClockView) -> Option<&'static str> {
     offset(view).map(|offset| offset.abbreviation)
 }
 
-/// What each part of the face shows. Two frames that agree on a part draw it identically.
-#[derive(Clone, Debug, Eq, PartialEq)]
-struct Parts {
-    icon: (&'static Glyph, Color, u8),
-    band: Color,
-    label: (&'static str, Reveal),
-    /// The hours and minutes, `--` while withheld, and `None` with no reading at all.
-    hours: Option<String<2>>,
-    minutes: Option<String<2>>,
-    seconds: Option<String<2>>,
-    /// Across the hours, minutes and seconds in turn.
-    time: Reveal,
-    /// UTC and the battery in the band, with no reading none.
-    band_lines: Option<[(String<16>, Reveal); 2]>,
-    gauge: Gauge,
-    /// Each token line, its reveal, and everything it can cover.
-    lines: heapless::Vec<(Tokens, Reveal, Rectangle), 3>,
-    /// The rail: the local hour its marker is on if the face knows one, and how many cells
-    /// each side of the middle show, 0 to 12, as it opens from the middle.
-    rail: Option<(Option<u8>, u8)>,
-    /// How far the scatter has bloomed, with no reading none.
-    scatter: Option<u8>,
-}
-
-/// The battery gauge: its colour, how many columns its fill reaches, the charging slices'
-/// frame, and how many columns of the fill, back from its end, show the slices rather than
-/// solid. With no level it shows the hatch.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct Gauge {
-    color: Color,
-    length: u32,
-    phase: u8,
-    exposed: u32,
-    hatched: bool,
-}
-
-/// A line of runs in one colour and size, Regular or Bold, centred as a group on one baseline.
-/// The runs share one string, each ending where its entry says: a frame of the clock holds two
-/// sets of these on core 0's stack.
-#[derive(Clone, Debug, Eq, PartialEq)]
-struct Tokens {
-    color: Color,
-    row: usize,
-    text: String<64>,
-    runs: heapless::Vec<(u8, bool), 6>,
-}
-
-impl Tokens {
-    fn new(color: Color, row: usize, runs: &[(&str, bool)]) -> Self {
-        let mut tokens = Self {
-            color,
-            row,
-            text: String::new(),
-            runs: heapless::Vec::new(),
-        };
-        for &(text, bold) in runs {
-            _ = tokens.text.push_str(text);
-            _ = tokens.runs.push((tokens.text.len() as u8, bold));
-        }
-        tokens
-    }
-
-    /// Each run's text and whether it is Bold.
-    fn each(&self) -> impl Iterator<Item = (&str, bool)> + '_ {
-        let mut start = 0;
-        self.runs.iter().map(move |&(end, bold)| {
-            let text = &self.text[start..usize::from(end)];
-            start = usize::from(end);
-            (text, bold)
-        })
-    }
-
-    fn len(&self) -> usize {
-        self.text.len()
-    }
-
-    fn style(
-        &self,
-        font: &FontdueRenderer<'static, Color>,
-        bold: bool,
-    ) -> FontdueRenderer<'static, Color> {
-        style(
-            font,
-            self.color,
-            LINE_SIZES[self.row],
-            if bold { MONO_BOLD } else { MONO },
-        )
-    }
-
-    fn width(&self, font: &FontdueRenderer<'static, Color>) -> f32 {
-        self.each()
-            .map(|(text, bold)| self.style(font, bold).advance(text))
-            .sum()
-    }
-
-    /// Each run with its style and pen.
-    fn placed<'t>(
-        &'t self,
-        font: &'t FontdueRenderer<'static, Color>,
-    ) -> impl Iterator<Item = (&'t str, FontdueRenderer<'static, Color>, Point)> + 't {
-        let baseline = LINE_TOPS[self.row] + text::cap(&self.style(font, false));
-        let mut x = CENTER.x as f32 - self.width(font) / 2.0;
-        self.each().map(move |(text, bold)| {
-            let style = self.style(font, bold);
-            let pen = Point::new(libm::roundf(x) as i32, baseline);
-            x += style.advance(text);
-            (text, style, pen)
-        })
-    }
-
-    fn bounds(&self, font: &FontdueRenderer<'static, Color>) -> Rectangle {
-        self.placed(font)
-            .map(|(text, style, pen)| revealed_bounds(&style, text, pen))
-            .fold(Rectangle::zero(), chrome::union)
-    }
-
-    fn draw<D: CoverageTarget<Color = Color>>(
-        &self,
-        font: &FontdueRenderer<'static, Color>,
-        reveal: Reveal,
-        target: &mut D,
-    ) -> Result<(), D::Error> {
-        let mut from = 0;
-        for (text, style, pen) in self.placed(font) {
-            draw_revealed(&style, text, pen, reveal.part(from, text.len()), target)?;
-            from += text.len();
-        }
-        Ok(())
-    }
-}
-
 pub(crate) const WEEKDAYS: [&str; 7] = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 pub(crate) const MONTHS: [&str; 12] = [
     "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC",
@@ -534,170 +371,206 @@ fn battery(battery: Option<Battery>, band: Color) -> (String<16>, Color, Option<
     }
 }
 
-impl Parts {
-    fn of(
-        view: &ClockView,
-        supply: Option<Battery>,
-        accents: Accents,
-        font: &FontdueRenderer<'static, Color>,
-    ) -> Self {
-        let clock = &view.clock();
-        let keys = Keys::of(view);
-        let mode = keys.mode;
-        let local = view.local().filter(|_| matches!(mode, Mode::Local { .. }));
-        let (hours, minutes, seconds) = match (mode, local) {
-            (Mode::NoData, _) => (None, None, None),
-            (_, Some(local)) => (
-                Some(two(local.time.hour)),
-                Some(two(local.time.minute)),
-                Some(two(local.time.second)),
-            ),
-            _ => (Some(dashes()), Some(dashes()), Some(dashes())),
+/// The parts the face builds in from, which its cuts draw by themselves.
+struct Big {
+    band: Color,
+    icon: (&'static Glyph, Color),
+    /// The hours and minutes, `--` while withheld, and `None` with no reading at all.
+    hours: Option<Text>,
+    minutes: Option<Text>,
+}
+
+impl Big {
+    fn of(view: &ClockView) -> Self {
+        let mode = Mode::of(&view.clock(), &view.zone());
+        let time = shown(mode, view);
+        let digits = |value: fn(&DateTime) -> u8, color, on, pen| {
+            (mode != Mode::NoData)
+                .then(|| digits(time.map(|time| value(&time)), DIGITS_PX, color, pen).on(on))
         };
         let band = mode.band();
-        let (battery_line, gauge, charge) = battery(supply, band);
-        let label_reveal = level(out_cubic(accents.label));
-        let band_lines = (mode != Mode::NoData).then(|| {
-            let mut utc = String::<16>::new();
-            match clock.utc_time().filter(|_| mode != Mode::Stopped) {
-                Some(time) => _ = write!(utc, "UTC {:02}:{:02}", time.hour, time.minute),
-                None => _ = utc.push_str("UTC --:--"),
-            }
-            let reveal = |text: &str| Reveal::of(label_reveal, text.len());
-            [
-                (utc.clone(), reveal(&utc)),
-                (battery_line.clone(), reveal(&battery_line)),
-            ]
-        });
-        let grow = out_back(accents.battery);
-        let length = charge.map_or(0, |level| {
-            (libm::roundf(FILL.size.width as f32 * f32::from(level) / 100.0 * grow) as u32)
-                .min(FILL.size.width)
-        });
-        let exposed = if length == 0 {
-            0
-        } else {
-            libm::roundf(length as f32 * f32::from(accents.exposed) / 255.0) as u32
-        };
-        let gauge = Gauge {
-            color: gauge,
-            length,
-            // A clock fault keeps its slices still, and covered slices have no frame to show.
-            phase: match () {
-                () if exposed == 0 => charging::OPEN,
-                () if mode == Mode::NoData => charging::OPEN,
-                () => accents.bands,
-            },
-            exposed,
-            hatched: charge.is_none(),
-        };
-
-        let mut lines = heapless::Vec::new();
-        let tag = keys.plate.tag;
-        let first = level(out_cubic(accents.plate).min(out_cubic(accents.date)));
-        let first = match (mode, local) {
-            (Mode::Local { .. }, Some(local)) => Some(Tokens::new(
-                chrome::LIME,
-                0,
-                &[
-                    (WEEKDAYS[usize::from(local.time.weekday())], true),
-                    (" ", false),
-                    (&date(&local.time), false),
-                    ("  [", false),
-                    (tag, true),
-                    ("]", false),
-                ],
-            )),
-            (Mode::Stopped, _) => {
-                Some(Tokens::new(chrome::GRAY, 0, &[("WAITING FOR GNSS", false)]))
-            }
-            (Mode::NoZone, _) => Some(Tokens::new(
-                chrome::GRAY,
-                0,
-                &[
-                    ("NO FIX YET", false),
-                    ("  [", false),
-                    (tag, true),
-                    ("]", false),
-                ],
-            )),
-            _ => None,
-        }
-        .map(|tokens| {
-            let reveal = Reveal::of(first, tokens.len());
-            let bounds = tokens.bounds(font);
-            (tokens, reveal, bounds)
-        });
-        if let Some(first) = first {
-            _ = lines.push(first);
-        }
-        if !matches!(mode, Mode::NoZone | Mode::NoData)
-            && let ([abbreviation, offset], Some(name)) = (keys.plate.values.as_slice(), keys.zone)
-        {
-            let mut zone = String::<32>::new();
-            _ = write!(zone, "{abbreviation} {offset}");
-            let mut comment = String::<48>::new();
-            _ = comment.push_str("// ");
-            for c in name.chars() {
-                _ = comment.push(c.to_ascii_uppercase());
-            }
-            let reveal = level(out_cubic(accents.zone));
-            let mut whole = zone.clone();
-            _ = whole.push(' ');
-            let one = Tokens::new(chrome::GRAY, 1, &[(&whole, false), (&comment, false)]);
-            if one.width(font) > ZONE_LINE_MAX {
-                for tokens in [
-                    Tokens::new(chrome::GRAY, 1, &[(&zone, false)]),
-                    Tokens::new(chrome::GRAY, 2, &[(&comment, false)]),
-                ] {
-                    let (r, bounds) = (Reveal::of(reveal, tokens.len()), tokens.bounds(font));
-                    _ = lines.push((tokens, r, bounds));
-                }
-            } else {
-                let (r, bounds) = (Reveal::of(reveal, one.len()), one.bounds(font));
-                _ = lines.push((one, r, bounds));
-            }
-        }
-
-        let (glyph, icon_color) = mode.icon();
-        let label = mode.label();
         Self {
-            icon: (glyph, icon_color, accents.icon_rows),
             band,
-            label: (label, Reveal::of(label_reveal, label.len())),
-            hours,
-            minutes,
-            seconds,
-            time: Reveal::of(accents.time, TIME_CELLS),
-            band_lines,
-            gauge,
-            lines,
-            rail: (mode != Mode::NoData && accents.rail > 0).then(|| {
-                (
-                    local.map(|local| local.time.hour),
-                    libm::ceilf(12.0 * unit(accents.rail)).min(12.0) as u8,
-                )
-            }),
-            scatter: (mode != Mode::NoData).then(|| scatter_level(&accents)),
+            icon: mode.icon(),
+            hours: digits(|time| time.hour, chrome::WHITE, chrome::BLACK, HOURS),
+            minutes: digits(|time| time.minute, chrome::BLACK, band, MINUTES),
         }
     }
+}
 
-    /// The boxes the scatter keeps clear of: every element on the field, grown by the halo.
-    fn clear(&self) -> heapless::Vec<Rectangle, 8> {
-        let mut clear = heapless::Vec::new();
-        _ = clear.push(HOURS_INK);
-        _ = clear.push(TILE.bounds());
-        for (_, _, bounds) in &self.lines {
-            _ = clear.push(*bounds);
-        }
-        if self.rail.is_some() {
-            _ = clear.push(RAIL);
-        }
-        for area in &mut clear {
-            *area = area.offset(HALO as i32);
-        }
-        clear
+/// The local time, where the face shows it.
+fn shown(mode: Mode, view: &ClockView) -> Option<DateTime> {
+    let local = view
+        .local()
+        .filter(|_| matches!(mode, Mode::Local { .. }))?;
+    Some(local.time)
+}
+
+/// Two digits, or dashes for a time withheld, their pen at `pen`.
+fn digits(value: Option<u8>, size: u8, color: Color, pen: Point) -> Text {
+    let (text, face) = match value {
+        Some(value) => (two(value), Face::Heavy),
+        None => (dashes(), Face::Bold),
+    };
+    Text {
+        color,
+        ..placed(&text, face, size, pen)
     }
+}
+
+/// Black text with its pen at `pen`.
+fn placed(text: &str, face: Face, size: u8, pen: Point) -> Text {
+    Text::new(text, face, size, chrome::BLACK)
+        .at(pen.x, pen.y)
+        .align(Align::Pen)
+        .vertical(Vertical::Baseline)
+}
+
+/// Builds the face into `list`.
+pub fn view(
+    view: &ClockView,
+    supply: Option<Battery>,
+    accents: Accents,
+    font: &FontdueRenderer<'static, Color>,
+    list: &mut List,
+) {
+    let keys = Keys::of(view);
+    let mode = keys.mode;
+    let local = shown(mode, view);
+    let Big {
+        band,
+        icon: (glyph, color),
+        hours,
+        minutes,
+    } = Big::of(view);
+    let time = Reveal::of(accents.time, TIME_CELLS);
+    let known = mode != Mode::NoData;
+
+    list.set_backdrop(Backdrop::Scatter(if known {
+        level(in_quad(accents.scatter) * unit(accents.breath))
+    } else {
+        0
+    }));
+    list.push(Shape::Space(HOURS_INK));
+    if let Some(hours) = hours {
+        list.glyphs(&hours.reveal(time.part(0, 2)), font);
+    }
+    list.push(Shape::Space(TILE.bounds()));
+    list.tile(TILE, glyph, color, accents.icon_rows);
+
+    list.push(Shape::Across(
+        BAND_ROWS.start as i16,
+        BAND_ROWS.end as i16,
+        band,
+    ));
+    let revealed = level(out_cubic(accents.label));
+    let line = |text: &str, face, size, pen| {
+        placed(text, face, size, pen)
+            .on(band)
+            .reveal(Reveal::of(revealed, text.len()))
+    };
+    list.text(line(mode.label(), Face::Heavy, 18, LABEL));
+    if let Some(minutes) = minutes {
+        list.glyphs(&minutes.reveal(time.part(2, 2)), font);
+        let seconds = local.map(|local| local.second);
+        let seconds = digits(seconds, SECONDS_PX, chrome::BLACK, SECONDS).on(band);
+        list.glyphs(&seconds.reveal(time.part(4, 2)), font);
+    } else {
+        list.text(no_data(chrome::BLACK).on(band));
+    }
+    let (battery_line, level_color, charge) = battery(supply, band);
+    if known {
+        let utc = match view.clock().utc_time().filter(|_| mode != Mode::Stopped) {
+            Some(time) => format(format_args!("UTC {:02}:{:02}", time.hour, time.minute)),
+            None => format(format_args!("UTC --:--")),
+        };
+        for (text, baseline) in [utc.as_str(), &battery_line].into_iter().zip(BAND_LINES) {
+            let pen = Point::new(BAND_LINE_LEFT, baseline);
+            list.text(line(text, Face::Sans, 16, pen));
+        }
+    }
+    list.fill(WELL, chrome::BLACK);
+    gauge(level_color, charge, known, &accents, list);
+
+    let mut tokens = |row: usize, color, progress: u8, runs: &[(&str, bool)]| {
+        let mut tokens = Tokens::new(runs, LINE_SIZES[row], color, LINE_TOPS[row]);
+        tokens.reveal = Reveal::of(progress, tokens.text.len());
+        if tokens.width(font) > ZONE_LINE_MAX && runs.len() == 2 {
+            return false;
+        }
+        list.push(Shape::Tokens(tokens));
+        true
+    };
+    let tag = keys.plate.tag;
+    let first = level(out_cubic(accents.plate).min(out_cubic(accents.date)));
+    let tagged = [("  [", false), (tag, true), ("]", false)];
+    match (mode, local) {
+        (Mode::Local { .. }, Some(local)) => {
+            let weekday = WEEKDAYS[usize::from(local.weekday())];
+            let date = date(&local);
+            let [open, tag, close] = tagged;
+            let runs = [
+                (weekday, true),
+                (" ", false),
+                (&date, false),
+                open,
+                tag,
+                close,
+            ];
+            tokens(0, chrome::LIME, first, &runs);
+        }
+        (Mode::Stopped, _) => {
+            tokens(0, chrome::GRAY, first, &[("WAITING FOR GNSS", false)]);
+        }
+        (Mode::NoZone, _) => {
+            let [open, tag, close] = tagged;
+            let runs = [("NO FIX YET", false), open, tag, close];
+            tokens(0, chrome::GRAY, first, &runs);
+        }
+        _ => {}
+    }
+    if !matches!(mode, Mode::NoZone | Mode::NoData)
+        && let ([abbreviation, offset], Some(name)) = (keys.plate.values.as_slice(), keys.zone)
+    {
+        let zone = format(format_args!("{abbreviation} {offset} "));
+        let mut comment = format(format_args!("// {name}"));
+        comment.make_ascii_uppercase();
+        let zone_progress = level(out_cubic(accents.zone));
+        let runs = [(zone.as_str(), false), (comment.as_str(), false)];
+        if !tokens(1, chrome::GRAY, zone_progress, &runs) {
+            tokens(1, chrome::GRAY, zone_progress, &[(zone.trim_end(), false)]);
+            tokens(2, chrome::GRAY, zone_progress, &[(&comment, false)]);
+        }
+    }
+    if known && accents.rail > 0 {
+        let open = libm::ceilf(12.0 * unit(accents.rail)).min(12.0) as i32;
+        rail(local.map(|local| local.hour.into()), open, list);
+    }
+}
+
+/// The rail's middle `open` cells each side, and the marker once its cell shows.
+fn rail(hour: Option<i32>, open: i32, list: &mut List) {
+    let across =
+        |area: Rectangle, hour: i32| area.translate(Point::new(RAIL_LEFT + RAIL_PITCH * hour, 0));
+    list.push(Shape::Space(RAIL));
+    let shown = 12 - open..12 + open;
+    for cell in shown.clone() {
+        let color = chrome::shade(chrome::GRAY, RAIL_LEVEL);
+        list.fill(across(RAIL_CELL, cell), color);
+    }
+    if let Some(hour) = hour.filter(|hour| shown.contains(hour)) {
+        list.fill(across(RAIL_MARKER, hour), chrome::LIME);
+        list.fill(across(RAIL_HOLE, hour), chrome::BLACK);
+    }
+}
+
+/// Draws the scatter at `level`, clear of `clear`.
+pub(super) fn draw_scatter<D: CoverageTarget<Color = Color>>(
+    level: u8,
+    clear: &[Rectangle],
+    target: &mut D,
+) -> Result<(), D::Error> {
+    scatter().draw_clear_of(&looks(level), clear, target)
 }
 
 fn scatter() -> Scatter {
@@ -714,7 +587,7 @@ fn scatter() -> Scatter {
 }
 
 /// Where the scatter's marks change with its level.
-fn changes() -> &'static Changes {
+pub(super) fn changes() -> &'static Changes {
     static KEPT: embassy_sync::once_lock::OnceLock<Changes> =
         embassy_sync::once_lock::OnceLock::new();
     Changes::kept(&KEPT, &scatter(), looks)
@@ -734,148 +607,18 @@ fn looks(bloom: u8) -> [Look; 2] {
     ]
 }
 
-fn withheld(digits: &str) -> bool {
-    digits.starts_with('-')
+/// `NO DATA` as the band sets it.
+pub(crate) fn no_data(color: Color) -> Text {
+    Text::new("NO DATA", Face::Title, 28, color)
+        .at(NO_DATA.x, NO_DATA.y)
+        .align(Align::Left)
+        .vertical(Vertical::Middle)
 }
 
-/// The style and pen for a pair of digits at `pen`, `size` px: Mono ExtraBold, or Bold for the dashes of a
-/// withheld time.
-fn placed_digits(
-    font: &FontdueRenderer<'static, Color>,
-    color: Color,
-    size: u32,
-    digits: &str,
-    pen: Point,
-) -> (FontdueRenderer<'static, Color>, Point) {
-    let face = if withheld(digits) {
-        MONO_BOLD
-    } else {
-        MONO_HEAVY
-    };
-    (style(font, color, size, face), pen)
-}
-
-fn hours(
-    font: &FontdueRenderer<'static, Color>,
-    digits: &str,
-) -> (FontdueRenderer<'static, Color>, Point) {
-    placed_digits(font, chrome::WHITE, DIGITS_PX, digits, HOURS)
-}
-
-fn minutes(
-    font: &FontdueRenderer<'static, Color>,
-    digits: &str,
-) -> (FontdueRenderer<'static, Color>, Point) {
-    placed_digits(font, chrome::BLACK, DIGITS_PX, digits, MINUTES)
-}
-
-fn seconds(
-    font: &FontdueRenderer<'static, Color>,
-    digits: &str,
-) -> (FontdueRenderer<'static, Color>, Point) {
-    placed_digits(font, chrome::BLACK, SECONDS_PX, digits, SECONDS)
-}
-
-fn label_style(font: &FontdueRenderer<'static, Color>) -> FontdueRenderer<'static, Color> {
-    style(font, chrome::BLACK, 18, MONO_HEAVY)
-}
-
-pub(crate) fn no_data_style(
-    font: &FontdueRenderer<'static, Color>,
-) -> FontdueRenderer<'static, Color> {
-    style(font, chrome::BLACK, 28, DISPLAY)
-}
-
-pub(crate) fn no_data_origin(font: &FontdueRenderer<'static, Color>) -> Point {
-    let ink = no_data_style(font).baseline_bounds("NO DATA", Point::zero());
-    let top = (NO_DATA_MIDDLE_TWICE - ink.size.height as i32) / 2;
-    Point::new(NO_DATA_LEFT - ink.top_left.x, top - ink.top_left.y)
-}
-
-pub fn draw<D>(
-    view: &ClockView,
-    supply: Option<Battery>,
-    accents: Accents,
-    font: &FontdueRenderer<'static, Color>,
-    target: &mut D,
-) -> Result<(), D::Error>
-where
-    D: CoverageTarget<Color = Color>,
-{
-    let parts = parts(&(*view, supply, accents), font);
-    if let Some(bloom) = parts.scatter {
-        scatter().draw_clear_of(&looks(bloom), &parts.clear(), target)?;
-    }
-    if let Some(digits) = parts.hours.as_ref().filter(|_| target.visible(&HOURS_INK)) {
-        let field = &mut OnBackground::new(&mut *target, chrome::BLACK);
-        let (style, pen) = hours(font, digits);
-        draw_revealed(&style, digits, pen, parts.time.part(0, 2), field)?;
-    }
-    let (glyph, color, rows) = parts.icon;
-    if target.visible(&TILE.bounds()) {
-        TILE.draw(glyph, color, rows, target)?;
-    }
-
-    band().draw(target, parts.band)?;
-    {
-        let band = &mut OnBackground::new(&mut *target, parts.band);
-        let (label, reveal) = parts.label;
-        if band.visible(&LABEL_INK) {
-            draw_revealed(&label_style(font), label, LABEL, reveal, band)?;
-        }
-        match &parts.minutes {
-            Some(digits) if band.visible(&MINUTES_INK) => {
-                let (style, pen) = minutes(font, digits);
-                draw_revealed(&style, digits, pen, parts.time.part(2, 2), band)?;
-            }
-            Some(_) => {}
-            None if band.visible(&NO_DATA_INK) => {
-                no_data_style(font).draw_on_baseline("NO DATA", no_data_origin(font), band)?;
-            }
-            None => {}
-        }
-        if let Some(digits) = parts
-            .seconds
-            .as_ref()
-            .filter(|_| band.visible(&SECONDS_INK))
-        {
-            let (style, pen) = seconds(font, digits);
-            draw_revealed(&style, digits, pen, parts.time.part(4, 2), band)?;
-        }
-        if let Some(lines) = parts
-            .band_lines
-            .as_ref()
-            .filter(|_| band.visible(&BAND_LINES_INK))
-        {
-            let style = band_line_style(font);
-            for ((text, reveal), baseline) in lines.iter().zip(BAND_LINES) {
-                draw_revealed(&style, text, band_line_pen(baseline), *reveal, band)?;
-            }
-        }
-    }
-    if target.visible(&WELL) {
-        draw_gauge(parts.gauge, target)?;
-    }
-    for (tokens, reveal, bounds) in &parts.lines {
-        if target.visible(bounds) {
-            tokens.draw(
-                font,
-                *reveal,
-                &mut OnBackground::new(&mut *target, chrome::BLACK),
-            )?;
-        }
-    }
-    if let Some((hour, open)) = parts.rail.filter(|_| target.visible(&RAIL)) {
-        draw_rail(hour, open, target)?;
-    }
-    Ok(())
-}
-
-/// Draws `step` of the face building in, before [`build::WHOLE`].
+/// Draws `step` of the face building in, before [`build::WHOLE`], whole in `list`.
 pub fn draw_building<D>(
-    view: &ClockView,
-    supply: Option<Battery>,
-    accents: Accents,
+    (view, icon_rows): (&ClockView, u8),
+    list: &List,
     step: u32,
     font: &FontdueRenderer<'static, Color>,
     target: &mut D,
@@ -883,13 +626,17 @@ pub fn draw_building<D>(
 where
     D: CoverageTarget<Color = Color>,
 {
-    let parts = parts(&(*view, supply, accents), font);
-    let hours = parts.hours.as_ref().map(|digits| hours(font, digits));
-    let (glyph, color, rows) = parts.icon;
-    let faint = chrome::shade(parts.band, BUILD_HAIR_LEVEL);
+    let big = Big::of(view);
+    let hours = big.hours.map(|hours| {
+        let style = hours.style(font);
+        let pen = hours.pen(&style);
+        (style, pen, hours.text)
+    });
+    let (glyph, color) = big.icon;
+    let faint = chrome::shade(big.band, BUILD_HAIR_LEVEL);
     if step >= build::BIG {
         super::screens::clear(target)?;
-        draw(view, supply, accents, font, target)?;
+        list.draw(font, target)?;
         for area in [
             Rectangle::new(Point::zero(), Size::new(466, BAND_ROWS.start as u32)),
             Rectangle::new(
@@ -899,19 +646,19 @@ where
         ] {
             build::cover(step, area, chrome::BLACK, target)?;
         }
-        build::cover(step, BUILD_SMALL, parts.band, target)?;
+        build::cover(step, BUILD_SMALL, big.band, target)?;
         // The hours and the icon are among the big parts, and the cells above went over them.
-        if let (Some((style, pen)), Some(digits)) = (hours, &parts.hours) {
-            style.draw_on_baseline(digits, pen, target)?;
+        if let Some((style, pen, digits)) = hours {
+            style.draw_on_baseline(&digits, pen, target)?;
         }
-        return TILE.draw(glyph, color, rows, target);
+        return TILE.draw(glyph, color, icon_rows, target);
     }
     super::screens::clear(target)?;
     if step == build::OUTLINE {
         build::draw_outline(&BAND_ROWS, faint, target)?;
-        if let (Some((mut style, pen)), Some(digits)) = (hours, &parts.hours) {
+        if let Some((mut style, pen, digits)) = hours {
             style.text_color = faint;
-            style.draw_hollow_on_baseline(digits, pen, 2, target)?;
+            style.draw_hollow_on_baseline(&digits, pen, 2, target)?;
         }
         return TILE.draw(glyph, faint, 0, target);
     }
@@ -920,20 +667,20 @@ where
         let above = Rectangle::new(Point::zero(), Size::new(466, BAND_ROWS.start as u32));
         let above = &mut Window::new(target, Point::zero(), above);
         let tall = &mut build::Tall::at(step, BUILD_MIDDLE, above);
-        if let (Some((mut style, pen)), Some(digits)) = (hours, &parts.hours) {
+        if let Some((mut style, pen, digits)) = hours {
             style.text_color = chrome::PURPLE;
-            style.draw_on_baseline(digits, pen, tall)?;
+            style.draw_on_baseline(&digits, pen, tall)?;
         }
-        TILE.draw(glyph, chrome::PURPLE, rows, tall)?;
+        TILE.draw(glyph, chrome::PURPLE, icon_rows, tall)?;
     }
     Ok(())
 }
 
 /// Draws `step` of the face taking over from `before`, the always-on face it wakes from, before
-/// [`rouse::WHOLE`].
+/// [`rouse::BIG`]. From there it [builds in](draw_building).
 pub fn draw_rousing<D>(
     before: &always_on::View,
-    (view, supply, accents): (&ClockView, Option<Battery>, Accents),
+    view: &ClockView,
     step: u32,
     font: &FontdueRenderer<'static, Color>,
     target: &mut D,
@@ -941,30 +688,22 @@ pub fn draw_rousing<D>(
 where
     D: CoverageTarget<Color = Color>,
 {
-    if step >= rouse::BIG {
-        let step = build::BIG + step - rouse::BIG;
-        return draw_building(view, supply, accents, step, font, target);
-    }
-    let parts = parts(&(*view, supply, accents), font);
+    let big = Big::of(view);
     super::screens::clear(target)?;
     if step >= rouse::BAND {
-        let (glyph, _, _) = parts.icon;
-        let faint = chrome::shade(parts.band, BUILD_HAIR_LEVEL);
+        let (glyph, _) = big.icon;
+        let faint = chrome::shade(big.band, BUILD_HAIR_LEVEL);
         TILE.draw(glyph, faint, 0, target)?;
-        band().draw(target, parts.band)?;
-        if let Some(digits) = &parts.hours {
-            let (style, pen) = hours(font, digits);
-            style.draw_on_baseline(digits, pen, target)?;
-        }
-        if let Some(digits) = &parts.minutes {
-            let (style, pen) = minutes(font, digits);
-            style.draw_on_baseline(digits, pen, target)?;
+        draw_across(BAND_ROWS, big.band, target)?;
+        for digits in [big.hours, big.minutes].into_iter().flatten() {
+            let style = digits.style(font);
+            style.draw_on_baseline(&digits.text, digits.pen(&style), target)?;
         }
         return Ok(());
     }
     always_on::draw_time(before, chrome::WHITE, font, target)?;
     let pieces = rouse::pieces(step, &always_on::blocks(before), &BAND_ROWS);
-    rouse::fill(&pieces, parts.band, target)?;
+    rouse::fill(&pieces, big.band, target)?;
     // The digits are knocked out of what has closed over them.
     for piece in &pieces {
         let piece = &mut Window::new(&mut *target, Point::zero(), *piece);
@@ -973,255 +712,44 @@ where
     Ok(())
 }
 
-fn band_line_style(font: &FontdueRenderer<'static, Color>) -> FontdueRenderer<'static, Color> {
-    style(font, chrome::BLACK, 16, SANS)
-}
-
-fn band_line_pen(baseline: i32) -> Point {
-    Point::new(BAND_LINE_LEFT, baseline)
-}
-
-fn draw_gauge<D: CoverageTarget<Color = Color>>(
-    gauge: Gauge,
-    target: &mut D,
-) -> Result<(), D::Error> {
-    target.fill_solid(&WELL, chrome::BLACK)?;
-    let (left, top) = (FILL.top_left.x, FILL.top_left.y);
-    if gauge.hatched {
-        draw_hatch(gauge.color, &mut OnBackground::new(target, chrome::BLACK));
-        return Ok(());
-    }
-    let columns = |from: u32, width: u32, rows: core::ops::Range<u32>| {
+/// The gauge's fill in `color` for a battery at `charge`, as far as `accents` have it, or the hatch
+/// where the level is not known. A fault of the clock's keeps the charging slices still.
+fn gauge(color: Color, charge: Option<u8>, moves: bool, accents: &Accents, list: &mut List) {
+    let Some(charge) = charge else {
+        return list.push(Shape::Hatch(FILL, color));
+    };
+    let columns = |from: u32, to: u32| {
         Rectangle::new(
-            Point::new(left + from as i32, top + rows.start as i32),
-            Size::new(width, rows.len() as u32),
+            FILL.top_left + Point::new(from as i32, 0),
+            Size::new(to.saturating_sub(from), FILL.size.height),
         )
     };
+    let whole = FILL.size.width as f32 * f32::from(charge) / 100.0;
+    let length = (libm::roundf(whole * out_back(accents.battery)) as u32).min(FILL.size.width);
     // The slices lie over a solid layer centred on the fill, `exposed` columns narrower than it.
-    let solid = gauge.length - gauge.exposed;
-    let (cover_from, cover_to) = (gauge.exposed / 2, gauge.exposed / 2 + solid);
-    let rows = 0..FILL.size.height;
-    target.fill_solid(&columns(cover_from, solid, rows.clone()), gauge.color)?;
-    if gauge.exposed > 0 {
-        for mark in charging::marks(gauge.length, gauge.phase) {
-            let right = mark.left + mark.width;
-            for (from, to) in [
-                (mark.left, right.min(cover_from)),
-                (mark.left.max(cover_to), right),
-            ] {
-                if to > from {
-                    target.fill_solid(&columns(from, to - from, rows.clone()), gauge.color)?;
-                }
+    let exposed = libm::roundf(length as f32 * f32::from(accents.exposed) / 255.0) as u32;
+    let (from, to) = (exposed / 2, length - exposed.div_ceil(2));
+    list.fill(columns(from, to), color);
+    if exposed == 0 {
+        return;
+    }
+    for mark in charging::marks(length, if moves { accents.bands } else { charging::OPEN }) {
+        let right = mark.left + mark.width;
+        for (from, to) in [(mark.left, right.min(from)), (mark.left.max(to), right)] {
+            if to > from {
+                list.fill(columns(from, to), color);
             }
         }
-    }
-    Ok(())
-}
-
-/// The hatch across the whole fill, its stripes' edges antialiased.
-fn draw_hatch<D: CoverageTarget<Color = Color>>(color: Color, target: &mut D) {
-    // How much of a pixel lies where x + y, from its corner, is below `c`.
-    let below = |c: f32| match c {
-        ..0.0 => 0.0,
-        ..1.0 => c * c / 2.0,
-        ..2.0 => 1.0 - (2.0 - c) * (2.0 - c) / 2.0,
-        _ => 1.0,
-    };
-    let mut coverage = [0u8; FILL.size.width as usize];
-    for row in 0..FILL.size.height as i32 {
-        for (column, cover) in coverage.iter_mut().enumerate() {
-            let along =
-                (FILL.top_left.x + column as i32 + row - HATCH_START).rem_euclid(HATCH_PITCH);
-            let lit = below((HATCH_BAND - along) as f32) - below(-along as f32)
-                + below((HATCH_PITCH + HATCH_BAND - along) as f32)
-                - below((HATCH_PITCH - along) as f32);
-            *cover = libm::roundf(lit * 255.0) as u8;
-        }
-        target.blend_row(FILL.top_left.x, FILL.top_left.y + row, &coverage, color);
-    }
-}
-
-/// Draws the rail's middle `open` cells each side, and the marker once its cell shows.
-fn draw_rail<D: CoverageTarget<Color = Color>>(
-    hour: Option<u8>,
-    open: u8,
-    target: &mut D,
-) -> Result<(), D::Error> {
-    let cell = chrome::shade(chrome::GRAY, RAIL_LEVEL);
-    let shown = 12 - i32::from(open)..12 + i32::from(open);
-    for h in shown.clone() {
-        target.fill_solid(
-            &RAIL_CELL.translate(Point::new(RAIL_LEFT + RAIL_PITCH * h, 0)),
-            cell,
-        )?;
-    }
-    if let Some(hour) = hour.filter(|&hour| shown.contains(&i32::from(hour))) {
-        let x = RAIL_LEFT + RAIL_PITCH * i32::from(hour);
-        target.fill_solid(&RAIL_MARKER.translate(Point::new(x, 0)), chrome::LIME)?;
-        target.fill_solid(&RAIL_HOLE.translate(Point::new(x, 0)), chrome::BLACK)?;
-    }
-    Ok(())
-}
-
-type Place = fn(&FontdueRenderer<'static, Color>, &str) -> (FontdueRenderer<'static, Color>, Point);
-
-/// Marks what changed in a pair of digits: each changed glyph on a tick, or every cell either
-/// shows while its reveal moves or it changes face.
-fn digit_damage(
-    font: &FontdueRenderer<'static, Color>,
-    place: Place,
-    (old, old_reveal): (&Option<String<2>>, Reveal),
-    (new, new_reveal): (&Option<String<2>>, Reveal),
-    damage: &mut chrome::Dirty,
-) {
-    if old == new && old_reveal == new_reveal {
-        return;
-    }
-    if let (Some(old), Some(new)) = (old, new)
-        && old_reveal == new_reveal
-        && withheld(old) == withheld(new)
-    {
-        let (style, pen) = place(font, old);
-        style.glyph_damage((old, pen), (new, pen), damage);
-        return;
-    }
-    for digits in [old, new].into_iter().flatten() {
-        let (style, pen) = place(font, digits);
-        damage.add(revealed_bounds(&style, digits, pen));
-    }
-}
-
-/// The scatter's level: its bloom eased in, times its breath.
-fn scatter_level(accents: &Accents) -> u8 {
-    level(in_quad(accents.scatter) * unit(accents.breath))
-}
-
-/// What the clock face draws from: the clock, the supply and the accents.
-pub type Face = (ClockView, Option<Battery>, Accents);
-
-/// The parts for `face`, from the last two worked out if it is one of them: a step works out the
-/// face before and after for its damage, and the draw after it the same face again. One that
-/// differs from `face` only in its breath lends its parts but the scatter's level, which is all
-/// the breath moves, so a breath at rest lays no text out.
-fn parts(face: &Face, font: &FontdueRenderer<'static, Color>) -> Parts {
-    use embassy_sync::blocking_mutex::{Mutex, raw::CriticalSectionRawMutex};
-    static RECENT: Mutex<
-        CriticalSectionRawMutex,
-        core::cell::RefCell<heapless::Deque<(Face, Parts), 2>>,
-    > = Mutex::new(core::cell::RefCell::new(heapless::Deque::new()));
-    let breathed = |seen: &Face| {
-        let accents = Accents {
-            breath: face.2.breath,
-            ..seen.2
-        };
-        (seen.0, seen.1, accents) == *face
-    };
-    let found = RECENT.lock(|recent| {
-        let recent = recent.borrow();
-        let found = recent.iter().find(|(seen, _)| seen == face);
-        found
-            .or_else(|| recent.iter().find(|(seen, _)| breathed(seen)))
-            .map(|(seen, parts)| (seen == face, parts.clone()))
-    });
-    let parts = match found {
-        Some((true, parts)) => return parts,
-        Some((false, mut parts)) => {
-            parts.scatter = parts.scatter.map(|_| scatter_level(&face.2));
-            debug_assert_eq!(parts, Parts::of(&face.0, face.1, face.2, font));
-            parts
-        }
-        None => Parts::of(&face.0, face.1, face.2, font),
-    };
-    RECENT.lock(|recent| {
-        let mut recent = recent.borrow_mut();
-        if recent.is_full() {
-            recent.pop_front();
-        }
-        _ = recent.push_back((*face, parts.clone()));
-    });
-    parts
-}
-
-/// Marks in `damage` every pixel that differs between the face drawn for `before` and for
-/// `after`.
-pub fn damage(
-    before: &Face,
-    after: &Face,
-    font: &FontdueRenderer<'static, Color>,
-    damage: &mut chrome::Dirty,
-) {
-    if before == after {
-        return;
-    }
-    let old = parts(before, font);
-    let new = parts(after, font);
-    if old == new {
-        return;
-    }
-    if old.band != new.band {
-        damage.add(BAND);
-    }
-    digit_damage(
-        font,
-        hours,
-        (&old.hours, old.time.part(0, 2)),
-        (&new.hours, new.time.part(0, 2)),
-        damage,
-    );
-    damage.add(TILE.changed(old.icon, new.icon));
-    if old.label != new.label {
-        for (label, _) in [old.label, new.label] {
-            damage.add(revealed_bounds(&label_style(font), label, LABEL));
-        }
-    }
-    if old.minutes.is_none() != new.minutes.is_none() {
-        damage.add(MINUTES_INK);
-        damage.add(NO_DATA_INK);
-    }
-    digit_damage(
-        font,
-        minutes,
-        (&old.minutes, old.time.part(2, 2)),
-        (&new.minutes, new.time.part(2, 2)),
-        damage,
-    );
-    digit_damage(
-        font,
-        seconds,
-        (&old.seconds, old.time.part(4, 2)),
-        (&new.seconds, new.time.part(4, 2)),
-        damage,
-    );
-    if old.band_lines != new.band_lines {
-        let style = band_line_style(font);
-        for lines in [&old.band_lines, &new.band_lines].into_iter().flatten() {
-            for ((text, _), baseline) in lines.iter().zip(BAND_LINES) {
-                damage.add(revealed_bounds(&style, text, band_line_pen(baseline)));
-            }
-        }
-    }
-    if old.gauge != new.gauge {
-        damage.add(FILL);
-    }
-    if old.lines != new.lines {
-        for (_, _, bounds) in old.lines.iter().chain(&new.lines) {
-            damage.add(*bounds);
-        }
-    }
-    if old.rail != new.rail {
-        damage.add(RAIL);
-    }
-    let (old_clear, new_clear) = (old.clear(), new.clear());
-    let (was, is) = (old.scatter.unwrap_or(0), new.scatter.unwrap_or(0));
-    if (was, &old_clear) != (is, &new_clear) {
-        changes().damage((was, &old_clear), (is, &new_clear), damage);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::clock::{ClockState, ZoneState};
+    use crate::ui::{
+        clock::{ClockState, ZoneState},
+        group::layout::Item,
+    };
 
     /// The view after reading a clock in `zone`, from `before`.
     fn read(before: ClockView, stopped: bool, readable: bool, zone: &str) -> ClockView {
@@ -1268,98 +796,114 @@ mod tests {
         }
     }
 
-    fn inside(outer: Rectangle, inner: Rectangle) -> bool {
-        inner.is_zero_sized() || outer.intersection(&inner) == inner
-    }
-
-    #[test]
-    fn each_line_stays_in_its_region() {
-        let font = FontdueRenderer::new(
+    fn font() -> FontdueRenderer<'static, Color> {
+        FontdueRenderer::new(
             chrome::FontdueRendererCtx::new_rc(),
             20,
             chrome::WHITE,
             chrome::FONTS,
-        );
-        const DIGITS: &str = "0123456789-";
-        const TEXT: &str = "0123456789-+:ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-        // Each character repeated to the line's longest, since the digits and label are set in
-        // monospaced faces.
-        let check =
-            |name: &str,
-             region: Rectangle,
-             chars: &str,
-             len: usize,
-             place: &dyn Fn(&str) -> (FontdueRenderer<'static, Color>, Point)| {
-                for c in chars.chars() {
-                    let text: String<32> = core::iter::repeat_n(c, len).collect();
-                    let (style, pen) = place(&text);
-                    let bounds = revealed_bounds(&style, &text, pen);
-                    assert!(
-                        inside(region, bounds),
-                        "{name} {text:?} at {bounds:?} leaves {region:?}"
-                    );
-                }
-            };
-        check("hours", HOURS_INK, DIGITS, 2, &|text| hours(&font, text));
-        check("minutes", MINUTES_INK, DIGITS, 2, &|text| {
-            minutes(&font, text)
-        });
-        check("seconds", SECONDS_INK, DIGITS, 2, &|text| {
-            seconds(&font, text)
-        });
-        let longest = [
-            Mode::NoData,
-            Mode::Stopped,
-            Mode::NoZone,
-            Mode::Local { gnss: true },
-        ]
-        .map(|mode| mode.label().len())
-        .into_iter()
-        .max()
-        .unwrap();
-        check("label", LABEL_INK, TEXT, longest, &|_| {
-            (label_style(&font), LABEL)
-        });
-        // Sans is proportional, so the band lines are checked with every value they can hold.
-        let band_line = band_line_style(&font);
-        let mut lines: std::vec::Vec<std::string::String> =
-            ["UTC --:--", "BAT --", "USB"].map(Into::into).to_vec();
-        for d in '0'..='9' {
-            lines.push(format!("UTC {d}{d}:{d}{d}"));
-            lines.push(format!("BAT {d}{d}% CHG"));
+        )
+    }
+
+    /// The face as it starts to reveal, when each text is one item that covers all it will.
+    fn revealing(view: &ClockView, supply: Option<Battery>) -> List {
+        let mut list = List::default();
+        let accents = Accents {
+            time: 0,
+            ..Accents::FULL
+        };
+        super::view(view, supply, accents, &font(), &mut list);
+        list
+    }
+
+    #[test]
+    fn the_scatter_leaves_the_hours_their_room() {
+        let font = font();
+        let pairs = (0..10).map(|digit| Some(11 * digit)).chain([None]);
+        for hours in pairs.map(|pair| digits(pair, DIGITS_PX, chrome::WHITE, HOURS)) {
+            let bounds = hours.clone().reveal(Reveal::of(0, 2)).bounds(&font);
+            assert_eq!(HOURS_INK.intersection(&bounds), bounds, "{}", hours.text);
         }
-        lines.push("BAT 100% CHG".into());
-        for text in &lines {
-            for baseline in BAND_LINES {
-                let bounds = revealed_bounds(&band_line, text, band_line_pen(baseline));
-                assert!(
-                    inside(BAND_LINES_INK, bounds),
-                    "band line {text:?} at {bounds:?} leaves {BAND_LINES_INK:?}"
-                );
+    }
+
+    #[test]
+    fn nothing_on_the_band_meets_anything_else_there() {
+        let font = font();
+        let mut faces = std::vec![
+            (view(false, false, "Europe/Dublin"), None),
+            (view(true, true, "Europe/Dublin"), None),
+            (view(false, true, ""), None),
+        ];
+        for value in 0..60 {
+            let time = DateTime {
+                hour: value % 24,
+                minute: value,
+                second: value,
+                ..DateTime::default()
+            };
+            let mut clock = view(false, true, "UTC").clock();
+            clock.utc = Some(time.to_unix());
+            let zone = view(false, true, "UTC").zone();
+            let battery = Battery {
+                present: true,
+                percent: 41 + value,
+                charging: true,
+                ..Battery::default()
+            };
+            faces.push((ClockView::default().read(clock, zone), Some(battery)));
+        }
+        for (view, supply) in faces {
+            let list = revealing(&view, supply);
+            let over_band = |item: &Item| match &item.shape {
+                Shape::Text(text) if text.on != chrome::BLACK => Some(text.bounds(&font)),
+                _ => None,
+            };
+            let mut parts: std::vec::Vec<_> = list.items().iter().filter_map(over_band).collect();
+            parts.push(WELL);
+            for (index, part) in parts.iter().enumerate() {
+                let end = part.bottom_right().unwrap();
+                assert!(part.top_left.y >= BAND_ROWS.start && end.y < BAND_ROWS.end);
+                for corner in [part.top_left, end] {
+                    let d = corner - chrome::CENTER;
+                    assert!(d.x * d.x + d.y * d.y < 226 * 226, "{part:?}");
+                }
+                for other in &parts[..index] {
+                    let meet = part.intersection(other);
+                    assert!(meet.is_zero_sized(), "{part:?} meets {other:?}");
+                }
             }
         }
-        let no_data = no_data_style(&font).baseline_bounds("NO DATA", no_data_origin(&font));
-        assert!(inside(NO_DATA_INK, no_data), "NO DATA at {no_data:?}");
-        // The band lines stop above the well and short of the seconds, and the well stays in
-        // the band.
-        assert!(BAND_LINES_INK.bottom_right().unwrap().y < WELL.top_left.y);
-        assert!(BAND_LINES_INK.bottom_right().unwrap().x < SECONDS_INK.top_left.x);
-        assert!(SECONDS_INK.bottom_right().unwrap().y < WELL.top_left.y);
-        let corner = WELL.bottom_right().unwrap() - CENTER;
-        assert!(corner.x * corner.x + corner.y * corner.y < 226 * 226);
-        assert!(WELL.bottom_right().unwrap().y < BAND_ROWS.end);
+    }
+
+    #[test]
+    fn no_data_stands_where_the_digits_do() {
+        let font = font();
+        let ink = |text: Text| {
+            let style = text.style(&font);
+            style.baseline_bounds(&text.text, text.pen(&style))
+        };
+        let word = ink(no_data(chrome::BLACK));
+        let pair = |digit: u8| ink(digits(Some(11 * digit), DIGITS_PX, chrome::BLACK, MINUTES));
+        let left = word.top_left.x;
+        assert!(
+            (0..10).any(|digit| pair(digit).top_left.x <= left),
+            "{word:?}"
+        );
+        assert!(
+            (0..10).any(|digit| pair(digit).top_left.x >= left),
+            "{word:?}"
+        );
+        let digits = pair(8);
+        let above = word.top_left.y - digits.top_left.y;
+        let below = digits.bottom_right().unwrap().y - word.bottom_right().unwrap().y;
+        assert!(above.abs_diff(below) <= 1, "{word:?} {digits:?}");
     }
 
     #[test]
     fn the_token_lines_stay_inside_the_glass() {
-        let font = FontdueRenderer::new(
-            chrome::FontdueRendererCtx::new_rc(),
-            20,
-            chrome::WHITE,
-            chrome::FONTS,
-        );
+        let font = font();
         let widest = [
-            Tokens::new(
+            (
                 chrome::LIME,
                 0,
                 &[
@@ -1369,15 +913,16 @@ mod tests {
                     ("  [", false),
                     ("MANUAL", true),
                     ("]", false),
-                ],
+                ][..],
             ),
-            Tokens::new(chrome::GRAY, 1, &[("ART -03:00", false)]),
-            Tokens::new(
+            (chrome::GRAY, 1, &[("ART -03:00", false)]),
+            (
                 chrome::GRAY,
                 2,
                 &[("// AMERICA/ARGENTINA/BUENOS_AIRES", false)],
             ),
-        ];
+        ]
+        .map(|(color, row, runs)| Tokens::new(runs, LINE_SIZES[row], color, LINE_TOPS[row]));
         for tokens in widest {
             let bounds = tokens.bounds(&font);
             for corner in [
@@ -1385,7 +930,7 @@ mod tests {
                 bounds.bottom_right().unwrap(),
                 Point::new(bounds.top_left.x, bounds.bottom_right().unwrap().y),
             ] {
-                let d = corner - CENTER;
+                let d = corner - chrome::CENTER;
                 assert!(
                     d.x * d.x + d.y * d.y < 228 * 228,
                     "{:?} at {bounds:?}",
@@ -1405,20 +950,12 @@ mod tests {
 
     #[test]
     fn the_scatter_damages_what_differs_between_two_levels() {
-        let font = FontdueRenderer::new(
-            chrome::FontdueRendererCtx::new_rc(),
-            20,
-            chrome::WHITE,
-            chrome::FONTS,
-        );
-        let clear = Parts::of(
-            &view(false, true, "Europe/Dublin"),
-            None,
-            Accents::FULL,
-            &font,
-        )
-        .clear();
-
+        let font = font();
+        let mut list = List::default();
+        let view = view(false, true, "Europe/Dublin");
+        super::view(&view, None, Accents::FULL, &font, &mut list);
+        list.damage(&font, &mut chrome::Dirty::new());
+        let clear = list.clears();
         let moved: heapless::Vec<_, 8> = clear
             .iter()
             .map(|area| area.translate(Point::new(3, 37)))

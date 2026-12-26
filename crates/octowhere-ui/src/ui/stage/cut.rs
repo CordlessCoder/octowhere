@@ -425,8 +425,8 @@ impl Stage {
         self.fading = true;
     }
 
-    /// Draws the step of the sequence running, if one is. Returns whether it did.
-    pub(super) fn draw_cut<D>(&self, target: &mut D) -> bool
+    /// Draws the step of the sequence running, if one is, or returns `None`.
+    pub(super) fn draw_cut<D>(&self, target: &mut D) -> Option<()>
     where
         D: CoverageTarget<Color = Color>,
         D::Error: core::fmt::Debug,
@@ -437,19 +437,11 @@ impl Stage {
             ..
         }) = self.cut
         else {
-            return false;
+            return None;
         };
         match kind {
             Kind::Build => {
-                clock_screen::draw_building(
-                    &self.peripherals.clock,
-                    self.peripherals.battery,
-                    self.clock_accents,
-                    step,
-                    &self.renderer,
-                    target,
-                )
-                .expect("drawing the clock building in failed");
+                self.draw_building(step, target)?;
                 if step >= build::BIG {
                     self.draw_overlay(target);
                 }
@@ -503,9 +495,7 @@ impl Stage {
                 }
             }
             Kind::Rouse | Kind::RouseCompass => {
-                let Some(before) = &self.roused else {
-                    return false;
-                };
+                let before = self.roused.as_ref()?;
                 if let Kind::RouseCompass = kind {
                     compass_screen::draw_rousing(
                         before,
@@ -515,14 +505,13 @@ impl Stage {
                         &self.renderer,
                         target,
                     )
+                } else if step >= rouse::BIG {
+                    self.draw_building(build::BIG + step - rouse::BIG, target)?;
+                    Ok(())
                 } else {
                     clock_screen::draw_rousing(
                         before,
-                        (
-                            &self.peripherals.clock,
-                            self.peripherals.battery,
-                            self.clock_accents,
-                        ),
+                        &self.peripherals.clock,
                         step,
                         &self.renderer,
                         target,
@@ -554,9 +543,7 @@ impl Stage {
                 }
             }
             Kind::Rest { from } => {
-                let Some(after) = &self.drawn_always_on else {
-                    return false;
-                };
+                let after = self.drawn_always_on.as_ref()?;
                 self.draw_resting(from, after, step, target);
             }
             Kind::Code => {
@@ -565,7 +552,24 @@ impl Stage {
                     .expect("drawing the code landing failed");
             }
         }
-        true
+        Some(())
+    }
+
+    /// Draws `step` of the clock face building in.
+    fn draw_building<D>(&self, step: u32, target: &mut D) -> Option<()>
+    where
+        D: CoverageTarget<Color = Color>,
+        D::Error: core::fmt::Debug,
+    {
+        clock_screen::draw_building(
+            (&self.peripherals.clock, self.clock_accents.icon_rows),
+            self.list(Surface::Face(Screen::Clock))?,
+            step,
+            &self.renderer,
+            target,
+        )
+        .expect("drawing the clock building in failed");
+        Some(())
     }
 
     /// Draws `step` of the way from `from` to `after`, the always-on face.
@@ -577,11 +581,7 @@ impl Stage {
         match from {
             Surface::Face(Screen::Clock) => clock_screen::draw_rousing(
                 after,
-                (
-                    &self.peripherals.clock,
-                    self.peripherals.battery,
-                    clock_screen::Accents::FULL,
-                ),
+                &self.peripherals.clock,
                 rouse::BAND - step,
                 &self.renderer,
                 target,

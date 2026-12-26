@@ -107,53 +107,21 @@ pub fn disc_rows<D: CoverageTarget>(
     Ok(())
 }
 
-/// [`disc_rows`] with each row worked out once, for a band drawn every frame.
-pub struct DiscRows {
-    center: Point,
-    top: i32,
-    rows: Vec<Option<DiscRow>>,
-}
-
-impl DiscRows {
-    #[must_use]
-    pub fn new(rows: core::ops::Range<i32>, center: Point, radius: f32) -> Self {
-        Self {
-            center,
-            top: rows.start,
-            rows: rows.map(|y| disc_row(y, center, radius)).collect(),
-        }
+/// The largest box rows `rows` of the disc all fill solidly.
+#[must_use]
+pub fn disc_solid(rows: core::ops::Range<i32>, center: Point, radius: f32) -> Rectangle {
+    // The rows narrow away from the centre, so one of the ends is the narrowest.
+    let inner = [rows.start, rows.end - 1]
+        .map(|y| disc_row(y, center, radius).map_or(-1, |(i, _)| i))
+        .into_iter()
+        .fold(i32::MAX, i32::min);
+    if inner < 0 {
+        return Rectangle::zero();
     }
-
-    pub fn draw<D: CoverageTarget>(&self, target: &mut D, color: D::Color) -> Result<(), D::Error> {
-        let rows = self.top..self.top + self.rows.len() as i32;
-        for y in bounded_rows(target, rows) {
-            if !row_visible(target, y) {
-                continue;
-            }
-            if let Some(row) = &self.rows[(y - self.top) as usize] {
-                draw_disc_row(target, y, self.center, row, color)?;
-            }
-        }
-        Ok(())
-    }
-
-    /// The largest rectangle every row fills solidly, which nothing under the band shows through.
-    #[must_use]
-    pub fn solid(&self) -> Rectangle {
-        let inner = self
-            .rows
-            .iter()
-            .map(|row| row.as_ref().map_or(-1, |(i, _)| *i))
-            .min()
-            .unwrap_or(-1);
-        if inner < 0 {
-            return Rectangle::zero();
-        }
-        Rectangle::with_corners(
-            Point::new(self.center.x - 1 - inner, self.top),
-            Point::new(self.center.x + inner, self.top + self.rows.len() as i32 - 1),
-        )
-    }
+    Rectangle::with_corners(
+        Point::new(center.x - 1 - inner, rows.start),
+        Point::new(center.x + inner, rows.end - 1),
+    )
 }
 
 /// Fills the polygon through `corners`, then draws it turned by each number of quarters

@@ -17,8 +17,9 @@ use octowhere_motion::trig;
 use super::super::{
     backdrop::{self, Backdrop},
     gesture::Micros,
-    icon::Glyph,
-    stroke,
+    icon::{Glyph, Tile},
+    reveal::{Reveal, draw_revealed, revealed_bounds},
+    shift, smooth, stroke,
     text::{self, style},
 };
 use crate::chrome::{
@@ -77,6 +78,8 @@ pub enum Vertical {
     Cap,
     /// Ink centred on `y`.
     Middle,
+    /// The baseline is on `y`.
+    Baseline,
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -91,6 +94,7 @@ pub struct Text {
     pub vertical: Vertical,
     /// The colour under the text, which its edges blend with.
     pub on: Color,
+    pub reveal: Reveal,
 }
 
 impl Text {
@@ -107,6 +111,7 @@ impl Text {
             align: Align::Centre,
             vertical: Vertical::Top,
             on: chrome::BLACK,
+            reveal: Reveal::WHOLE,
         }
     }
 
@@ -134,6 +139,12 @@ impl Text {
         self
     }
 
+    #[must_use]
+    pub fn reveal(mut self, reveal: Reveal) -> Self {
+        self.reveal = reveal;
+        self
+    }
+
     pub fn style(&self, font: &FontdueRenderer<'static, Color>) -> FontdueRenderer<'static, Color> {
         style(font, self.color, u32::from(self.size), self.face.index())
     }
@@ -150,8 +161,21 @@ impl Text {
             Vertical::Top => text::baseline_for_ink_top(style, &self.text, y),
             Vertical::Cap => y + text::cap(style),
             Vertical::Middle => text::baseline_for_ink_middle(style, &self.text, y as f32),
+            Vertical::Baseline => y,
         };
         Point::new(x, baseline)
+    }
+
+    /// Everything it covers, at any stage of its reveal.
+    #[must_use]
+    pub fn bounds(&self, font: &FontdueRenderer<'static, Color>) -> Rectangle {
+        let style = self.style(font);
+        let pen = self.pen(&style);
+        if self.reveal == Reveal::WHOLE {
+            style.baseline_bounds(&self.text, pen).offset(1)
+        } else {
+            revealed_bounds(&style, &self.text, pen)
+        }
     }
 
     pub fn draw<D: CoverageTarget<Color = Color>>(
@@ -161,18 +185,105 @@ impl Text {
     ) -> Result<(), D::Error> {
         let style = self.style(font);
         let pen = self.pen(&style);
-        style.draw_on_baseline(&self.text, pen, &mut OnBackground::new(target, self.on))
+        let target = &mut OnBackground::new(target, self.on);
+        draw_revealed(&style, &self.text, pen, self.reveal, target)
+    }
+}
+
+/// A line of runs in Mono or Mono Bold, centred by its pen's travel as one, its capitals' tops on
+/// `top`.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct Tokens {
+    pub text: Line,
+    /// Where each run ends in `text`, and whether it is Bold.
+    pub runs: Vec<(u8, bool), 6>,
+    pub size: u8,
+    pub color: Color,
+    pub top: i16,
+    pub reveal: Reveal,
+}
+
+impl Tokens {
+    #[must_use]
+    pub fn new(runs: &[(&str, bool)], size: u8, color: Color, top: i32) -> Self {
+        let mut tokens = Self {
+            text: Line::new(),
+            runs: Vec::new(),
+            size,
+            color,
+            top: top as i16,
+            reveal: Reveal::WHOLE,
+        };
+        for &(text, bold) in runs {
+            _ = tokens.text.push_str(text);
+            _ = tokens.runs.push((tokens.text.len() as u8, bold));
+        }
+        tokens
+    }
+
+    fn style(
+        &self,
+        font: &FontdueRenderer<'static, Color>,
+        bold: bool,
+    ) -> FontdueRenderer<'static, Color> {
+        let face = if bold { Face::Bold } else { Face::Mono };
+        style(font, self.color, u32::from(self.size), face.index())
+    }
+
+    /// Each run, where it starts in the line, and whether it is Bold.
+    fn each(&self) -> impl Iterator<Item = (&str, usize, bool)> + '_ {
+        let mut start = 0;
+        self.runs.iter().map(move |&(end, bold)| {
+            let from = core::mem::replace(&mut start, usize::from(end));
+            (&self.text[from..start], from, bold)
+        })
+    }
+
+    #[must_use]
+    pub fn width(&self, font: &FontdueRenderer<'static, Color>) -> f32 {
+        self.each()
+            .map(|(run, _, bold)| self.style(font, bold).advance(run))
+            .sum()
+    }
+
+    /// Each run, how much of it shows, its style and its pen.
+    fn placed<'t>(
+        &'t self,
+        font: &'t FontdueRenderer<'static, Color>,
+    ) -> impl Iterator<Item = (&'t str, Reveal, FontdueRenderer<'static, Color>, Point)> + 't {
+        let baseline = i32::from(self.top) + text::cap(&self.style(font, false));
+        let mut x = chrome::CENTER.x as f32 - self.width(font) / 2.0;
+        self.each().map(move |(run, from, bold)| {
+            let style = self.style(font, bold);
+            let pen = Point::new(libm::roundf(x) as i32, baseline);
+            x += style.advance(run);
+            (run, self.reveal.part(from, run.len()), style, pen)
+        })
+    }
+
+    #[must_use]
+    pub fn bounds(&self, font: &FontdueRenderer<'static, Color>) -> Rectangle {
+        self.placed(font)
+            .map(|(run, _, style, pen)| revealed_bounds(&style, run, pen))
+            .fold(Rectangle::zero(), chrome::union)
     }
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum Shape {
     Text(Text),
+    Tokens(Tokens),
     Fill(Rectangle, Color),
-    /// A one-pixel outline in the first colour around a fill in the second.
-    Boxed(Rectangle, Color, Color),
-    /// The status glyph in its frame, in a colour.
-    Glyph(Glyph, Color),
+    /// These rows of the glass, edge to edge.
+    Across(i16, i16, Color),
+    /// An outline in the first colour, this many pixels wide, around a fill in the second.
+    Boxed(Rectangle, u8, Color, Color),
+    /// A row of an icon's modules from its left end, each this wide: bit 4 the leftmost.
+    Modules(Point, u8, u8, Color),
+    /// Stripes at 45° across a box.
+    Hatch(Rectangle, Color),
+    /// Nothing: a box that a scatter behind the list keeps off.
+    Space(Rectangle),
     Path(Path),
     /// The polygon through a path's points, filled; its width is unused.
     Polygon(Path),
@@ -227,9 +338,15 @@ pub struct Item {
     pub clip: Option<Rectangle>,
 }
 
-/// The status glyph's frame, and where its modules start.
-const GLYPH: Rectangle = Rectangle::new(Point::new(342, 96), Size::new_equal(42));
-const GLYPH_MODULE: i32 = 6;
+/// Where the status glyph sits, in a frame one pixel wide.
+const GLYPH: Tile = Tile {
+    corner: Point::new(342, 96),
+    module: 6,
+    padding: 6,
+};
+/// The glass's edge, and past it by the pixel shift's reach so that what goes across meets the
+/// edge shifted.
+const ACROSS: f32 = (chrome::GLASS + shift::REACH) as f32;
 
 const ITEMS: usize = 128;
 
@@ -319,6 +436,24 @@ impl List {
         self.items == other.items && self.backdrop == other.backdrop && self.due == other.due
     }
 
+    /// The largest box an item paints solid, which a clear before the list can leave.
+    #[must_use]
+    pub fn painted(&self) -> Option<Rectangle> {
+        let solid = |(item, mark): (&Item, &Mark)| match item.shape {
+            Shape::Fill(..) | Shape::Boxed(..) => Some(mark.area()),
+            Shape::Across(top, bottom, _) if item.clip.is_none() => Some(smooth::disc_solid(
+                top.into()..bottom.into(),
+                chrome::CENTER,
+                ACROSS,
+            )),
+            _ => None,
+        };
+        let items = self.items.iter().zip(&self.marks);
+        items
+            .filter_map(solid)
+            .max_by_key(|area| area.size.width * area.size.height)
+    }
+
     /// The boxes the backdrop keeps clear of.
     pub(in crate::ui) fn clears(&self) -> Vec<Rectangle, CLEARS> {
         clears(&self.marks)
@@ -367,15 +502,31 @@ impl List {
 
     /// An outlined box over black.
     pub fn outline(&mut self, rect: Rectangle, color: Color) {
-        self.push(Shape::Boxed(rect, color, chrome::BLACK));
+        self.push(Shape::Boxed(rect, 1, color, chrome::BLACK));
     }
 
     pub fn boxed(&mut self, rect: Rectangle, outline: Color, fill: Color) {
-        self.push(Shape::Boxed(rect, outline, fill));
+        self.push(Shape::Boxed(rect, 1, outline, fill));
     }
 
+    /// The status glyph in its frame.
     pub fn glyph(&mut self, glyph: Glyph, color: Color) {
-        self.push(Shape::Glyph(glyph, color));
+        self.outline(GLYPH.bounds(), color);
+        self.modules(GLYPH, &glyph, color, 5);
+    }
+
+    /// An icon in its frame, with the first `rows` rows of its modules.
+    pub fn tile(&mut self, tile: Tile, glyph: &Glyph, color: Color, rows: u8) {
+        let frame = tile.frame() as u8;
+        self.push(Shape::Boxed(tile.bounds(), frame, color, chrome::BLACK));
+        self.modules(tile, glyph, color, rows);
+    }
+
+    fn modules(&mut self, tile: Tile, glyph: &Glyph, color: Color, rows: u8) {
+        for (row, &bits) in (0..rows).zip(glyph) {
+            let corner = tile.rows(row, row + 1).top_left;
+            self.push(Shape::Modules(corner, tile.module as u8, bits, color));
+        }
     }
 
     /// Straight segments through `points`, in quarter pixels, `width` quarter pixels wide.
@@ -418,6 +569,31 @@ impl List {
         self.push(Shape::Text(text));
     }
 
+    /// `text` with an item for each character, so that a change damages only the characters it
+    /// changes. While it reveals it is one item: its block ends where the whole text's pens do.
+    pub fn glyphs(&mut self, text: &Text, font: &FontdueRenderer<'static, Color>) {
+        if text.reveal.glyphs() < text.text.len() {
+            return self.text(text.clone());
+        }
+        let style = text.style(font);
+        let pen = text.pen(&style);
+        for (c, (_, offset, _)) in text.text.chars().zip(style.pens(&text.text)) {
+            let mut glyph = Line::new();
+            _ = glyph.push(c);
+            if c != ' ' {
+                self.text(Text {
+                    text: glyph,
+                    align: Align::Pen,
+                    vertical: Vertical::Baseline,
+                    reveal: Reveal::WHOLE,
+                    x: (pen.x + libm::roundf(offset) as i32) as i16,
+                    y: pen.y as i16,
+                    ..*text
+                });
+            }
+        }
+    }
+
     /// Keeps the first `count` items.
     pub fn truncate(&mut self, count: usize) {
         self.items.truncate(count);
@@ -428,11 +604,18 @@ impl List {
         for (index, item) in self.items.iter_mut().enumerate() {
             match &mut item.shape {
                 Shape::Text(text) => (text.color, text.on) = (chrome::BLACK, ground),
-                Shape::Boxed(_, outline, fill) => {
+                Shape::Tokens(tokens) => tokens.color = chrome::BLACK,
+                Shape::Boxed(_, _, outline, fill) => {
                     *outline = if index == 0 { ground } else { chrome::BLACK };
                     *fill = ground;
                 }
-                Shape::Fill(_, color) | Shape::Glyph(_, color) => *color = chrome::BLACK,
+                Shape::Fill(_, color)
+                | Shape::Across(.., color)
+                | Shape::Modules(.., color)
+                | Shape::Hatch(_, color) => {
+                    *color = chrome::BLACK;
+                }
+                Shape::Space(_) => {}
                 Shape::Path(path) | Shape::Polygon(path) => path.color = chrome::BLACK,
                 Shape::Arc(arc) => arc.color = chrome::BLACK,
                 Shape::Turned(turned) => turned.color = chrome::BLACK,
@@ -593,14 +776,22 @@ pub fn format(args: core::fmt::Arguments<'_>) -> Line {
 
 fn bounds(item: &Item, font: &FontdueRenderer<'static, Color>) -> Rectangle {
     let area = match &item.shape {
-        Shape::Text(text) => {
-            let style = text.style(font);
-            style
-                .baseline_bounds(&text.text, text.pen(&style))
-                .offset(1)
+        Shape::Text(text) => text.bounds(font),
+        Shape::Tokens(tokens) => tokens.bounds(font),
+        Shape::Fill(rect, _)
+        | Shape::Boxed(rect, ..)
+        | Shape::Hatch(rect, _)
+        | Shape::Space(rect) => *rect,
+        Shape::Across(top, bottom, _) => rect(
+            0,
+            i32::from(*top),
+            chrome::DISPLAY_SIZE.width as i32,
+            i32::from(*bottom),
+        ),
+        Shape::Modules(corner, module, ..) => {
+            let module = u32::from(*module);
+            Rectangle::new(*corner, Size::new(5 * module, module))
         }
-        Shape::Fill(rect, _) | Shape::Boxed(rect, ..) => *rect,
-        Shape::Glyph(..) => GLYPH,
         Shape::Path(path) | Shape::Polygon(path) => {
             stroke::path_bounds(&path.points, path.width).unwrap_or(Rectangle::zero())
         }
@@ -623,22 +814,38 @@ fn draw_shape<D: CoverageTarget<Color = Color>>(
 ) -> Result<(), D::Error> {
     match shape {
         Shape::Text(text) => text.draw(font, target),
-        Shape::Fill(rect, color) => target.fill_solid(rect, *color),
-        Shape::Boxed(rect, outline, fill) => draw_box(*rect, *outline, *fill, target),
-        Shape::Glyph(glyph, color) => {
-            draw_box(GLYPH, *color, chrome::BLACK, target)?;
-            let corner = GLYPH.top_left + Point::new_equal(GLYPH_MODULE);
-            for (row, bits) in glyph.iter().enumerate() {
-                for column in (0..5).filter(|column| bits & (0b10000 >> column) != 0) {
-                    let module = Rectangle::new(
-                        corner + Point::new(column * GLYPH_MODULE, row as i32 * GLYPH_MODULE),
-                        Size::new_equal(GLYPH_MODULE as u32),
-                    );
-                    target.fill_solid(&module, *color)?;
-                }
+        Shape::Tokens(tokens) => {
+            let target = &mut OnBackground::new(target, chrome::BLACK);
+            for (run, reveal, style, pen) in tokens.placed(font) {
+                draw_revealed(&style, run, pen, reveal, target)?;
             }
             Ok(())
         }
+        Shape::Fill(rect, color) => target.fill_solid(rect, *color),
+        Shape::Across(top, bottom, color) => {
+            draw_across((*top).into()..(*bottom).into(), *color, target)
+        }
+        Shape::Boxed(rect, width, outline, fill) => {
+            if outline == fill {
+                return target.fill_solid(rect, *fill);
+            }
+            target.fill_solid(rect, *outline)?;
+            target.fill_solid(&rect.offset(-i32::from(*width)), *fill)
+        }
+        Shape::Modules(corner, module, bits, color) => {
+            let module = i32::from(*module);
+            for column in (0..5).filter(|column| bits & (0b10000 >> column) != 0) {
+                let corner = *corner + Point::new(column * module, 0);
+                let area = Rectangle::new(corner, Size::new_equal(module as u32));
+                target.fill_solid(&area, *color)?;
+            }
+            Ok(())
+        }
+        Shape::Hatch(rect, color) => {
+            draw_hatch(*rect, *color, target);
+            Ok(())
+        }
+        Shape::Space(_) => Ok(()),
         Shape::Path(path) => {
             stroke::draw_path(&path.points, path.width, path.color, target);
             Ok(())
@@ -662,17 +869,30 @@ fn draw_shape<D: CoverageTarget<Color = Color>>(
     }
 }
 
-fn draw_box<D: CoverageTarget<Color = Color>>(
-    rect: Rectangle,
-    outline: Color,
-    fill: Color,
+/// Stripes 15 px of every 35 along a row, each a pixel further left a row down. Their edges run
+/// through pixels' corners, and so halve the pixels they cross.
+fn draw_hatch<D: CoverageTarget<Color = Color>>(area: Rectangle, color: Color, target: &mut D) {
+    let mut coverage = [0; chrome::DISPLAY_SIZE.width as usize];
+    for row in 0..area.size.height as usize {
+        let cells = &mut coverage[..area.size.width as usize];
+        for (column, cover) in cells.iter_mut().enumerate() {
+            *cover = match (column + row + 27) % 35 {
+                ..14 => 255,
+                14 | 34 => 128,
+                _ => 0,
+            };
+        }
+        target.blend_row(area.top_left.x, area.top_left.y + row as i32, cells, color);
+    }
+}
+
+/// Fills `rows` of the glass, edge to edge.
+pub fn draw_across<D: CoverageTarget<Color = Color>>(
+    rows: core::ops::Range<i32>,
+    color: Color,
     target: &mut D,
 ) -> Result<(), D::Error> {
-    if outline == fill {
-        return target.fill_solid(&rect, fill);
-    }
-    target.fill_solid(&rect, outline)?;
-    target.fill_solid(&rect.offset(-1), fill)
+    smooth::disc_rows(target, rows, chrome::CENTER, ACROSS, color)
 }
 
 /// A rectangle from its corners, the far one excluded, as the design gives them.

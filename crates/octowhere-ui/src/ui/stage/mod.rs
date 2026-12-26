@@ -1161,7 +1161,7 @@ impl Stage {
                 .expect("drawing the power-off confirmation failed");
             return;
         }
-        if self.draw_cut(target) {
+        if self.draw_cut(target).is_some() {
             return;
         }
         self.draw_surfaces(target);

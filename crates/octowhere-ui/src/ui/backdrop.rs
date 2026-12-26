@@ -14,6 +14,7 @@ use embedded_graphics::{
 use octowhere_motion::trig;
 
 use super::{
+    clock_screen,
     group::layout::Shape,
     members,
     scatter::{self, Changes, Field, Law, Look, Scatter, Tones},
@@ -48,6 +49,8 @@ pub enum Backdrop {
     /// The member face's grid, turned this many degrees anticlockwise so that it keeps to
     /// true north.
     Grid(u16),
+    /// The clock's scatter at a level, clear of every [`Shape::Space`] and line of tokens.
+    Scatter(u8),
     /// Nothing: the items lie over whatever was drawn before them.
     None,
 }
@@ -65,7 +68,11 @@ pub const GAP: i32 = 2;
 impl Backdrop {
     /// Whether it keeps clear of `shape`.
     pub(super) fn avoids(self, shape: &Shape) -> bool {
-        matches!(self, Self::Behind(_) | Self::Chevrons(_)) && matches!(shape, Shape::Text(_))
+        match self {
+            Self::Behind(_) | Self::Chevrons(_) => matches!(shape, Shape::Text(_)),
+            Self::Scatter(_) => matches!(shape, Shape::Space(_) | Shape::Tokens(_)),
+            _ => false,
+        }
     }
 
     /// How far past the box of what it avoids it shows again once that is gone. The halftones work
@@ -93,6 +100,7 @@ impl Backdrop {
             }
             Self::Chevrons(breath) => draw_chevrons(breath, clear, target),
             Self::Grid(turn) => members::draw_grid(turn, target),
+            Self::Scatter(level) => clock_screen::draw_scatter(level, clear, target),
             Self::None => Ok(()),
         }
     }
@@ -105,10 +113,12 @@ impl Backdrop {
         damage: &mut chrome::Dirty,
     ) {
         match (was, is) {
+            _ if (was, old) == (is, new) => {}
             (Self::Chevrons(was), Self::Chevrons(is)) => {
-                if (was, old) != (is, new) {
-                    chevron_damage((was, old), (is, new), damage);
-                }
+                chevron_changes().damage((was, old), (is, new), damage);
+            }
+            (Self::Scatter(was), Self::Scatter(is)) => {
+                clock_screen::changes().damage((was, old), (is, new), damage);
             }
             _ if was == is => {}
             _ => damage.make_full(),
@@ -541,15 +551,6 @@ pub fn draw_chevrons<D: CoverageTarget<Color = Color>>(
 fn chevron_changes() -> &'static Changes {
     static KEPT: OnceLock<Changes> = OnceLock::new();
     Changes::kept(&KEPT, &CHEVRONS, chevron_looks)
-}
-
-/// Marks the chevrons' marks that differ between two breaths and clearings.
-pub fn chevron_damage(
-    before: (u8, &[Rectangle]),
-    after: (u8, &[Rectangle]),
-    damage: &mut chrome::Dirty,
-) {
-    chevron_changes().damage(before, after, damage);
 }
 
 #[cfg(test)]

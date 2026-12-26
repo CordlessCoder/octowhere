@@ -32,7 +32,6 @@ pub(super) struct Shown {
 )]
 enum Own {
     Compass(CompassView, compass_screen::Accents),
-    Clock(clock_screen::Face),
     Panel(PeripheralState, usize),
     Page(Page, second::Accents, PeripheralState),
 }
@@ -120,6 +119,13 @@ impl Stage {
     #[inline(never)]
     fn view(&mut self, surface: Surface, list: &mut List, now: Micros) {
         match surface {
+            Surface::Face(Screen::Clock) => clock_screen::view(
+                &self.peripherals.clock,
+                self.peripherals.battery,
+                self.clock_accents,
+                &self.renderer,
+                list,
+            ),
             Surface::Face(Screen::Members) => self.build_members(list, now),
             Surface::Page => {
                 if let Some((Page::Group(flow), _)) = &self.page {
@@ -148,7 +154,7 @@ impl Stage {
                     help.view(list, &self.help_context(now));
                 }
             }
-            Surface::Face(_) | Surface::Panel(_) => {}
+            Surface::Face(Screen::Compass) | Surface::Panel(_) => {}
         }
     }
 
@@ -157,11 +163,6 @@ impl Stage {
     fn track_own(&mut self, surface: Surface, before: Option<Own>) -> Option<Own> {
         let now = match surface {
             Surface::Face(Screen::Compass) => Own::Compass(self.peripherals.compass, self.accents),
-            Surface::Face(Screen::Clock) => Own::Clock((
-                self.peripherals.clock,
-                self.peripherals.battery,
-                self.clock_accents,
-            )),
             Surface::Panel(page) => Own::Panel(self.peripherals, page),
             Surface::Page => match &self.page {
                 Some((Page::Group(_), _)) | None => return None,
@@ -179,9 +180,6 @@ impl Stage {
                     &mut self.dial_footprint,
                     changed,
                 );
-            }
-            (Some(Own::Clock(before)), Own::Clock(after)) => {
-                clock_screen::damage(&before, after, &self.renderer, changed);
             }
             (Some(Own::Panel(before, _)), Own::Panel(after, page)) => {
                 for cell in panel::cells(*page) {

@@ -11,10 +11,7 @@ use octowhere_sound::Volume;
 
 use super::{
     clock::ClockView,
-    clock_screen,
     compass::CompassView,
-    compass_screen,
-    group::layout::List,
     rest::{AlwaysOn, Timeout},
 };
 use crate::{
@@ -145,50 +142,13 @@ impl Default for PeripheralState {
     }
 }
 
-/// What a face is drawn from, but for the member face's list.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct State {
-    pub peripherals: PeripheralState,
-    /// How far the compass's accents have come in.
-    pub compass_accents: compass_screen::Accents,
-    /// How far the clock face's accents have come in.
-    pub clock_accents: clock_screen::Accents,
-}
-
-/// Draws `screen` over the whole of `target`, the member face from `members`.
-pub fn render<D>(
-    screen: Screen,
-    state: &State,
-    members: Option<&List>,
-    font: &chrome::FontdueRenderer<'static, Color>,
+/// Clears the round panel but for `painted`, which what is drawn next covers.
+pub fn clear_around<D: DrawTarget<Color = Color>>(
+    painted: Option<Rectangle>,
     target: &mut D,
-) -> Result<(), D::Error>
-where
-    D: chrome::CoverageTarget<Color = Color>,
-{
+) -> Result<(), D::Error> {
     let bounds = target.bounding_box();
-    // The compass paints its slab over whatever is there, and the clock face its band, so the
-    // clear leaves them.
-    let painted = match screen {
-        Screen::Clock => Some(clock_screen::solid_band()),
-        Screen::Compass => Some(compass_screen::SLAB),
-        Screen::Members => None,
-    };
-    clear_visible(target, &bounds, painted, chrome::BLACK)?;
-    let peripherals = &state.peripherals;
-    match screen {
-        Screen::Clock => clock_screen::draw(
-            &peripherals.clock,
-            peripherals.battery,
-            state.clock_accents,
-            font,
-            target,
-        ),
-        Screen::Compass => {
-            compass_screen::draw(&peripherals.compass, state.compass_accents, font, target)
-        }
-        Screen::Members => members.map_or(Ok(()), |list| list.draw(font, target)),
-    }
+    clear_visible(target, &bounds, painted, chrome::BLACK)
 }
 
 /// Clears the round panel.
