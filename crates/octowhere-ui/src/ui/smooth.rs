@@ -157,11 +157,11 @@ impl DiscRows {
 
 /// Fills the polygon through `corners`, then draws it turned by each number of quarters
 /// clockwise about `center` whose bit is set in `quarters`, bit 0 unturned, so one fill serves
-/// all four. `raster` and `scratch` are reused across calls.
+/// all four. `raster` and `line` are reused across calls.
 pub fn polygon_quarters<D: CoverageTarget>(
     target: &mut D,
     raster: &mut Raster<'static>,
-    scratch: &mut Vec<u8>,
+    line: &mut Vec<u8>,
     corners: &[(f32, f32)],
     center: Point,
     quarters: u8,
@@ -209,11 +209,8 @@ pub fn polygon_quarters<D: CoverageTarget>(
         Transform::IDENTITY,
         (-left as f32, -top as f32),
     );
-    // The fill's coverage, then a row or column of it turned.
-    scratch.clear();
-    scratch.extend(raster.get_bitmap_iter());
-    scratch.resize(width * height + width.max(height), 0);
-    let (coverage, line) = scratch.split_at_mut(width * height);
+    let coverage = raster.coverage();
+    line.resize(width.max(height), 0);
 
     // A clockwise quarter turn takes the pixel at offset (dx, dy) to (-1 - dy, dx), so each turn
     // of the fill is still whole rows: its own rows, reversed, or its columns.

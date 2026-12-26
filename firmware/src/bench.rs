@@ -35,8 +35,8 @@ pub async fn run_fontdue_target_benchmark(font: &'static dyn fontdue::FontRepr) 
         for _ in 0..REPEATS {
             for &character in GLYPHS {
                 let (_, bitmap) = font.rasterize(&mut raster, character as char, px);
-                checksum =
-                    checksum.wrapping_add(bitmap.map(|coverage| coverage as usize).sum::<usize>());
+                let sum = bitmap.iter().map(|&coverage| usize::from(coverage)).sum();
+                checksum = checksum.wrapping_add(sum);
             }
         }
         samples.sort_unstable();

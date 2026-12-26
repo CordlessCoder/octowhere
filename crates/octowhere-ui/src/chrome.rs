@@ -977,10 +977,8 @@ pub fn raster_buffer() -> alloc::vec::Vec<f32> {
 
 pub struct FontdueRendererCtx {
     canvas: fontdue::raster::Raster<'static>,
-    /// One row of a glyph's coverage, as `BitmapIter::rows` fills it.
-    coverage: alloc::vec::Vec<u8>,
-    /// A row of coverage drawn at twice its width.
-    doubled: alloc::vec::Vec<u8>,
+    /// A row of coverage doubled or turned.
+    line: alloc::vec::Vec<u8>,
 }
 
 /// Checks that the glyph or shape just rasterized, `width` by `height` pixels, fitted the raster
@@ -993,10 +991,8 @@ pub(crate) fn fits(width: usize, height: usize) {
 }
 
 /// Rasterizes one upright glyph and blends it with its top-left pixel at `corner`.
-#[expect(clippy::too_many_arguments)]
 fn blend_glyph<D: CoverageTarget>(
     canvas: &mut fontdue::raster::Raster<'static>,
-    row: &mut alloc::vec::Vec<u8>,
     font: &BakedFont,
     index: u16,
     px: f32,
@@ -1006,10 +1002,9 @@ fn blend_glyph<D: CoverageTarget>(
 ) {
     let (metrics, bitmap) = font.rasterize_indexed(canvas, index, px);
     fits(metrics.width, metrics.height);
-    row.resize(metrics.width, 0);
-    bitmap.rows(row, |y, x, span| {
+    for (y, x, span) in bitmap.rows() {
         target.blend_row(corner.x + x as i32, corner.y + y as i32, span, color);
-    });
+    }
 }
 
 /// Grows `coverage`, `width` bytes a row, by a pixel into its neighbours: a plus shape, or with
@@ -1097,8 +1092,7 @@ impl FontdueRendererCtx {
     pub fn new() -> Self {
         Self {
             canvas: fontdue::raster::Raster::empty(),
-            coverage: alloc::vec::Vec::new(),
-            doubled: alloc::vec::Vec::new(),
+            line: alloc::vec::Vec::new(),
         }
     }
 
@@ -1213,11 +1207,10 @@ impl<C: PixelColor + RgbColorExt> FontdueRenderer<'_, C> {
             let (metrics, bitmap) =
                 font.rasterize_indexed_transformed(&mut ctx.canvas, index, px, transform, pen);
             fits(metrics.width, metrics.height);
-            ctx.coverage.resize(metrics.width, 0);
-            let color = self.text_color;
-            bitmap.rows(&mut ctx.coverage, |y, x, row| {
-                target.blend_row(metrics.x + x as i32, metrics.y + y as i32, row, color);
-            });
+            for (y, x, span) in bitmap.rows() {
+                let (x, y) = (metrics.x + x as i32, metrics.y + y as i32);
+                target.blend_row(x, y, span, self.text_color);
+            }
         }
         Ok(())
     }
@@ -1267,11 +1260,10 @@ impl<C: PixelColor + RgbColorExt> FontdueRenderer<'_, C> {
             let (metrics, bitmap) =
                 font.rasterize_indexed_transformed(&mut ctx.canvas, index, px, transform, pen);
             fits(metrics.width, metrics.height);
-            ctx.coverage.resize(metrics.width, 0);
-            let color = self.text_color;
-            bitmap.rows(&mut ctx.coverage, |y, x, row| {
-                target.blend_row(metrics.x + x as i32, metrics.y + y as i32, row, color);
-            });
+            for (y, x, span) in bitmap.rows() {
+                let (x, y) = (metrics.x + x as i32, metrics.y + y as i32);
+                target.blend_row(x, y, span, self.text_color);
+            }
         }
         Ok(())
     }
@@ -1284,7 +1276,7 @@ impl<C: PixelColor + RgbColorExt> FontdueRenderer<'_, C> {
         work: impl FnOnce(&mut fontdue::raster::Raster<'static>, &mut alloc::vec::Vec<u8>) -> R,
     ) -> R {
         let ctx = &mut *self.ctx.borrow_mut();
-        work(&mut ctx.canvas, &mut ctx.coverage)
+        work(&mut ctx.canvas, &mut ctx.line)
     }
 
     /// Draws `text` at twice this renderer's size with its pen at `origin` on the baseline. Each
@@ -1300,11 +1292,7 @@ impl<C: PixelColor + RgbColorExt> FontdueRenderer<'_, C> {
         let font = self.fonts[self.font_index];
         let color = self.text_color;
         let ctx = &mut *self.ctx.borrow_mut();
-        let FontdueRendererCtx {
-            canvas,
-            coverage: row,
-            doubled,
-        } = ctx;
+        let FontdueRendererCtx { canvas, line } = ctx;
         for (index, corner, metrics) in self.glyphs_on_baseline(text, Point::zero()) {
             let corner = origin + corner * 2;
             let size = Size::new(2 * metrics.width as u32, 2 * metrics.height as u32);
@@ -1314,14 +1302,13 @@ impl<C: PixelColor + RgbColorExt> FontdueRenderer<'_, C> {
             }
             let (metrics, bitmap) = font.rasterize_indexed(canvas, index, px);
             fits(metrics.width, metrics.height);
-            row.resize(metrics.width, 0);
-            bitmap.rows(row, |y, x, span| {
-                doubled.clear();
-                doubled.extend(span.iter().flat_map(|&coverage| [coverage, coverage]));
+            for (y, x, span) in bitmap.rows() {
+                line.clear();
+                line.extend(span.iter().flat_map(|&coverage| [coverage, coverage]));
                 let (x, y) = (corner.x + 2 * x as i32, corner.y + 2 * y as i32);
-                target.blend_row(x, y, doubled, color);
-                target.blend_row(x, y + 1, doubled, color);
-            });
+                target.blend_row(x, y, line, color);
+                target.blend_row(x, y + 1, line, color);
+            }
         }
         Ok(())
     }
@@ -1416,9 +1403,7 @@ impl<C: PixelColor + RgbColorExt> FontdueRenderer<'_, C> {
         let px = self.font_size as f32;
         let font = self.fonts[self.font_index];
         let mut ctx = self.ctx.borrow_mut();
-        let FontdueRendererCtx {
-            canvas, coverage, ..
-        } = &mut *ctx;
+        let canvas = &mut ctx.canvas;
         for (index, corner, metrics) in self.glyphs_on_baseline(text, origin) {
             let size = Size::new(metrics.width as u32, metrics.height as u32);
             if size.width == 0 || size.height == 0 || !target.visible(&Rectangle::new(corner, size))
@@ -1426,7 +1411,7 @@ impl<C: PixelColor + RgbColorExt> FontdueRenderer<'_, C> {
                 continue;
             }
             let color = self.text_color;
-            blend_glyph(canvas, coverage, font, index, px, corner, color, target);
+            blend_glyph(canvas, font, index, px, corner, color, target);
         }
         Ok(())
     }
@@ -1474,9 +1459,7 @@ impl<C: PixelColor + RgbColorExt> FontdueRenderer<'_, C> {
         // One pixel more than the ring, which the dilation leaves as it is.
         let r = usize::from(radius) + 1;
         let mut ctx = self.ctx.borrow_mut();
-        let FontdueRendererCtx {
-            canvas, coverage, ..
-        } = &mut *ctx;
+        let canvas = &mut ctx.canvas;
         let (mut glyph, mut grown, mut scratch) = (
             alloc::vec::Vec::new(),
             alloc::vec::Vec::new(),
@@ -1496,11 +1479,10 @@ impl<C: PixelColor + RgbColorExt> FontdueRenderer<'_, C> {
             fits(metrics.width, metrics.height);
             glyph.clear();
             glyph.resize(width * height, 0);
-            coverage.resize(metrics.width, 0);
-            bitmap.rows(coverage, |y, x, span| {
+            for (y, x, span) in bitmap.rows() {
                 let at = (y + r) * width + x + r;
                 glyph[at..at + span.len()].copy_from_slice(span);
-            });
+            }
             // Inside, the ring is what growing the space around the glyph takes from it.
             grown.clear();
             grown.extend(glyph.iter().map(|&v| if inside { u8::MAX - v } else { v }));
