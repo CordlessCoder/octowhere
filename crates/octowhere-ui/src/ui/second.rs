@@ -893,12 +893,12 @@ impl Chooser {
 
     /// Goes back to where the list was opened from.
     fn back(&self) -> Next {
-        let device = match self.of {
-            Choices::Timeout | Choices::AlwaysOn => return Next::Panel,
-            Choices::Replay => Device::default(),
-            Choices::Sound => Device::at_end(),
-        };
-        Next::Open(alloc::boxed::Box::new(Page::Device(device)))
+        match self.of {
+            Choices::Timeout | Choices::AlwaysOn => Next::Panel,
+            Choices::Replay | Choices::Sound => {
+                Next::Open(alloc::boxed::Box::new(Page::Device(Device::at_end())))
+            }
+        }
     }
 
     fn draw<D: CoverageTarget<Color = Color>>(
@@ -1149,7 +1149,7 @@ impl Clear {
         }
         match *event {
             GestureEvent::Tap(point) if in_top_cap(point) => {
-                Next::Open(alloc::boxed::Box::new(Page::Device(Device::default())))
+                Next::Open(alloc::boxed::Box::new(Page::Device(Device::at_end())))
             }
             _ => Next::Stay,
         }

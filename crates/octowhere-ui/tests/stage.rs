@@ -1849,6 +1849,21 @@ fn cancel_on_the_replay_chooser_goes_back_to_the_device_page() {
 }
 
 #[test]
+fn cancel_goes_back_to_the_box_the_screen_was_opened_from() {
+    // SOUND, REPLAY and CLEAR.
+    for y in [240, 298, 342] {
+        let mut driver = open_device_page();
+        scroll_device_to_end(&mut driver);
+        driver.settle();
+        let opened_from = driver.stage.page().cloned();
+        tap(&mut driver, 233, y);
+        assert_ne!(driver.stage.page().cloned(), opened_from, "nothing at {y}");
+        tap(&mut driver, 100, 120);
+        assert_eq!(driver.stage.page().cloned(), opened_from, "from {y}");
+    }
+}
+
+#[test]
 fn a_demonstrated_failure_runs_the_self_test_and_the_fault_screen_then_the_clock() {
     let mut driver = open_replay_chooser(5);
     tap(&mut driver, 233, 258);
