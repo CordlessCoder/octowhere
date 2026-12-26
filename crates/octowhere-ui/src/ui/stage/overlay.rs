@@ -501,21 +501,13 @@ impl Stage {
             Some(Tap::Help) => {
                 self.open_help(self.prior(now), now, now);
             }
-            Some(Tap::Members) => {
+            Some(Tap::Members(button)) => {
                 self.sheet.set(true);
-                self.open_page(
-                    Page::Group(Flow::all_members()),
-                    From::Button(members::button(&self.members_context(now), point)),
-                    now,
-                );
+                self.open_page(Page::Group(Flow::all_members()), From::Button(button), now);
             }
-            Some(Tap::Group) => {
+            Some(Tap::Group(button)) => {
                 self.sheet.set(true);
-                self.open_page(
-                    Page::Group(Flow::group()),
-                    From::Button(members::button(&self.members_context(now), point)),
-                    now,
-                );
+                self.open_page(Page::Group(Flow::group()), From::Button(button), now);
             }
             None => {}
         }

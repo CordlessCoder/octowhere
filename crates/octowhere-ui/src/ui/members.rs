@@ -194,10 +194,10 @@ pub fn no_heading(
 pub enum Tap {
     /// The member with this device.
     Select([u8; 8]),
-    /// The group's members, from the face with no member placed.
-    Members,
-    /// The group screen, from the face with no group.
-    Group,
+    /// The group's members, from the button drawn there.
+    Members(Rectangle),
+    /// The group screen, from the button drawn there, on the face with no group.
+    Group(Rectangle),
     /// The page of this device's own call for help.
     Help,
 }
@@ -240,6 +240,18 @@ enum State {
     NoOwnFix,
     /// This device's position, from its current fix.
     Ring((i32, i32)),
+}
+
+impl State {
+    /// The face's one button: where it is, its label, and what a tap on it asks for.
+    fn button(&self) -> (Rectangle, &'static str, fn(Rectangle) -> Tap) {
+        match self {
+            Self::NoGroup => (BUTTON, "PAIR", Tap::Group),
+            Self::NoPositions => (BUTTON, "VIEW MEMBERS", Tap::Members),
+            Self::NoOwnFix => (ALL_MEMBERS_LOW, "ALL MEMBERS", Tap::Members),
+            Self::Ring(_) => (ALL_MEMBERS, "ALL MEMBERS", Tap::Members),
+        }
+    }
 }
 
 /// How far east of true north magnetic north lies where the device last had a fix, in the
@@ -395,19 +407,20 @@ pub fn tap(context: &Context, point: Point) -> Option<Tap> {
             .or(placed.first())
             .map(|each| Tap::Select(each.device))
     };
-    match state(context, &shown) {
-        State::NoGroup => BUTTON.contains(point).then_some(Tap::Group),
-        State::NoPositions => BUTTON.contains(point).then_some(Tap::Members),
-        State::NoOwnFix if parts::pressed(ALL_MEMBERS_LOW, point) => Some(Tap::Members),
-        State::NoOwnFix => COORDINATES.contains(point).then(next).flatten(),
-        State::Ring(_) if parts::pressed(ALL_MEMBERS, point) => Some(Tap::Members),
+    let state = state(context, &shown);
+    let (button, _, opens) = state.button();
+    if parts::pressed(button, point) {
+        return Some(opens(button));
+    }
+    let in_reach = match state {
+        State::NoGroup | State::NoPositions => false,
+        State::NoOwnFix => COORDINATES.contains(point),
         State::Ring(_) => {
             let (dx, dy) = (point.x - CENTER.x, point.y - CENTER.y);
-            (dx * dx + dy * dy < MIDDLE_RADIUS * MIDDLE_RADIUS)
-                .then(next)
-                .flatten()
+            dx * dx + dy * dy < MIDDLE_RADIUS * MIDDLE_RADIUS
         }
-    }
+    };
+    in_reach.then(next).flatten()
 }
 
 /// Where the line that says who calls for help leads: to the caller, once the face can place
@@ -421,19 +434,6 @@ fn leads(caller: &Caller, context: &Context) -> Option<Tap> {
         .members()
         .any(|(_, member)| member.device == device && placeable(member))
         .then_some(Tap::Select(device))
-}
-
-/// The button a tap at `point` that opens a screen fell on.
-#[must_use]
-pub fn button(context: &Context, point: Point) -> Rectangle {
-    if matches!(context.group, Some(group) if group.count() > 1) {
-        [ALL_MEMBERS, ALL_MEMBERS_LOW]
-            .into_iter()
-            .find(|&button| parts::pressed(button, point))
-            .unwrap_or(BUTTON)
-    } else {
-        BUTTON
-    }
 }
 
 /// Builds the face into `list`, and returns the device of the member it shows selected.
@@ -453,7 +453,9 @@ pub fn build(
         due(list, each, context.now);
     }
     let status = status(list, context);
-    match state(context, &placed) {
+    let state = state(context, &placed);
+    let (button, label, _) = state.button();
+    match state {
         State::NoGroup => {
             frame(list, &status, context);
             absent(
@@ -469,7 +471,7 @@ pub fn build(
                         "NO OWN FIX / MOVE TO OPEN SKY"
                     },
                 ],
-                "PAIR",
+                label,
             );
         }
         State::NoPositions => {
@@ -478,7 +480,7 @@ pub fn build(
                 list,
                 "NO POSITIONS",
                 ["MEMBERS MAY STILL BE HEARD", "POSITIONS NEED A GNSS FIX"],
-                "VIEW MEMBERS",
+                label,
             );
         }
         State::NoOwnFix => {
@@ -486,6 +488,7 @@ pub fn build(
             if let (Some(selected), Some(group)) = (&selected, context.group) {
                 coordinates(list, group, selected, context.gnss, font);
             }
+            parts::button(list, button, label, true);
         }
         State::Ring(own) => {
             placed_header(list, &status, context);
@@ -500,7 +503,7 @@ pub fn build(
             if let (Some(selected), Some(group)) = (&selected, context.group) {
                 middle(list, context, group, selected, own, font);
             }
-            parts::button(list, ALL_MEMBERS, "ALL MEMBERS", true);
+            parts::button(list, button, label, true);
         }
     }
     selected.map(|each| each.device)
@@ -718,7 +721,6 @@ fn coordinates(
         (sky, chrome::WHITE)
     };
     list.centred(&remedy, 233, 376, Face::Mono, 13, color);
-    parts::button(list, ALL_MEMBERS_LOW, "ALL MEMBERS", true);
 }
 
 /// Degrees × 10⁷ to four places, with the hemisphere's letter.

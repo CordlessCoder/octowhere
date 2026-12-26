@@ -754,3 +754,31 @@ fn news_from_after_the_step_leaves_the_face_kept() {
     });
     driver.wait(SECOND);
 }
+
+/// The first frame after a tap floods out from the button the face shows, wherever on it the tap
+/// fell.
+#[test]
+fn a_button_floods_from_where_it_is_drawn() {
+    let apart = [
+        (&[][..], true, "NO POSITIONS", [330, 372]),
+        (&PLACED[..], false, "NO OWN FIX", [410, 396]),
+    ]
+    .map(|(placed, fix, shown, taps)| {
+        let flooded = taps.map(|y| {
+            let mut driver = start(|now| Some(group(placed, now)));
+            driver.sensors(sensors(driver.now(), fix));
+            driver.wait(SECOND);
+            assert!(shows(&driver, shown));
+            driver.tap(Point::new(233, y));
+            assert!(
+                driver.stage.page().is_some(),
+                "{shown}: a tap at row {y} opens the members"
+            );
+            let mut buffer = FB::boxed();
+            driver.stage.draw(&mut *buffer);
+            buffer
+        });
+        differing(&flooded[0], &flooded[1])
+    });
+    assert_eq!(apart, [0, 0]);
+}
