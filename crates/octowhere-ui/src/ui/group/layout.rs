@@ -516,7 +516,7 @@ impl List {
     }
 
     /// Marks in `damage` what differs between `before` and this list: everything either list
-    /// draws that the other does not.
+    /// draws that the other does not, or draws in another order.
     pub fn damage(
         &self,
         before: &Self,
@@ -555,15 +555,24 @@ impl List {
         if same {
             return;
         }
-        for (index, item) in before.items.iter().enumerate() {
-            if !self.items.contains(item) {
-                damage.add(before.bounds_of(index, item, font));
+        // Pairs equal items in the order both lists draw them. One that has no pair in that order
+        // is damaged, so items that change places are too.
+        let mut paired = 0;
+        for (index, item) in self.items.iter().enumerate() {
+            let left = &before.items[paired..];
+            match left.iter().position(|old| old == item) {
+                Some(dropped) => {
+                    for (index, item) in before.items.iter().enumerate().skip(paired).take(dropped)
+                    {
+                        damage.add(before.bounds_of(index, item, font));
+                    }
+                    paired += dropped + 1;
+                }
+                None => damage.add(self.bounds_of(index, item, font)),
             }
         }
-        for (index, item) in self.items.iter().enumerate() {
-            if !before.items.contains(item) {
-                damage.add(self.bounds_of(index, item, font));
-            }
+        for (index, item) in before.items.iter().enumerate().skip(paired) {
+            damage.add(before.bounds_of(index, item, font));
         }
     }
 }
@@ -786,5 +795,29 @@ mod tests {
         still.damage(&before, &font, &mut Dirty::new());
         assert_eq!(still.laid.clears.get(), before.laid.clears.get());
         assert_eq!(still.laid.bounds.get(), before.laid.bounds.get());
+    }
+
+    #[test]
+    fn items_drawn_in_another_order_or_once_less_are_damaged() {
+        let font = font();
+        let (under, over) = (rect(100, 100, 140, 140), rect(120, 120, 160, 160));
+        let filled = |fills: &[(Rectangle, Color)]| {
+            let mut list = List::new();
+            for &(area, color) in fills {
+                list.fill(area, color);
+            }
+            list
+        };
+        let (white, gray) = ((under, chrome::WHITE), (over, chrome::GRAY));
+        for (before, after, changed) in [
+            (&[white, gray][..], &[gray, white][..], Point::new(130, 130)),
+            (&[gray, white, gray], &[gray, white], Point::new(130, 130)),
+            (&[white, gray], &[gray], Point::new(110, 110)),
+            (&[gray], &[white, gray], Point::new(110, 110)),
+        ] {
+            let mut damage = Dirty::new();
+            filled(after).damage(&filled(before), &font, &mut damage);
+            assert!(damage.contains(changed), "{before:?} to {after:?}");
+        }
     }
 }
