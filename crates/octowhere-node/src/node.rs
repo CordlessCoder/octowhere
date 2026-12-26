@@ -71,8 +71,8 @@ const FOUNDING_WAIT_US: i64 = 10 * 60 * 1_000_000;
 const STORE_RETRY_US: i64 = 10 * 1_000_000;
 /// The messages made here that can wait for a sequence number and a timebase.
 const OUTBOX: usize = 8;
-/// The room the outbox keeps past that for this device's call for help and its end.
-const CALLS: usize = 2;
+/// The room the outbox keeps past that for this device's call for help, or its end.
+const CALLS: usize = 1;
 /// How many commands wait for a pairing to end.
 const HELD: usize = 4;
 /// The packets a device that leaves sends its gone record in.
@@ -2549,7 +2549,8 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
         self.queue(MessageKind::Text, outgoing, text.as_bytes());
     }
 
-    /// Queues a call for help to the group, or its end.
+    /// Queues a call for help to the group, or its end, in place of one still waiting: only the
+    /// latest matters.
     fn queue_call(&mut self, call: MessageKind) {
         if self.group.is_none() {
             warn!("[HELP] in no group to call");
@@ -2560,6 +2561,14 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
             MessageKind::Help => (kind::HELP, MessageKind::HELP),
             MessageKind::HelpOver => (kind::HELP_OVER, MessageKind::HELP_OVER),
         };
+        let inbox = &mut self.inbox;
+        self.outbox.retain(|waiting| {
+            let superseded = matches!(waiting.plain[0], kind::HELP | kind::HELP_OVER);
+            if superseded {
+                inbox.dropped(waiting.shown);
+            }
+            !superseded
+        });
         self.queue(
             call,
             Outgoing::new(To::Group, None, &[kind]),

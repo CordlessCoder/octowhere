@@ -1,7 +1,10 @@
 //! Calls for help in groups of many devices, on links that lose packets, with members switched
 //! off, and while a removal switches the group's key.
 
-use octowhere_node::{Command, view::Text};
+use octowhere_node::{
+    Command,
+    view::{MessageKind, Text},
+};
 use octowhere_sim::{Config, Link, Sim, alone};
 
 /// `count` nodes of one group whose links each lose `loss` of their packets, ten minutes on: all
@@ -171,4 +174,61 @@ fn a_call_goes_out_past_a_full_outbox() {
     }
     sim.command(0, Command::Help);
     all_have_it(&mut sim, 0, 0..2, 300);
+}
+
+/// Only a device's latest word on whether it needs help matters, so one still waiting makes room
+/// for the next.
+#[test]
+fn calling_again_past_a_full_outbox_leaves_the_call_open() {
+    let mut sim = Sim::new(3);
+    sim.add_group(2, |_| Config::default());
+    sim.link_all(Link::default());
+    sim.set_rtc(0, None);
+    sim.run_for(1);
+    for each in b'a'..=b'j' {
+        let text = Text::new(&[each]).unwrap();
+        sim.command(0, Command::Send { to: None, text });
+    }
+    for _ in 0..3 {
+        sim.command(0, Command::Help);
+        sim.command(0, Command::HelpOver);
+    }
+    sim.command(0, Command::Help);
+    all_have_it(&mut sim, 0, 0..2, 300);
+    let calls = |node| {
+        sim.messages(node)
+            .iter()
+            .filter(|m| m.kind != MessageKind::Text)
+            .count()
+    };
+    assert_eq!(
+        [calls(0), calls(1)],
+        [1, 1],
+        "the ones before never went out"
+    );
+}
+
+/// While no message can be numbered, acknowledgements wait too, but not in a call's place.
+#[test]
+fn acknowledgements_leave_a_call_its_room() {
+    let mut sim = Sim::new(5);
+    sim.add_group(2, |_| Config::default());
+    sim.link_all(Link::default());
+    sim.fail_writes(1, true);
+    sim.run_for(120);
+    for each in b'a'..=b'g' {
+        let text = Text::new(&[each]).unwrap();
+        sim.command(1, Command::Send { to: None, text });
+    }
+    for each in b'a'..=b'd' {
+        let text = Text::new(&[each]).unwrap();
+        sim.command(0, Command::Send { to: Some(1), text });
+        sim.run_for(30);
+    }
+    assert!(sim.count(1, "is not acknowledged yet") >= 1);
+    sim.command(1, Command::Help);
+    sim.run_for(1);
+    assert!(hears(&sim, 1, 1));
+    sim.fail_writes(1, false);
+    all_have_it(&mut sim, 1, 0..2, 600);
 }
