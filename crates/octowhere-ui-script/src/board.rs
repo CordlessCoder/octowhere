@@ -18,9 +18,10 @@ use octowhere_ui::{
 
 /// The longest press the touch controller's gesture mode takes for a tap.
 const TAP: Micros = 300_000;
-/// The motion task's sample periods, fast while a compass screen shows, and the sensor task's.
+/// The motion task's sample periods, fast while a compass screen shows.
 const FAST_SAMPLE: Micros = 20_000;
 const SLOW_SAMPLE: Micros = 250_000;
+/// How often the other readings come again. The firmware's sensor task sends them every 250 ms.
 const SENSOR_PERIOD: Micros = 1_000_000;
 /// How long PWR or BOOT is held before it counts as a long press, and how long PWR to power the
 /// board on, as the power controller is set to.

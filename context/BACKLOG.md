@@ -198,6 +198,11 @@ until the feature set is complete, because profiling an incomplete firmware pric
 - A device whose identity is lost while its group is kept, by damage to the flash, makes a new
   identity and goes on in the group, where its record does not verify. It could leave the group and
   ask to pair again.
+- A device that cannot read its identity at a start runs on one made up for that run, beside the
+  group it stored. By reading, renaming it then signs its record with the wrong key and stores that,
+  so the others could not check it afterwards, and a pairing would store a group made for the wrong
+  key. A test that starts a node with another seed, renames it and starts it again with its own
+  would settle it.
 - ekv's `mount` passes over a page header it cannot read (`file.rs`, `if let Ok(h)`), so a flash
   error on the newest one looks like an older database, and on the only one like none, which the
   firmware formats: settings, identity and group go. By reading, not seen. The fork could tell a
@@ -599,7 +604,8 @@ Candidates to measure:
 - Screen-rotation maths from the magnetometer: heading, `atan2`, vector normalisation. `rsqrt0.s`
   is the candidate there.
 - `f64` arithmetic left on the board: `HardIron`'s fit and the NMEA coordinates use it directly,
-  once per sample or fix.
+  once per sample or fix. libm's `f32` sine and cosine use it inside, once for each position the
+  mesh receives and once a note.
 - AES-SIV for the protocol, which is software AES today; the chip's AES accelerator could take its
   blocks. It runs once per packet, so it only matters if profiling says so. X25519 runs once per
   pairing and does not qualify.

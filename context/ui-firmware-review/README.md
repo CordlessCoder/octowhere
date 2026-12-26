@@ -85,8 +85,8 @@ frame figures in them are the reviewers' (list sizes on wasm32, frames from thei
     as it was: `Stage` keeps its fields, and the entries are still its methods (ui-runtime,
     Structure).
 - 2026-12-26, in the UI's simplification:
-  - ui-runtime, Duplication: one `parts::fit`, one `line` for fixed text, one `Lists` for a
-    screen's list and the one before it, and one `texts` that reads any list out.
+  - ui-runtime, Duplication: one `parts::fit`, one `line` for fixed text, and one `texts`
+    that reads any list out.
   - ui-runtime, Structure and Names: one `open_drawer`, and `Stage::own` for this device's id.
   - ui-runtime, Magic numbers: the drawer's buttons and rows are drawn and tapped from one place.
   - ui-faces, Duplication: the pager opens the settings and the drawer too; one `Chooser` for the

@@ -26,7 +26,7 @@ pub const POWER_OFF: Point = Point::new(306, 391);
 
 /// The time between steps.
 pub const FRAME: Micros = 16_667;
-/// How often the sensor task publishes, and so how often a running clock ticks.
+/// How often a running clock ticks.
 const SENSOR_PERIOD: Micros = 1_000_000;
 
 type Observer<'a> = Box<dyn FnMut(&Stage, &Update, Micros) + 'a>;
