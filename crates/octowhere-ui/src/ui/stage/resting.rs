@@ -171,7 +171,7 @@ impl Stage {
                 self.drop_drag(now);
                 self.close_drawer();
                 self.cut = None;
-                self.toast = None;
+                (self.toast, self.toast_left) = (None, None);
                 self.fade = None;
                 if to == Rest::AlwaysOn {
                     self.drawn_always_on = None;

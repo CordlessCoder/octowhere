@@ -766,6 +766,22 @@ fn a_notice_leaves_as_it_came() {
     assert!(!driver.stage.is_changing());
 }
 
+/// A notice on its way out as the power key rests the screen goes at once, rather than standing on
+/// the always-on face.
+#[test]
+fn a_leaving_notice_does_not_stay_on_the_always_on_face() {
+    let mut driver = settled_on(Screen::Clock);
+    message(&mut driver);
+    while driver.stage.toast().is_some() {
+        driver.step(Input::default());
+    }
+    driver.key(Key::Short);
+    driver.settle();
+    assert_eq!(driver.stage.rest(), Rest::AlwaysOn);
+    let edge = TOAST.top_left + Point::new(20, 0);
+    assert_eq!(pixel(&driver, edge.x, edge.y), chrome::BLACK);
+}
+
 /// Leaving the group takes the panel in the slide's colour, and what came of it shows under it.
 #[test]
 fn a_slide_that_gives_something_up_floods_the_panel() {
