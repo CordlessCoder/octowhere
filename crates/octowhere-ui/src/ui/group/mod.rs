@@ -1005,24 +1005,20 @@ impl Flow {
             }
             Screen::Hub => match &mesh.group {
                 None => {
-                    head(
-                        l,
-                        "GROUP",
-                        "GROUP / LOCAL",
-                        Some("BACK"),
-                        GROUP,
-                        chrome::GRAY,
-                    );
-                    big(l, "NO GROUP", chrome::WHITE);
-                    copy(
-                        l,
-                        &[
+                    Card {
+                        title: "GROUP",
+                        caption: "GROUP / LOCAL",
+                        back: true,
+                        glyph: GROUP,
+                        heading: "NO GROUP",
+                        color: chrome::WHITE,
+                        copy: &[
                             "NO GROUP DATA IS SENT",
                             &format(format_args!("MY NAME  {}", mesh.name.as_str())),
                         ],
-                    );
+                    }
+                    .draw(l);
                     pair(l, ACTIONS, ["ADD", "JOIN"]);
-                    footer(l, COVER);
                 }
                 Some(group) => {
                     head(
@@ -1070,24 +1066,20 @@ impl Flow {
                 }
             },
             Screen::PairOptions => {
-                head(
-                    l,
-                    "PAIRING",
-                    "GROUP / CHOOSE ROLE",
-                    Some("BACK"),
-                    GROUP,
-                    chrome::GRAY,
-                );
-                big(l, "PAIR A DEVICE", chrome::WHITE);
-                copy(
-                    l,
-                    &[
+                Card {
+                    title: "PAIRING",
+                    caption: "GROUP / CHOOSE ROLE",
+                    back: true,
+                    glyph: GROUP,
+                    heading: "PAIR A DEVICE",
+                    color: chrome::WHITE,
+                    copy: &[
                         "ADD ANOTHER DEVICE TO THIS GROUP",
                         "OR JOIN A DIFFERENT GROUP",
                     ],
-                );
+                }
+                .draw(l);
                 pair(l, ACTIONS, ["ADD", "JOIN"]);
-                footer(l, COVER);
             }
             Screen::Members(roster) => members(l, mesh, gnss, roster, now),
             Screen::Member { id, .. } => match mesh.group.as_ref() {
@@ -1171,23 +1163,22 @@ impl Flow {
             }
             Screen::Leave { .. } => {
                 l.set_backdrop(Backdrop::Beside(Pattern::Hazard));
-                head(
-                    l,
-                    "LEAVE",
-                    "GROUP / THIS DEVICE",
-                    Some("BACK"),
-                    GROUP,
-                    chrome::ORANGE,
-                );
-                big(l, "LEAVE GROUP?", chrome::ORANGE);
                 let told = if mesh.radio {
                     "OTHERS ARE TOLD BY RADIO"
                 } else {
                     "NO RADIO TO TELL THE OTHERS"
                 };
-                copy(l, &["DELETE MEMBERSHIP HERE", told]);
+                Card {
+                    title: "LEAVE",
+                    caption: "GROUP / THIS DEVICE",
+                    back: true,
+                    glyph: GROUP,
+                    heading: "LEAVE GROUP?",
+                    color: chrome::ORANGE,
+                    copy: &["DELETE MEMBERSHIP HERE", told],
+                }
+                .draw(l);
                 action(l, "CONTINUE", ACTION);
-                footer(l, COVER);
             }
             Screen::LeaveSlide { slider, asked, .. } => {
                 let nav = asked.is_none().then_some("BACK");
@@ -1204,71 +1195,67 @@ impl Flow {
                 footer(l, COVER);
             }
             Screen::LeaveDone => {
-                head(
-                    l,
-                    "GROUP",
-                    "GROUP / LOCAL",
-                    Some("BACK"),
-                    GROUP,
-                    chrome::GRAY,
-                );
-                big(l, "LEFT GROUP", chrome::WHITE);
-                copy(
-                    l,
-                    &[
-                        "THIS DEVICE IS NO LONGER A MEMBER",
-                        if mesh.radio {
-                            "OTHERS DROP IT ONCE THEY HEAR"
-                        } else {
-                            "NO RADIO / OTHERS STILL LIST IT"
-                        },
-                    ],
-                );
+                let told = if mesh.radio {
+                    "OTHERS DROP IT ONCE THEY HEAR"
+                } else {
+                    "NO RADIO / OTHERS STILL LIST IT"
+                };
+                Card {
+                    title: "GROUP",
+                    caption: "GROUP / LOCAL",
+                    back: true,
+                    glyph: GROUP,
+                    heading: "LEFT GROUP",
+                    color: chrome::WHITE,
+                    copy: &["THIS DEVICE IS NO LONGER A MEMBER", told],
+                }
+                .draw(l);
                 pair(l, ACTIONS, ["ADD", "JOIN"]);
-                footer(l, COVER);
             }
             Screen::LeaveFailed => {
-                head(
-                    l,
-                    "LEAVE",
-                    "GROUP / LOCAL",
-                    Some("BACK"),
-                    FAULT,
-                    chrome::RED,
-                );
-                big(l, "SAVE FAILED", chrome::RED);
-                copy(
-                    l,
-                    &["GROUP COULD NOT BE CLEARED", "MEMBERSHIP IS STILL STORED"],
-                );
+                Card {
+                    title: "LEAVE",
+                    caption: "GROUP / LOCAL",
+                    back: true,
+                    glyph: FAULT,
+                    heading: "SAVE FAILED",
+                    color: chrome::RED,
+                    copy: &["GROUP COULD NOT BE CLEARED", "MEMBERSHIP IS STILL STORED"],
+                }
+                .draw(l);
                 action(l, "BACK TO GROUP", ACTION);
-                footer(l, COVER);
             }
             Screen::Name { keyboard, .. } => keyboard.draw(font, l),
             Screen::NameFailed { .. } => {
-                head(l, "MY NAME", "NAME / LOCAL", None, FAULT, chrome::RED);
-                big(l, "SAVE FAILED", chrome::RED);
-                copy(
-                    l,
-                    &["LAST SAVED NAME IS KEPT", "YOUR DRAFT IS STILL AVAILABLE"],
-                );
+                Card {
+                    title: "MY NAME",
+                    caption: "NAME / LOCAL",
+                    back: false,
+                    glyph: FAULT,
+                    heading: "SAVE FAILED",
+                    color: chrome::RED,
+                    copy: &["LAST SAVED NAME IS KEPT", "YOUR DRAFT IS STILL AVAILABLE"],
+                }
+                .draw(l);
                 action(l, "RETURN TO EDIT", ACTION);
-                footer(l, COVER);
             }
             Screen::Entry(role) => entry(l, *role, mesh),
             Screen::JoinWarning => {
                 l.set_backdrop(Backdrop::Beside(Pattern::Hazard));
-                head(l, "PAIRING", "JOIN", Some("BACK"), GROUP, chrome::ORANGE);
-                big(l, "LEAVE GROUP?", chrome::ORANGE);
-                copy(
-                    l,
-                    &[
+                Card {
+                    title: "PAIRING",
+                    caption: "JOIN",
+                    back: true,
+                    glyph: GROUP,
+                    heading: "LEAVE GROUP?",
+                    color: chrome::ORANGE,
+                    copy: &[
                         "JOINING ERASES THIS GROUP HERE",
                         "A FAILED JOIN WILL NOT RESTORE IT",
                     ],
-                );
+                }
+                .draw(l);
                 action(l, "CONTINUE", ACTION);
-                footer(l, COVER);
             }
             Screen::JoinSlide { slider, asked } => {
                 let nav = asked.is_none().then_some("BACK");
@@ -1289,46 +1276,38 @@ impl Flow {
             }
             Screen::Full => {
                 let count = mesh.group.as_ref().map_or(0, view::GroupView::count);
-                outcome(
-                    l,
-                    "ADD",
-                    &Ending {
-                        big: "GROUP FULL",
-                        color: chrome::ORANGE,
-                        glyph: GROUP,
-                        copy: ["", "ADDING IS UNAVAILABLE"],
-                        action: "BACK TO GROUP",
-                    },
-                    Some(&format(format_args!("{count:02} / {} MEMBERS", view::IDS))),
-                );
+                full(l, "ADD", count);
             }
-            Screen::NoRadio(role) => outcome(
-                l,
-                caption(*role),
-                &Ending {
-                    big: "NO RADIO",
-                    color: chrome::RED,
+            Screen::NoRadio(role) => {
+                Card {
+                    title: "PAIRING",
+                    caption: caption(*role),
+                    back: false,
                     glyph: FAULT,
-                    copy: ["RADIO DID NOT START", "PAIRING UNAVAILABLE"],
-                    action: "BACK TO GROUP",
-                },
-                None,
-            ),
+                    heading: "NO RADIO",
+                    color: chrome::RED,
+                    copy: &["RADIO DID NOT START", "PAIRING UNAVAILABLE"],
+                }
+                .draw(l);
+                action(l, "BACK TO GROUP", ACTION);
+            }
             Screen::Pairing(session) => pairing(l, session, mesh, now),
-            Screen::EndWait => status(
-                l,
-                &Status {
+            Screen::EndWait => {
+                Card {
+                    title: "GROUP",
                     caption: "GROUP / RECOVERY",
-                    nav: Some("BACK"),
-                    glyph: (WAIT, chrome::ORANGE),
-                    heading: ("END CURRENT WAIT?", chrome::ORANGE),
-                    lines: &[
+                    back: true,
+                    glyph: WAIT,
+                    heading: "END CURRENT WAIT?",
+                    color: chrome::ORANGE,
+                    copy: &[
                         "A NEW PAIRING ENDS RECOVERY",
                         "THE PENDING GROUP IS NOT STORED",
                     ],
-                    action: Some("CONTINUE TO PAIR"),
-                },
-            ),
+                }
+                .draw_status(l);
+                action(l, "CONTINUE TO PAIR", ACTION);
+            }
         }
     }
 }
@@ -1543,13 +1522,16 @@ fn footer(list: &mut List, text: &str) {
 
 /// A screen whose member went from the group while it showed.
 fn gone(list: &mut List) {
-    head(list, "MEMBER", "GROUP", Some("BACK"), GROUP, chrome::GRAY);
-    big(list, "NOT LISTED", chrome::GRAY);
-    copy(
-        list,
-        &["THIS MEMBER IS NO LONGER", "IN THE GROUP STORED HERE"],
-    );
-    footer(list, COVER);
+    Card {
+        title: "MEMBER",
+        caption: "GROUP",
+        back: true,
+        glyph: GROUP,
+        heading: "NOT LISTED",
+        color: chrome::GRAY,
+        copy: &["THIS MEMBER IS NO LONGER", "IN THE GROUP STORED HERE"],
+    }
+    .draw(list);
 }
 
 /// How long ago a member was last heard directly, and whether that makes it a neighbour.
@@ -1927,202 +1909,211 @@ fn pending_member(
 }
 
 fn entry(list: &mut List, role: Role, mesh: &MeshView) {
-    match (role, &mesh.group) {
-        (Role::Add, Some(group)) => {
-            head(
-                list,
-                "PAIRING",
-                "ADD / NOT ACTIVE",
-                Some("BACK"),
-                ADD,
-                chrome::GRAY,
-            );
-            list.centred(
-                &format(format_args!(
-                    "THIS {} / ID {:02}",
-                    mesh.name.as_str(),
-                    group.own
-                )),
-                CENTRE,
-                164,
-                Face::Mono,
-                13,
-                chrome::GRAY,
-            );
-            big(list, "ADD MEMBER", chrome::WHITE);
-            copy(list, &["ON THE OTHER DEVICE", "CHOOSE JOIN GROUP"]);
-            primary(list, "START SEARCH", ACTION);
-        }
-        (Role::Add, None) => {
-            head(
-                list,
-                "PAIRING",
-                "ADD / NOT ACTIVE",
-                Some("BACK"),
-                ADD,
-                chrome::GRAY,
-            );
-            big(list, "NO GROUP", chrome::WHITE);
-            copy(
-                list,
-                &["SUCCESS CREATES A GROUP OF TWO", "YOU BECOME MEMBER 00"],
-            );
-            primary(list, "START SEARCH", ACTION);
-        }
-        (Role::Join, _) => {
-            head(
-                list,
-                "PAIRING",
-                "JOIN / NOT ACTIVE",
-                Some("BACK"),
-                JOIN,
-                chrome::GRAY,
-            );
-            list.centred(
-                &format(format_args!("THIS {} / NO GROUP", mesh.name.as_str())),
-                CENTRE,
-                164,
-                Face::Mono,
-                13,
-                chrome::GRAY,
-            );
-            big(list, "JOIN GROUP", chrome::WHITE);
-            copy(list, &["ON THE OTHER DEVICE", "CHOOSE ADD MEMBER"]);
-            primary(list, "START JOIN", ACTION);
-        }
+    let me = mesh.name.as_str();
+    let (this, heading, copy) = match (role, &mesh.group) {
+        (Role::Add, Some(group)) => (
+            Some(format(format_args!("THIS {me} / ID {:02}", group.own))),
+            "ADD MEMBER",
+            ["ON THE OTHER DEVICE", "CHOOSE JOIN GROUP"],
+        ),
+        (Role::Add, None) => (
+            None,
+            "NO GROUP",
+            ["SUCCESS CREATES A GROUP OF TWO", "YOU BECOME MEMBER 00"],
+        ),
+        (Role::Join, _) => (
+            Some(format(format_args!("THIS {me} / NO GROUP"))),
+            "JOIN GROUP",
+            ["ON THE OTHER DEVICE", "CHOOSE ADD MEMBER"],
+        ),
+    };
+    let (caption, glyph, start) = match role {
+        Role::Add => ("ADD / NOT ACTIVE", ADD, "START SEARCH"),
+        Role::Join => ("JOIN / NOT ACTIVE", JOIN, "START JOIN"),
+    };
+    Card {
+        title: "PAIRING",
+        caption,
+        back: true,
+        glyph,
+        heading,
+        color: chrome::WHITE,
+        copy: &copy,
     }
-    footer(list, COVER);
+    .draw(list);
+    if let Some(this) = this {
+        list.centred(&this, CENTRE, 164, Face::Mono, 13, chrome::GRAY);
+    }
+    primary(list, start, ACTION);
 }
 
-/// A pairing's end, as its screen says it.
-struct Ending {
-    big: &'static str,
-    color: Color,
+/// A plain page: a heading in its colour, and lines of copy under it.
+struct Card<'a> {
+    title: &'a str,
+    caption: &'a str,
+    back: bool,
     glyph: Glyph,
-    copy: [&'static str; 2],
-    action: &'static str,
+    heading: &'a str,
+    color: Color,
+    copy: &'a [&'a str],
 }
 
-/// An end screen; `first` stands in for the first line of copy where it is worked out.
-fn outcome(list: &mut List, caption: &str, ending: &Ending, first: Option<&str>) {
-    let glyph_color = if ending.color == chrome::ORANGE || ending.color == chrome::RED {
-        ending.color
-    } else {
-        chrome::GRAY
-    };
-    head(list, "PAIRING", caption, None, ending.glyph, glyph_color);
-    big(list, ending.big, ending.color);
-    copy(list, &[first.unwrap_or(ending.copy[0]), ending.copy[1]]);
-    action(list, ending.action, ACTION);
-    footer(list, COVER);
+impl Card<'_> {
+    fn draw(&self, list: &mut List) {
+        self.head(list);
+        big(list, self.heading, self.color);
+        copy(list, self.copy);
+        footer(list, COVER);
+    }
+
+    /// As the 2026-10-03 hand-off lays a status out: higher up, and only its first line white.
+    fn draw_status(&self, list: &mut List) {
+        self.head(list);
+        list.centred(self.heading, CENTRE, 166, Face::Heavy, 28, self.color);
+        for (i, line) in self.copy.iter().enumerate() {
+            let color = if i == 0 { chrome::WHITE } else { chrome::GRAY };
+            list.centred(line, CENTRE, 218 + 23 * i as i32, Face::Sans, 15, color);
+        }
+        footer(list, COVER);
+    }
+
+    fn head(&self, list: &mut List) {
+        let color = if self.color == chrome::WHITE {
+            chrome::GRAY
+        } else {
+            self.color
+        };
+        let nav = self.back.then_some("BACK");
+        head(list, self.title, self.caption, nav, self.glyph, color);
+    }
 }
 
-fn ending(end: End, role: Role, transferred: bool) -> Ending {
-    let back = "BACK TO GROUP";
-    let fault = |big, color, copy| Ending {
-        big,
-        color,
-        glyph: FAULT,
-        copy,
-        action: back,
-    };
-    let declined = || {
-        fault(
-            "PEER DECLINED",
-            chrome::ORANGE,
-            ["OTHER USER REJECTED", "NOT PAIRED"],
-        )
-    };
-    let timed_out = || {
-        fault(
-            "TIME EXPIRED",
-            chrome::ORANGE,
-            ["CODE NOT CONFIRMED", "NO MEMBER ADDED"],
-        )
-    };
-    let store_failed = || match role {
-        Role::Add => fault(
-            "SAVE FAILED",
-            chrome::RED,
-            ["MEMBERSHIP COULD NOT BE STORED", "PAIRING NOT COMPLETE"],
-        ),
-        Role::Join => fault(
-            "SAVE FAILED",
-            chrome::RED,
-            ["GROUP COULD NOT BE STORED", "NOT JOINED"],
-        ),
-    };
-    match end {
-        End::NotFound => fault(
+/// Adding to a group whose every id is taken.
+fn full(list: &mut List, caption: &str, count: usize) {
+    let count = format(format_args!("{count:02} / {} MEMBERS", view::IDS));
+    Card {
+        title: "PAIRING",
+        caption,
+        back: false,
+        glyph: GROUP,
+        heading: "GROUP FULL",
+        color: chrome::ORANGE,
+        copy: &[&count, "ADDING IS UNAVAILABLE"],
+    }
+    .draw(list);
+    action(list, "BACK TO GROUP", ACTION);
+}
+
+/// A pairing that ended without a member, and why.
+fn ended(list: &mut List, session: &Session, pairing: &PairingView, end: End) {
+    let (glyph, heading, color, copy) = match end {
+        End::NotFound => (
+            FAULT,
             "NOT FOUND",
             chrome::ORANGE,
             ["NO DEVICE FOUND IN TIME", "TRY WITH BOTH SCREENS OPEN"],
         ),
-        End::TimedOut | End::Peer(Reason::TimedOut) => timed_out(),
-        End::Declined => fault(
+        End::TimedOut | End::Peer(Reason::TimedOut) => (
+            FAULT,
+            "TIME EXPIRED",
+            chrome::ORANGE,
+            ["CODE NOT CONFIRMED", "NO MEMBER ADDED"],
+        ),
+        End::Declined => (
+            FAULT,
             "CODE REJECTED",
             chrome::ORANGE,
             ["YOU DECLINED THE CODE", "NOT PAIRED"],
         ),
-        End::Peer(Reason::Declined) => declined(),
-        End::Peer(Reason::Mismatch) => fault(
-            "CODES DIFFER",
-            chrome::RED,
-            ["OTHER USER REPORTED A MISMATCH", "DO NOT PAIR THESE CODES"],
+        End::Peer(Reason::Declined) => (
+            FAULT,
+            "PEER DECLINED",
+            chrome::ORANGE,
+            ["OTHER USER REJECTED", "NOT PAIRED"],
         ),
-        End::Mismatch => fault(
+        End::Mismatch => (
+            FAULT,
             "CODES DIFFER",
             chrome::RED,
             ["YOU REPORTED A MISMATCH", "DO NOT PAIR THESE CODES"],
         ),
-        End::Cancelled => Ending {
-            big: "CANCELLED",
-            color: chrome::WHITE,
-            glyph: WAIT,
-            copy: ["PAIRING STOPPED HERE", "NO MEMBER ADDED"],
-            action: back,
-        },
-        End::Peer(Reason::Cancelled) => fault(
+        End::Peer(Reason::Mismatch) => (
+            FAULT,
+            "CODES DIFFER",
+            chrome::RED,
+            ["OTHER USER REPORTED A MISMATCH", "DO NOT PAIR THESE CODES"],
+        ),
+        End::Cancelled => (
+            WAIT,
+            "CANCELLED",
+            chrome::WHITE,
+            ["PAIRING STOPPED HERE", "NO MEMBER ADDED"],
+        ),
+        End::Peer(Reason::Cancelled) => (
+            FAULT,
             "PEER CANCELLED",
             chrome::ORANGE,
             ["OTHER DEVICE LEFT PAIRING", "NO MEMBER ADDED"],
         ),
-        End::Lost if transferred => fault(
-            "CONTACT LOST",
-            chrome::ORANGE,
-            ["TRANSFER DID NOT RESUME", "PAIRING NOT COMPLETE"],
-        ),
-        End::Lost => fault(
-            "CONTACT LOST",
-            chrome::ORANGE,
-            ["KEY EXCHANGE DID NOT FINISH", "PAIRING NOT COMPLETE"],
-        ),
-        End::Inauthentic => fault(
+        End::Lost => {
+            let how = if session.parts.is_some() {
+                "TRANSFER DID NOT RESUME"
+            } else {
+                "KEY EXCHANGE DID NOT FINISH"
+            };
+            (
+                FAULT,
+                "CONTACT LOST",
+                chrome::ORANGE,
+                [how, "PAIRING NOT COMPLETE"],
+            )
+        }
+        End::Inauthentic => (
+            FAULT,
             "KEY CHECK FAILED",
             chrome::RED,
             ["OTHER DEVICE FAILED A KEY CHECK", "NOT PAIRED"],
         ),
-        End::Malformed => fault(
+        End::Malformed => (
+            FAULT,
             "TRANSFER FAILED",
             chrome::RED,
             ["THE GROUP RECEIVED WAS UNUSABLE", "NOT JOINED"],
         ),
-        End::Full => Ending {
-            big: "GROUP FULL",
-            color: chrome::ORANGE,
-            glyph: GROUP,
-            copy: ["ALL 32 IDS ARE TAKEN", "ADDING IS UNAVAILABLE"],
-            action: back,
-        },
-        End::StoreFailed | End::Peer(Reason::StoreFailed) => store_failed(),
-        End::Unconfirmed => Ending {
-            big: "CHECK MEMBER",
-            color: chrome::ORANGE,
-            glyph: WAIT,
-            copy: ["NO FINAL REPLY RECEIVED", "CHECK THE OTHER DEVICE'S GROUP"],
-            action: "VIEW GROUP",
-        },
+        End::StoreFailed | End::Peer(Reason::StoreFailed) => {
+            let copy = match session.role {
+                Role::Add => ["MEMBERSHIP COULD NOT BE STORED", "PAIRING NOT COMPLETE"],
+                Role::Join => ["GROUP COULD NOT BE STORED", "NOT JOINED"],
+            };
+            (FAULT, "SAVE FAILED", chrome::RED, copy)
+        }
+        End::Unconfirmed => (
+            WAIT,
+            "CHECK MEMBER",
+            chrome::ORANGE,
+            ["NO FINAL REPLY RECEIVED", "CHECK THE OTHER DEVICE'S GROUP"],
+        ),
+        End::Full => {
+            let count = pairing.group.map_or(0, |(_, count)| usize::from(count));
+            return full(list, session.caption(), count);
+        }
+    };
+    Card {
+        title: "PAIRING",
+        caption: session.caption(),
+        back: false,
+        glyph,
+        heading,
+        color,
+        copy: &copy,
     }
+    .draw(list);
+    let label = if end == End::Unconfirmed {
+        "VIEW GROUP"
+    } else {
+        "BACK TO GROUP"
+    };
+    action(list, label, ACTION);
 }
 
 /// The other device by its name once it has sent one, and by its address until then.
@@ -2146,56 +2137,52 @@ fn peer(pairing: &PairingView) -> layout::Line {
 
 fn pairing(list: &mut List, session: &Session, mesh: &MeshView, now: Micros) {
     let caption = session.caption();
-    if let Some(Refused::Removing { .. }) = session.refused(mesh) {
-        head(
-            list,
-            "PAIRING",
-            caption,
-            Some("BACK"),
-            GROUP,
-            chrome::ORANGE,
-        );
-        big(list, "REMOVING", chrome::ORANGE);
-        let gone = session.request_gone;
-        copy(
-            list,
-            &[
-                if gone {
-                    "THE REQUEST IS NO LONGER LISTED"
-                } else {
-                    "A MEMBER IS BEING REMOVED"
-                },
-                "ADD ONCE THE KEY HAS CHANGED",
-            ],
-        );
-        let ink = if gone {
-            chrome::DISABLED
-        } else {
-            chrome::WHITE
-        };
-        action_in(list, "VIEW REQUEST", ACTION, ink);
-        footer(list, COVER);
-        return;
-    }
-    if let Some(refused) = session.refused(mesh) {
-        let ending = match refused {
-            Refused::InGroup => Ending {
-                big: "IN A GROUP",
-                color: chrome::ORANGE,
+    match session.refused(mesh) {
+        None => {}
+        Some(Refused::Removing { .. }) => {
+            let (first, ink) = if session.request_gone {
+                ("THE REQUEST IS NO LONGER LISTED", chrome::DISABLED)
+            } else {
+                ("A MEMBER IS BEING REMOVED", chrome::WHITE)
+            };
+            Card {
+                title: "PAIRING",
+                caption,
+                back: true,
                 glyph: GROUP,
-                copy: ["LEAVE THIS GROUP TO JOIN ANOTHER", "NOT PAIRED"],
-                action: "BACK TO GROUP",
-            },
-            Refused::NoRandom => Ending {
-                big: "UNAVAILABLE",
-                color: chrome::RED,
+                heading: "REMOVING",
+                color: chrome::ORANGE,
+                copy: &[first, "ADD ONCE THE KEY HAS CHANGED"],
+            }
+            .draw(list);
+            return action_in(list, "VIEW REQUEST", ACTION, ink);
+        }
+        Some(Refused::InGroup) => {
+            Card {
+                title: "PAIRING",
+                caption,
+                back: false,
+                glyph: GROUP,
+                heading: "IN A GROUP",
+                color: chrome::ORANGE,
+                copy: &["LEAVE THIS GROUP TO JOIN ANOTHER", "NOT PAIRED"],
+            }
+            .draw(list);
+            return action(list, "BACK TO GROUP", ACTION);
+        }
+        Some(Refused::NoRandom) => {
+            Card {
+                title: "PAIRING",
+                caption,
+                back: false,
                 glyph: FAULT,
-                copy: ["NO RANDOM SOURCE FOR KEYS", "PAIRING UNAVAILABLE"],
-                action: "BACK TO GROUP",
-            },
-            Refused::Removing { .. } => return,
-        };
-        return outcome(list, caption, &ending, None);
+                heading: "UNAVAILABLE",
+                color: chrome::RED,
+                copy: &["NO RANDOM SOURCE FOR KEYS", "PAIRING UNAVAILABLE"],
+            }
+            .draw(list);
+            return action(list, "BACK TO GROUP", ACTION);
+        }
     }
     let Some(pairing) = session.view(mesh) else {
         // Asked for, and not yet taken up: the role's first screen, with no time to count.
@@ -2318,42 +2305,26 @@ fn pairing(list: &mut List, session: &Session, mesh: &MeshView, now: Micros) {
         Phase::Done(done) => finished(list, session, mesh, pairing, done),
         Phase::Ended(End::Unconfirmed) if session.founding => match recovery_of(mesh, pairing) {
             Some(recovery) => recovery_screen(list, &recovery, now),
-            None => outcome(
-                list,
-                caption,
-                &ending(End::Unconfirmed, session.role, true),
-                None,
-            ),
+            None => ended(list, session, pairing, End::Unconfirmed),
         },
-        Phase::Ended(End::Unconfirmed) => status(
-            list,
-            &Status {
+        Phase::Ended(End::Unconfirmed) => {
+            Card {
+                title: "GROUP",
                 caption: "GROUP / RECOVERY",
-                nav: None,
-                glyph: (WAIT, chrome::ORANGE),
-                heading: ("CHECK MEMBER", chrome::ORANGE),
-                lines: &[
+                back: false,
+                glyph: WAIT,
+                heading: "CHECK MEMBER",
+                color: chrome::ORANGE,
+                copy: &[
                     "YOUR GROUP REMAINS STORED",
                     "MEMBER NOT CONFIRMED YET",
                     "IT APPEARS WHEN ITS RECORD ARRIVES",
                 ],
-                action: Some("VIEW GROUP"),
-            },
-        ),
-        Phase::Ended(end) => {
-            let ending = ending(end, session.role, session.parts.is_some());
-            if end == End::Full {
-                let count = pairing.group.map_or(0, |(_, count)| count);
-                outcome(
-                    list,
-                    caption,
-                    &ending,
-                    Some(&format(format_args!("{count:02} / {} MEMBERS", view::IDS))),
-                );
-            } else {
-                outcome(list, caption, &ending, None);
             }
+            .draw_status(list);
+            action(list, "VIEW GROUP", ACTION);
         }
+        Phase::Ended(end) => ended(list, session, pairing, end),
     }
 }
 
@@ -2566,18 +2537,19 @@ fn finished(
     match done {
         Done::Joined {
             confirmed: false, ..
-        } => outcome(
-            list,
-            caption,
-            &Ending {
-                big: "GROUP STORED",
-                color: chrome::ORANGE,
+        } => {
+            Card {
+                title: "PAIRING",
+                caption,
+                back: false,
                 glyph: WAIT,
-                copy: ["LOCAL MEMBERSHIP IS STORED", "PEER RECEIPT NOT CONFIRMED"],
-                action: "VIEW GROUP",
-            },
-            None,
-        ),
+                heading: "GROUP STORED",
+                color: chrome::ORANGE,
+                copy: &["LOCAL MEMBERSHIP IS STORED", "PEER RECEIPT NOT CONFIRMED"],
+            }
+            .draw(list);
+            action(list, "VIEW GROUP", ACTION);
+        }
         Done::Added { id, .. } if session.founding => {
             let own = pairing.group.map_or(0, |(own, _)| own);
             let other = other(pairing);
@@ -2666,44 +2638,6 @@ fn time_left(until: At, now: Micros, list: &mut List) -> layout::Line {
 /// The time a pairing has left, once the mesh has given its deadline.
 fn pairing_left(deadline: Option<At>, now: Micros, list: &mut List) -> layout::Line {
     deadline.map_or_else(|| line("--:--"), |deadline| time_left(deadline, now, list))
-}
-
-/// A status screen as the 2026-10-03 hand-off lays them out: a heading, up to three lines under
-/// it, the first white, and one action.
-struct Status<'a> {
-    caption: &'a str,
-    nav: Option<&'a str>,
-    glyph: (Glyph, Color),
-    heading: (&'a str, Color),
-    lines: &'a [&'a str],
-    action: Option<&'a str>,
-}
-
-fn status(list: &mut List, status: &Status) {
-    head(
-        list,
-        "GROUP",
-        status.caption,
-        status.nav,
-        status.glyph.0,
-        status.glyph.1,
-    );
-    list.centred(
-        status.heading.0,
-        CENTRE,
-        166,
-        Face::Heavy,
-        28,
-        status.heading.1,
-    );
-    for (i, line) in status.lines.iter().enumerate() {
-        let color = if i == 0 { chrome::WHITE } else { chrome::GRAY };
-        list.centred(line, CENTRE, 218 + 23 * i as i32, Face::Sans, 15, color);
-    }
-    if let Some(label) = status.action {
-        action(list, label, ACTION);
-    }
-    footer(list, COVER);
 }
 
 /// A founding's wait under way, which leaves this device in no group until it ends.
@@ -2864,22 +2798,17 @@ fn recovery_screen(list: &mut List, recovery: &RecoveryView, now: Micros) {
                 [heard, line("GROUP NOT STORED"), line("THE WAIT HAS ENDED")],
             ),
         };
-    let glyph_color = if color == chrome::WHITE {
-        chrome::GRAY
-    } else {
-        color
-    };
-    status(
-        list,
-        &Status {
-            caption: "GROUP / RECOVERY",
-            nav: None,
-            glyph: (glyph, glyph_color),
-            heading: (heading, color),
-            lines: &[&lines[0], &lines[1], &lines[2]],
-            action: Some("VIEW GROUP"),
-        },
-    );
+    Card {
+        title: "GROUP",
+        caption: "GROUP / RECOVERY",
+        back: false,
+        glyph,
+        heading,
+        color,
+        copy: &[&lines[0], &lines[1], &lines[2]],
+    }
+    .draw_status(list);
+    action(list, "VIEW GROUP", ACTION);
 }
 
 #[cfg(test)]
