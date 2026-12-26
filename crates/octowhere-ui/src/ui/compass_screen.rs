@@ -1103,7 +1103,7 @@ fn half_dial(heading: u16, font: &FontdueRenderer<'static, Color>, half: &mut ch
     let turn = f32::from(heading);
     let (cx, cy) = (CENTER.x as f32, CENTER.y as f32);
     for tick in 0..9 {
-        let (mut corners, _, _) = tick_shape(tick, turn);
+        let (mut corners, _) = tick_shape(tick, turn);
         for _ in 0..2 {
             half.add_polygon(&corners, 1);
             // A quarter turn clockwise about the centre, y down.
@@ -1201,13 +1201,11 @@ impl Status {
 
 const LETTERS: [&str; 4] = ["N", "E", "S", "W"];
 
-/// The corners of tick `tick` of the first quarter turned by `turn` degrees, whether it is
-/// major, and its colour. Ticks nine apart are a quarter turn apart and all major or all minor
-/// alike.
-fn tick_shape(tick: usize, turn: f32) -> ([(f32, f32); 4], bool, Color) {
-    let major = tick.is_multiple_of(3);
-    let (width, inner, color) = TICKS[usize::from(!major)];
-    (tick_corners(tick, turn, width, inner), major, color)
+/// The corners of tick `tick` of the first quarter turned by `turn` degrees, and its colour.
+/// Ticks nine apart are a quarter turn apart and all major or all minor alike.
+fn tick_shape(tick: usize, turn: f32) -> ([(f32, f32); 4], Color) {
+    let (width, inner, color) = TICKS[usize::from(!tick.is_multiple_of(3))];
+    (tick_corners(tick, turn, width, inner), color)
 }
 
 /// The width, inner radius and colour of a major tick, and of a minor one.
@@ -1285,7 +1283,7 @@ where
             if quarters == 0 {
                 continue;
             }
-            let (corners, _, color) = tick_shape(tick, turn);
+            let (corners, color) = tick_shape(tick, turn);
             super::smooth::polygon_quarters(
                 field, raster, scratch, &corners, CENTER, quarters, color,
             );
@@ -1307,7 +1305,6 @@ where
     Ok(())
 }
 
-/// The slab's black knockout content, over a target that knows the slab's colour.
 /// The readout's stand-in while there is no heading.
 const DASHES: &str = "---";
 
