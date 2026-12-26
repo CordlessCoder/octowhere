@@ -566,7 +566,9 @@ impl Drawer {
         let GestureEvent::Tap(point) = *event else {
             return Exit::Stay;
         };
-        if TOP_HIT.contains(point) {
+        let footer = parts::pressed(FOOTER, point);
+        let goes_back = matches!(child, Child::Manage | Child::Phrases(_) | Child::Recipients);
+        if TOP_HIT.contains(point) || (footer && goes_back) {
             match child {
                 Child::Review if self.phrase => {
                     if let Some(draft) = self.draft.take() {
@@ -588,8 +590,6 @@ impl Drawer {
                 } else if CLEAR_READ.contains(point) && events.can_clear_read() {
                     events.clear_read();
                     self.child = None;
-                } else if parts::pressed(FOOTER, point) {
-                    self.child = None;
                 }
             }
             Child::Event(id) => {
@@ -601,7 +601,7 @@ impl Drawer {
                     Kind::Removal(removal) => {
                         let own = mail.own();
                         let act = removals::buttons(&removal, own, now)
-                            .into_iter()
+                            .iter()
                             .find(|(area, _)| parts::pressed(*area, point));
                         match act.map(|(_, act)| act) {
                             Some(Act::Details) => self.open_child(Child::Details(id)),
@@ -631,17 +631,14 @@ impl Drawer {
                         }
                     }
                     _ => {
-                        if rows::dismiss_button(&event)
-                            .is_some_and(|area| parts::pressed(area, point))
-                            && events.dismiss(id)
-                        {
+                        if footer && events.dismiss(id) {
                             self.child = None;
                         }
                     }
                 }
             }
             Child::Rivals { ids, selected } => {
-                if parts::pressed(FOOTER, point) {
+                if footer {
                     self.open_child(Child::Event(ids[selected]));
                 } else if let Some(row) = removals::rival_at(point.y) {
                     self.child = Some(Child::Rivals { ids, selected: row });
@@ -649,7 +646,7 @@ impl Drawer {
             }
             Child::Details(_) | Child::Decline(_) => {}
             Child::Thread(thread) => {
-                if parts::pressed(FOOTER, point) && mail.writable(thread) {
+                if footer && mail.writable(thread) {
                     self.write(thread);
                 } else if let Some(device) =
                     messages::sender_at(point, thread, self.child_scroll.offset, mail)
@@ -658,9 +655,7 @@ impl Drawer {
                 }
             }
             Child::Phrases(to) => {
-                if parts::pressed(FOOTER, point) {
-                    self.leave_writing(to, mail);
-                } else if let Some(phrase) = scroll::at(
+                if let Some(phrase) = scroll::at(
                     messages::phrase_rows(),
                     VIEWPORT,
                     self.child_scroll.offset,
@@ -671,9 +666,7 @@ impl Drawer {
                 }
             }
             Child::Recipients => {
-                if parts::pressed(FOOTER, point) {
-                    self.child = None;
-                } else if let Some(thread) = scroll::at(
+                if let Some(thread) = scroll::at(
                     messages::picker_rows(mail),
                     VIEWPORT,
                     self.child_scroll.offset,

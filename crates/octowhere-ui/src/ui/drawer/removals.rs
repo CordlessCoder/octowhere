@@ -224,17 +224,27 @@ pub enum Act {
     ViewGroup,
 }
 
+impl Act {
+    fn draw(self, list: &mut List, area: Rectangle) {
+        match self {
+            Self::Details => parts::button(list, area, "DETAILS", true),
+            Self::Decline => parts::consequential(list, area, "DECLINE"),
+            Self::ViewGroup => parts::button(list, area, "VIEW GROUP", true),
+        }
+    }
+}
+
 /// What a removal's detail offers, and where.
 #[must_use]
-pub fn buttons(removal: &RemovalView, own: u8, now: Micros) -> [(Rectangle, Act); 2] {
+pub fn buttons(removal: &RemovalView, own: u8, now: Micros) -> &'static [(Rectangle, Act)] {
     match removal.stage {
         RemovalStage::Pending { .. } if removal.remover != own => {
-            [(PAIR[0], Act::Details), (PAIR[1], Act::Decline)]
+            &[(PAIR[0], Act::Details), (PAIR[1], Act::Decline)]
         }
         RemovalStage::Switched { .. } if declinable(removal, own, now) => {
-            [(PAIR[0], Act::ViewGroup), (PAIR[1], Act::Decline)]
+            &[(PAIR[0], Act::ViewGroup), (PAIR[1], Act::Decline)]
         }
-        _ => [(FOOTER, Act::ViewGroup); 2],
+        _ => &[(FOOTER, Act::ViewGroup)],
     }
 }
 
@@ -347,7 +357,6 @@ pub fn detail(list: &mut List, removal: &RemovalView, show: &Show) {
                 14,
                 chrome::GRAY,
             );
-            parts::button(list, FOOTER, "VIEW GROUP", true);
         }
         RemovalStage::Pending { switch, .. } => {
             parts::title(list, "GROUP CHANGE", show.font);
@@ -386,8 +395,6 @@ pub fn detail(list: &mut List, removal: &RemovalView, show: &Show) {
                 15,
                 chrome::GRAY,
             );
-            parts::button(list, PAIR[0], "DETAILS", true);
-            parts::consequential(list, PAIR[1], "DECLINE");
         }
         RemovalStage::Switched { at, decline } => {
             parts::title(list, "GROUP CHANGE", show.font);
@@ -440,8 +447,6 @@ pub fn detail(list: &mut List, removal: &RemovalView, show: &Show) {
                         14,
                         chrome::GRAY,
                     );
-                    parts::button(list, PAIR[0], "VIEW GROUP", true);
-                    parts::consequential(list, PAIR[1], "DECLINE");
                 }
                 _ => {
                     centred(
@@ -460,7 +465,6 @@ pub fn detail(list: &mut List, removal: &RemovalView, show: &Show) {
                         17,
                         chrome::GRAY,
                     );
-                    parts::button(list, FOOTER, "VIEW GROUP", true);
                 }
             }
         }
@@ -497,7 +501,6 @@ pub fn detail(list: &mut List, removal: &RemovalView, show: &Show) {
                 257,
                 17,
             );
-            parts::button(list, FOOTER, "VIEW GROUP", true);
         }
         RemovalStage::Lost => {
             parts::title(list, "GROUP CHANGE", show.font);
@@ -534,8 +537,10 @@ pub fn detail(list: &mut List, removal: &RemovalView, show: &Show) {
                     chrome::GRAY,
                 );
             }
-            parts::button(list, FOOTER, "VIEW GROUP", true);
         }
+    }
+    for &(area, act) in buttons(removal, own, now) {
+        act.draw(list, area);
     }
 }
 

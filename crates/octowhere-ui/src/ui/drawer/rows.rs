@@ -717,22 +717,6 @@ pub fn toast_color(event: &Event, context: &Context) -> Color {
     }
 }
 
-/// Where an event's detail puts DISMISS. A removal's detail places its own buttons.
-#[must_use]
-pub fn dismiss_button(event: &Event) -> Option<Rectangle> {
-    match event.kind {
-        Kind::Gnss(_) if event.protected().is_some() => Some(FOOTER_HIGH),
-        Kind::Gnss(_)
-        | Kind::Messages { .. }
-        | Kind::Delivery { .. }
-        | Kind::Member { .. }
-        | Kind::Battery { .. }
-        | Kind::Restarted(_) => Some(FOOTER),
-        Kind::Help(call) => (call.state != CallState::Open).then_some(FOOTER),
-        Kind::Removal(_) | Kind::Removed { .. } => None,
-    }
-}
-
 /// An event's detail: what it is, what the device knows of it now, and DISMISS, which waits for
 /// it to settle. A removal's shows the request as it stands instead.
 pub fn detail(list: &mut List, event: &Event, context: &Context) {
