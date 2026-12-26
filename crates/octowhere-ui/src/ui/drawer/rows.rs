@@ -10,7 +10,7 @@ use super::{
     removals,
 };
 use crate::{
-    chrome::{self, Color},
+    chrome::{self, Color, FontdueRenderer},
     ui::{
         events::{CallState, Cause, Event, FAULT_RESETS, Gnss, Kind, Stopped},
         gesture::Micros,
@@ -612,7 +612,7 @@ pub fn toast(list: &mut List, event: &Event, context: &Context, compact: bool) {
         if let Some(elapsed) = late {
             list.changes_at(context.now + age_due(elapsed));
         }
-        message_toast(list, &look, late);
+        message_toast(list, &look, late, context.font);
         return;
     }
     list.boxed(TOAST, look.color, chrome::BLACK);
@@ -656,7 +656,12 @@ pub fn toast(list: &mut List, event: &Event, context: &Context, compact: bool) {
 /// A message's arrival: an envelope, whose conversation, and for a private one no more, so that
 /// its words do not show over the face. One written a while ago, `late`, says so, since "on my
 /// way" may be an hour old.
-fn message_toast(list: &mut List, look: &Look, late: Option<Micros>) {
+fn message_toast(
+    list: &mut List,
+    look: &Look,
+    late: Option<Micros>,
+    font: &FontdueRenderer<'static, Color>,
+) {
     list.boxed(TOAST, chrome::WHITE, chrome::BLACK);
     list.path(
         &[
@@ -670,8 +675,9 @@ fn message_toast(list: &mut List, look: &Look, late: Option<Micros>) {
         chrome::WHITE,
     );
     list.path(&[(446, 1306), (484, 1340), (522, 1306)], 4, chrome::WHITE);
+    let title = format(format_args!("MESSAGE / {}", look.title));
     list.text(parts::text(
-        &format(format_args!("MESSAGE / {}", look.title)),
+        &parts::fit(font, &title, Face::Heavy, 15, 215.0),
         143,
         327,
         Face::Heavy,
@@ -679,7 +685,7 @@ fn message_toast(list: &mut List, look: &Look, late: Option<Micros>) {
         chrome::WHITE,
     ));
     list.text(parts::text(
-        &look.toast,
+        &parts::fit(font, &look.toast, Face::Sans, 16, 245.0),
         111,
         357,
         Face::Sans,

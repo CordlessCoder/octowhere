@@ -791,3 +791,46 @@ fn a_private_messages_late_fate_is_told() {
     driver.wait(100_000);
     assert_eq!(told(&driver), [false, true]);
 }
+
+#[test]
+fn a_long_name_and_text_stay_in_their_toast() {
+    let shot = |private: Option<bool>| {
+        let mut driver = start(false);
+        if let Some(private) = private {
+            let now = driver.now();
+            let mut group = sim::group(4, now);
+            group.members[1].as_mut().unwrap().name = Name::new(b"Wwwwwwwwwwwwwwww").unwrap();
+            let own = group.own;
+            let mut mesh = Sim::new(Some(group));
+            let arrival = Arrival {
+                from: 1,
+                to: private.then_some(own),
+                text: "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+                ago: 0,
+                carriage: Carriage::Sent,
+                unread: true,
+            };
+            mesh.arrive(arrival, now);
+            driver.mesh = Some(mesh);
+        }
+        driver.wait(2 * SECOND);
+        let mut buffer = FB::boxed();
+        driver.stage.draw(&mut *buffer);
+        buffer
+    };
+    let without = shot(None);
+    for private in [false, true] {
+        let with = shot(Some(private));
+        assert!(differing(&with, &without) > 0, "a toast shows");
+        // Only the toast differs. Its box, border included, is columns 98 to 367.
+        let past = (312..412)
+            .flat_map(|y| (0..466).map(move |x| Point::new(x, y)))
+            .filter(|&at| !(98..368).contains(&at.x) && with.pixel(at) != without.pixel(at))
+            .count();
+        let border = with.pixel(Point::new(367, 400));
+        let crossed = (318..408)
+            .filter(|&y| with.pixel(Point::new(367, y)) != border)
+            .count();
+        assert_eq!((past, crossed), (0, 0), "private: {private}");
+    }
+}
