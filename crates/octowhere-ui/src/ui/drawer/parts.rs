@@ -8,7 +8,7 @@ use embedded_graphics::{
 };
 
 use super::super::{
-    control,
+    control::{self, Control},
     group::layout::{Align, Arc, Face, Line, List, Text, Vertical, format, line, rect},
     text::{largest_fitting, style},
 };
@@ -150,41 +150,48 @@ pub fn root_top(list: &mut List, active: usize) {
 }
 
 /// A child's back arrow.
-pub fn back(list: &mut List) {
-    list.path(&BACK, 4, chrome::GRAY);
+pub fn back<A>(act: A) -> Control<A> {
+    let look = |list: &mut List, _, _: &str, _| list.path(&BACK, 4, chrome::GRAY);
+    Control::new("", TOP_HIT, look, act)
 }
 
-/// A button: a grey outline with its label in white, or both dimmed while it cannot be used.
-pub fn button(list: &mut List, area: Rectangle, label: &str, enabled: bool) {
-    let (outline, ink) = if enabled {
-        (chrome::GRAY, chrome::WHITE)
-    } else {
-        (chrome::DISABLED, chrome::DISABLED)
-    };
-    coloured(list, area, label, outline, ink);
+/// A button: a grey outline with its label in white.
+pub fn button<A>(label: &'static str, area: Rectangle, act: A) -> Control<A> {
+    Control::new(
+        label,
+        area,
+        |list, area, label, on| outlined(list, area, label, on, chrome::GRAY, chrome::WHITE),
+        act,
+    )
 }
 
-/// A button that writes or sends, outlined and labelled in `LIME`, or dimmed while it cannot be
-/// used.
-pub fn action(list: &mut List, area: Rectangle, label: &str, enabled: bool) {
-    let color = if enabled {
-        chrome::LIME
-    } else {
-        chrome::DISABLED
-    };
-    coloured(list, area, label, color, color);
+/// A button that writes or sends, in `LIME`.
+pub fn action<A>(label: &'static str, area: Rectangle, act: A) -> Control<A> {
+    Control::new(
+        label,
+        area,
+        |list, area, label, on| outlined(list, area, label, on, chrome::LIME, chrome::LIME),
+        act,
+    )
 }
 
-/// A button that changes the group, outlined and labelled in `ORANGE`.
-pub fn consequential(list: &mut List, area: Rectangle, label: &str) {
-    coloured(list, area, label, chrome::ORANGE, chrome::ORANGE);
+/// A button that changes the group, in `ORANGE`.
+pub fn consequential<A>(label: &'static str, area: Rectangle, act: A) -> Control<A> {
+    Control::new(
+        label,
+        area,
+        |list, area, label, on| outlined(list, area, label, on, chrome::ORANGE, chrome::ORANGE),
+        act,
+    )
 }
 
-fn coloured(list: &mut List, area: Rectangle, label: &str, outline: Color, ink: Color) {
-    list.outline(area, outline);
+/// A button's outline and label, dimmed while it cannot be used.
+fn outlined(list: &mut List, area: Rectangle, label: &str, on: bool, outline: Color, ink: Color) {
+    let shown = |color| if on { color } else { chrome::DISABLED };
+    list.outline(area, shown(outline));
     let middle = area.center();
     list.text(
-        Text::new(label, Face::Mono, 12, ink)
+        Text::new(label, Face::Mono, 12, shown(ink))
             .at(middle.x, middle.y)
             .vertical(Vertical::Middle),
     );

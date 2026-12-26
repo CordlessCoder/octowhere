@@ -348,10 +348,9 @@ fn controls(showing: Showing, context: &Context) -> [Control<Answer>; 3] {
         _ => ("FULL BRIGHTNESS", PAIR),
     };
     [
-        Control::back(Answer::Cancel).touched(second::TOP_CAP),
-        Control::new(label, bright, parts::button, Answer::FullBrightness)
-            .when(context.brightness < FULL),
-        Control::new("POWER OFF", off, parts::button, Answer::PowerOff),
+        parts::back(Answer::Cancel).touched(second::TOP_CAP),
+        parts::button(label, bright, Answer::FullBrightness).when(context.brightness < FULL),
+        parts::button("POWER OFF", off, Answer::PowerOff),
     ]
 }
 

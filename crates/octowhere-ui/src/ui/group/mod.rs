@@ -23,6 +23,7 @@ use self::{
 };
 use super::{
     backdrop::{Backdrop, Pattern},
+    control,
     drawer::{
         parts::{self, FOOTER, TOP_HIT},
         removals::{self, Show},
@@ -1137,12 +1138,12 @@ impl Flow {
                 match requests.into_iter().flatten().find(mine) {
                     Some(removal) => removals::detail(l, &removal, &show),
                     None => {
-                        parts::back(l);
                         parts::title(l, "REMOVING", font);
                         parts::meta(l, "YOUR REQUEST");
-                        parts::button(l, FOOTER, "VIEW GROUP", true);
                     }
                 }
+                control::draw([parts::back(())], l);
+                control::draw([parts::button("VIEW GROUP", FOOTER, ())], l);
             }
             Screen::RemoveUnavailable { id, why, gone } => {
                 remove_unavailable(l, *id, *why, *gone, mesh, font);
@@ -1759,7 +1760,7 @@ fn remove_confirm(
     font: &FontdueRenderer<'static, Color>,
 ) {
     list.set_backdrop(Backdrop::Beside(Pattern::Hazard));
-    parts::back(list);
+    control::draw([parts::back(())], list);
     parts::title(list, "REMOVE", font);
     parts::meta(list, "GROUP CHANGE");
     removals::target(
@@ -1789,7 +1790,8 @@ fn remove_confirm(
         211,
         17,
     );
-    removals::slider(list, "SLIDE TO REMOVE", slide, now);
+    removals::slide(list, "SLIDE TO REMOVE", slide.travel(now, &removals::SLIDE));
+    control::draw([parts::button("CANCEL", FOOTER, ())], list);
 }
 
 /// Why member `id` cannot be removed, and where to go from here.
@@ -1801,7 +1803,7 @@ fn remove_unavailable(
     mesh: &MeshView,
     font: &FontdueRenderer<'static, Color>,
 ) {
-    parts::back(list);
+    control::draw([parts::back(())], list);
     parts::title(list, "REMOVE", font);
     parts::meta(list, "GROUP CHANGE");
     if let Some(member) = mesh.group.as_ref().and_then(|group| group.member(id)) {
@@ -1846,9 +1848,12 @@ fn remove_unavailable(
     }
     match why {
         NotRemoved::Mesh(Unremovable::Underway { .. }) => {
-            parts::button(list, FOOTER, "VIEW REQUEST", !gone);
+            control::draw(
+                [parts::button("VIEW REQUEST", FOOTER, ()).when(!gone)],
+                list,
+            );
         }
-        _ => parts::button(list, FOOTER, "VIEW GROUP", true),
+        _ => control::draw([parts::button("VIEW GROUP", FOOTER, ())], list),
     }
 }
 
@@ -1861,7 +1866,7 @@ fn pending_member(
     now: Micros,
     font: &FontdueRenderer<'static, Color>,
 ) {
-    parts::back(list);
+    control::draw([parts::back(())], list);
     parts::title(list, "MEMBER", font);
     parts::meta(list, &removals::device_caption(id, &member.device));
     let (contact, _) = direct(member, false, now, list);
@@ -1905,7 +1910,7 @@ fn pending_member(
         17,
         chrome::WHITE,
     ));
-    parts::button(list, FOOTER, "VIEW REQUEST", true);
+    control::draw([parts::button("VIEW REQUEST", FOOTER, ())], list);
 }
 
 fn entry(list: &mut List, role: Role, mesh: &MeshView) {

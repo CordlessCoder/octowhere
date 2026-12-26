@@ -19,12 +19,12 @@ use embedded_graphics::{
 use heapless::Vec;
 
 use self::{
-    parts::{FOOTER, PAIR, TOP_HIT},
-    removals::Act,
+    parts::{FOOTER, FOOTER_HIGH, PAIR, TOP_HIT},
     scroll::{Row, Scroll},
 };
 use super::{
     backdrop::{Backdrop, Pattern},
+    control::{self, Control, Controls},
     events::{self, Event, Events, Id, Kind},
     gesture::{Drag, GestureEvent, Micros},
     group::{
@@ -141,6 +141,24 @@ pub struct Draft {
     pub keyboard: Keyboard,
     /// The newest message here when it was begun, past which a newer one may change it.
     since: u32,
+}
+
+/// What a tap on one of the drawer's buttons does.
+#[derive(Clone, Copy)]
+enum Act {
+    /// Back to the root.
+    Root,
+    Show(Child),
+    Out(Exit),
+    /// Writes to a conversation.
+    Write(Thread),
+    /// Drops the ready message under review, for the others.
+    Unpick,
+    /// Sends the message under review.
+    Send,
+    MarkAllRead,
+    ClearRead,
+    Dismiss(Id),
 }
 
 /// What a gesture asks of the stage.
@@ -344,22 +362,37 @@ impl Drawer {
         mail: &Mail,
         now: Micros,
     ) -> Exit {
-        match self.child {
+        let exit = match self.child {
+            Some(Child::Draft) => return self.handle_draft(event, events, mail),
             Some(Child::Decline(declining)) => {
                 self.handle_decline(declining, event, events, mail, now)
             }
-            Some(child) => self.handle_child(child, event, events, mail, now),
-            None => self.handle_root(event, events, mail, now),
+            Some(child) => {
+                self.scroll_child(child, event, mail);
+                None
+            }
+            None => self.drag_root(event, events, mail, now),
+        };
+        if let Some(exit) = exit {
+            return exit;
+        }
+        let GestureEvent::Tap(point) = *event else {
+            return Exit::Stay;
+        };
+        match control::hit(self.controls(events, mail, now), point) {
+            Some(act) => self.act(act, events),
+            None => self.tap_row(point, events, mail),
         }
     }
 
-    fn handle_root(
+    /// Follows a drag over a root, and returns what the stage should do, if it takes the drag on.
+    fn drag_root(
         &mut self,
         event: &GestureEvent,
-        events: &mut Events,
+        events: &Events,
         mail: &Mail,
         now: Micros,
-    ) -> Exit {
+    ) -> Option<Exit> {
         let root = self.roots.page();
         match *event {
             GestureEvent::Down(_) => self.roots.handle(event, now),
@@ -370,7 +403,7 @@ impl Drawer {
                     Grab::Roots
                 } else if offset.y > 0 && self.scroll[root].offset == 0 {
                     self.grab = Grab::Ignore;
-                    return Exit::Pull;
+                    return Some(Exit::Pull);
                 } else if VIEWPORT.contains(drag.start) {
                     Grab::Scroll(self.scroll[root].offset)
                 } else {
@@ -391,36 +424,153 @@ impl Drawer {
                 self.follow(&drag, events, mail);
                 self.grab = Grab::None;
             }
-            GestureEvent::Tap(point) => {
-                if TOP_HIT.contains(point) {
-                    return Exit::Close;
-                }
-                match self.root() {
-                    Root::Events => {
-                        if parts::pressed(FOOTER, point) {
-                            self.child = Some(Child::Manage);
-                        } else if let Some(event) =
-                            scroll::at(event_rows(events), VIEWPORT, self.scroll[0].offset, point)
-                        {
-                            events.read(event.id);
-                            self.open(&Self::at_event(event.id, events));
-                        }
-                    }
-                    Root::Messages => {
-                        if parts::pressed(FOOTER, point) && mail.writable(Thread::Group) {
-                            self.open_child(Child::Recipients);
-                        } else if let Some(row) = scroll::at(
-                            messages::inbox_rows(mail),
-                            VIEWPORT,
-                            self.scroll[1].offset,
-                            point,
-                        ) {
-                            self.open_child(Child::Thread(row.thread));
-                        }
-                    }
+            GestureEvent::Tap(_) | GestureEvent::None => {}
+        }
+        None
+    }
+
+    /// Opens or selects the row a tap at `point` falls on.
+    fn tap_row(&mut self, point: Point, events: &mut Events, mail: &Mail) -> Exit {
+        let offset = self.child_scroll.offset;
+        match self.child {
+            None if self.root() == Root::Events => {
+                if let Some(event) =
+                    scroll::at(event_rows(events), VIEWPORT, self.scroll[0].offset, point)
+                {
+                    events.read(event.id);
+                    self.open(&Self::at_event(event.id, events));
                 }
             }
-            GestureEvent::None => {}
+            None => {
+                let rows = messages::inbox_rows(mail);
+                if let Some(row) = scroll::at(rows, VIEWPORT, self.scroll[1].offset, point) {
+                    self.open_child(Child::Thread(row.thread));
+                }
+            }
+            Some(Child::Rivals { ids, .. }) => {
+                if let Some(selected) = removals::rival_at(point.y) {
+                    self.child = Some(Child::Rivals { ids, selected });
+                }
+            }
+            Some(Child::Thread(thread)) => {
+                if let Some(device) = messages::sender_at(point, thread, offset, mail) {
+                    return Exit::Find(device);
+                }
+            }
+            Some(Child::Phrases(to)) => {
+                if let Some(phrase) = scroll::at(messages::phrase_rows(), VIEWPORT, offset, point) {
+                    let text = phrase.and_then(|phrase| Text::new(phrase.as_bytes()));
+                    self.begin(to, text, mail);
+                }
+            }
+            Some(Child::Recipients) => {
+                if let Some(to) = scroll::at(messages::picker_rows(mail), VIEWPORT, offset, point) {
+                    self.write(to);
+                }
+            }
+            Some(_) => {}
+        }
+        Exit::Stay
+    }
+
+    /// The buttons of what shows.
+    fn controls(&self, events: &Events, mail: &Mail, now: Micros) -> Controls<Act> {
+        let Some(child) = self.child else {
+            return root_controls(self.root(), mail);
+        };
+        let up = match child {
+            Child::Review if self.phrase => Act::Unpick,
+            Child::Review => Act::Show(Child::Draft),
+            Child::Phrases(to) => after_writing(to, mail),
+            Child::Details(id) | Child::Decline(Declining { id, .. }) => {
+                Act::Show(Child::Event(id))
+            }
+            _ => Act::Root,
+        };
+        let back = parts::back(up);
+        let footer = |label, act| parts::button(label, FOOTER, act);
+        match child {
+            Child::Event(id) => events
+                .get(id)
+                .map_or_else(Controls::new, |event| event_controls(&event, mail, now)),
+            Child::Manage => [
+                back,
+                choice(
+                    "MARK ALL READ\nEvents only. Messages stay unread.",
+                    MARK_ALL_READ,
+                    Act::MarkAllRead,
+                )
+                .when(events.can_mark_all_read()),
+                choice(
+                    "CLEAR READ HISTORY\nKeep active faults and unread events.",
+                    CLEAR_READ,
+                    Act::ClearRead,
+                )
+                .when(events.can_clear_read()),
+                footer("BACK TO EVENTS", up),
+            ]
+            .into(),
+            Child::Thread(thread) => [
+                back,
+                parts::action("WRITE", FOOTER, Act::Write(thread)).when(mail.writable(thread)),
+            ]
+            .into(),
+            Child::Recipients | Child::Phrases(_) => [back, footer("BACK", up)].into(),
+            Child::Review => [
+                back,
+                parts::button("EDIT", PAIR[0], Act::Show(Child::Draft)),
+                parts::action("SEND", PAIR[1], Act::Send).when(
+                    self.draft
+                        .as_ref()
+                        .is_some_and(|draft| mail.writable(draft.to)),
+                ),
+            ]
+            .into(),
+            Child::Details(_) => [back].into(),
+            Child::Decline(_) => [back, footer("CANCEL", up)].into(),
+            Child::Rivals { ids, selected } => {
+                let selected = Act::Show(Child::Event(ids[selected]));
+                [back, footer("VIEW REQUEST", selected)].into()
+            }
+            // The keyboard has its own.
+            Child::Draft => Controls::new(),
+        }
+    }
+
+    fn act(&mut self, act: Act, events: &mut Events) -> Exit {
+        match act {
+            Act::Root => self.child = None,
+            Act::Show(child) => self.open_child(child),
+            Act::Out(exit) => return exit,
+            Act::Write(to) => self.write(to),
+            Act::Unpick => {
+                if let Some(draft) = self.draft.take() {
+                    self.open_child(Child::Phrases(draft.to));
+                }
+            }
+            Act::Send => {
+                if let (Some(text), Some(draft)) = (self.reviewing.take(), self.draft.take()) {
+                    // Sent once: the draft and the review go with it.
+                    let to = draft.to;
+                    self.open_child(Child::Thread(to));
+                    // It shows at the top.
+                    self.seeks_unread = false;
+                    return Exit::Send { to, text };
+                }
+            }
+            Act::MarkAllRead => {
+                events.mark_all_read();
+                self.child = None;
+            }
+            Act::ClearRead => {
+                events.clear_read();
+                self.child = None;
+            }
+            Act::Dismiss(id) => {
+                if events.dismiss(id) {
+                    self.child = None;
+                }
+            }
         }
         Exit::Stay
     }
@@ -489,15 +639,6 @@ impl Drawer {
         });
     }
 
-    /// Goes back from writing to `to`: to its conversation, or to the root without one.
-    fn leave_writing(&mut self, to: Thread, mail: &Mail) {
-        if messages::thread_rows(to, mail).next().is_some() {
-            self.open_child(Child::Thread(to));
-        } else {
-            self.child = None;
-        }
-    }
-
     /// Where the row that `child` opened from shows whole in its root's list, if it does.
     #[must_use]
     pub fn row_of(&self, child: Child, events: &Events, mail: &Mail) -> Option<Rectangle> {
@@ -532,17 +673,8 @@ impl Drawer {
         Some((content - height).max(0))
     }
 
-    fn handle_child(
-        &mut self,
-        child: Child,
-        event: &GestureEvent,
-        events: &mut Events,
-        mail: &Mail,
-        now: Micros,
-    ) -> Exit {
-        if child == Child::Draft {
-            return self.handle_draft(event, mail);
-        }
+    /// Follows a drag up and down `child`'s list.
+    fn scroll_child(&mut self, child: Child, event: &GestureEvent, mail: &Mail) {
         if let Some(most) = self.most(child, mail) {
             match *event {
                 GestureEvent::DragStart(drag) => {
@@ -563,139 +695,6 @@ impl Drawer {
                 _ => {}
             }
         }
-        let GestureEvent::Tap(point) = *event else {
-            return Exit::Stay;
-        };
-        let footer = parts::pressed(FOOTER, point);
-        let goes_back = matches!(child, Child::Manage | Child::Phrases(_) | Child::Recipients);
-        if TOP_HIT.contains(point) || (footer && goes_back) {
-            match child {
-                Child::Review if self.phrase => {
-                    if let Some(draft) = self.draft.take() {
-                        self.open_child(Child::Phrases(draft.to));
-                    }
-                }
-                Child::Review => self.open_child(Child::Draft),
-                Child::Phrases(to) => self.leave_writing(to, mail),
-                Child::Details(id) => self.open_child(Child::Event(id)),
-                _ => self.child = None,
-            }
-            return Exit::Stay;
-        }
-        match child {
-            Child::Manage => {
-                if MARK_ALL_READ.contains(point) && events.can_mark_all_read() {
-                    events.mark_all_read();
-                    self.child = None;
-                } else if CLEAR_READ.contains(point) && events.can_clear_read() {
-                    events.clear_read();
-                    self.child = None;
-                }
-            }
-            Child::Event(id) => {
-                let Some(event) = events.get(id) else {
-                    self.child = None;
-                    return Exit::Stay;
-                };
-                match event.kind {
-                    Kind::Removal(removal) => {
-                        let own = mail.own();
-                        let act = removals::buttons(&removal, own, now)
-                            .iter()
-                            .find(|(area, _)| parts::pressed(*area, point));
-                        match act.map(|(_, act)| act) {
-                            Some(Act::Details) => self.open_child(Child::Details(id)),
-                            Some(Act::Decline) => {
-                                self.open_child(Child::Decline(Declining::new(id, &removal)));
-                            }
-                            Some(Act::ViewGroup) => return Exit::Members,
-                            None => {}
-                        }
-                    }
-                    Kind::Help(call) if event.calls() => {
-                        let to = Thread::Member(call.id, call.device);
-                        if parts::pressed(PAIR[0], point) && rows::findable(&call, mail) {
-                            return Exit::Find(call.device);
-                        } else if parts::pressed(PAIR[1], point)
-                            && rows::answerable(&call, mail)
-                            && mail.writable(to)
-                        {
-                            self.write(to);
-                        }
-                    }
-                    Kind::Removed { .. } => {
-                        if parts::pressed(PAIR[0], point) {
-                            self.child = None;
-                        } else if parts::pressed(PAIR[1], point) {
-                            return Exit::Leave;
-                        }
-                    }
-                    _ => {
-                        if footer && events.dismiss(id) {
-                            self.child = None;
-                        }
-                    }
-                }
-            }
-            Child::Rivals { ids, selected } => {
-                if footer {
-                    self.open_child(Child::Event(ids[selected]));
-                } else if let Some(row) = removals::rival_at(point.y) {
-                    self.child = Some(Child::Rivals { ids, selected: row });
-                }
-            }
-            Child::Details(_) | Child::Decline(_) => {}
-            Child::Thread(thread) => {
-                if footer && mail.writable(thread) {
-                    self.write(thread);
-                } else if let Some(device) =
-                    messages::sender_at(point, thread, self.child_scroll.offset, mail)
-                {
-                    return Exit::Find(device);
-                }
-            }
-            Child::Phrases(to) => {
-                if let Some(phrase) = scroll::at(
-                    messages::phrase_rows(),
-                    VIEWPORT,
-                    self.child_scroll.offset,
-                    point,
-                ) {
-                    let text = phrase.and_then(|phrase| Text::new(phrase.as_bytes()));
-                    self.begin(to, text, mail);
-                }
-            }
-            Child::Recipients => {
-                if let Some(thread) = scroll::at(
-                    messages::picker_rows(mail),
-                    VIEWPORT,
-                    self.child_scroll.offset,
-                    point,
-                ) {
-                    self.write(thread);
-                }
-            }
-            Child::Review => {
-                if parts::pressed(PAIR[0], point) {
-                    self.phrase = false;
-                    self.open_child(Child::Draft);
-                } else if parts::pressed(PAIR[1], point)
-                    && let (Some(text), Some(draft)) = (self.reviewing, &self.draft)
-                    && mail.writable(draft.to)
-                {
-                    let to = draft.to;
-                    // Sent once: the draft and the review go with it.
-                    self.draft = None;
-                    self.reviewing = None;
-                    self.open_child(Child::Thread(to));
-                    // It shows at the top.
-                    self.seeks_unread = false;
-                    return Exit::Send { to, text };
-                }
-            }
-            Child::Draft => {}
-        }
-        Exit::Stay
     }
 
     /// The decline's slide, revalidated against the removal as it is now, so that a slide begun
@@ -707,37 +706,32 @@ impl Drawer {
         events: &Events,
         mail: &Mail,
         now: Micros,
-    ) -> Exit {
+    ) -> Option<Exit> {
         let id = declining.id;
         let own = mail.own();
         let Some(removal) = self::declining(events, id, own, now) else {
             self.open_child(Child::Event(id));
-            return Exit::Stay;
+            return Some(Exit::Stay);
         };
         declining.follow(&removal);
         let confirmed = declining.slide.handle(event, now, &removals::SLIDE);
         self.child = Some(Child::Decline(declining));
         if confirmed {
             self.open_child(Child::Event(id));
-            return Exit::Keep { key: removal.key };
+            return Some(Exit::Keep { key: removal.key });
         }
-        if let GestureEvent::Tap(point) = *event
-            && (TOP_HIT.contains(point) || parts::pressed(FOOTER, point))
-        {
-            self.open_child(Child::Event(id));
-        }
-        Exit::Stay
+        None
     }
 
-    fn handle_draft(&mut self, event: &GestureEvent, mail: &Mail) -> Exit {
+    fn handle_draft(&mut self, event: &GestureEvent, events: &mut Events, mail: &Mail) -> Exit {
         let Some(draft) = &mut self.draft else {
             self.child = None;
             return Exit::Stay;
         };
         match draft.keyboard.handle(event, mail.font) {
             Outcome::Cancel => {
-                let to = draft.to;
-                self.leave_writing(to, mail);
+                let back = after_writing(draft.to, mail);
+                return self.act(back, events);
             }
             Outcome::Review(text) => {
                 self.reviewing = Some(text);
@@ -895,7 +889,10 @@ impl Drawer {
                     rows::detail(list, &event, context);
                 }
             }
-            Some(Child::Manage) => manage(list, context),
+            Some(Child::Manage) => {
+                parts::title(list, "EVENTS", context.font);
+                parts::meta(list, "MANAGE HISTORY");
+            }
             Some(Child::Details(id)) => {
                 if let Some(removal) = removal(context.events, id) {
                     removals::details(list, &removal, &context.show());
@@ -936,8 +933,9 @@ impl Drawer {
                     );
                 }
             }
-            None => self.view_root(self.root(), list, context),
+            None => return self.view_root(self.root(), list, context),
         }
+        control::draw(self.controls(context.events, &mail, context.now), list);
     }
 
     /// Builds the drawer's `root` into `list`, on its own.
@@ -952,11 +950,11 @@ impl Drawer {
                 messages::inbox(list, self.scroll[1].offset, &context.mail(), context.now);
             }
         }
+        control::draw(root_controls(root, &context.mail()), list);
     }
 
     fn events_root(&self, list: &mut List, context: &Context) {
         let events = context.events;
-        parts::root_top(list, 0);
         parts::title(list, "EVENTS", context.font);
         let ongoing = events.ongoing();
         let counts = if ongoing > 0 {
@@ -984,7 +982,80 @@ impl Drawer {
                 |list, event, top, height| rows::row(list, &event, top, height, context),
             );
         }
-        parts::button(list, FOOTER, "OPTIONS", true);
+    }
+}
+
+/// The buttons of `root`: closing the drawer, and one under its list.
+fn root_controls(root: Root, mail: &Mail) -> Controls<Act> {
+    let close = Act::Out(Exit::Close);
+    match root {
+        Root::Events => [
+            Control::new("", TOP_HIT, |list, _, _, _| parts::root_top(list, 0), close),
+            parts::button("OPTIONS", FOOTER, Act::Show(Child::Manage)),
+        ],
+        Root::Messages => [
+            Control::new("", TOP_HIT, |list, _, _, _| parts::root_top(list, 1), close),
+            parts::action("NEW MESSAGE", FOOTER, Act::Show(Child::Recipients))
+                .when(mail.writable(Thread::Group)),
+        ],
+    }
+    .into()
+}
+
+/// Back from writing to `to`: to its conversation, or to the root without one.
+fn after_writing(to: Thread, mail: &Mail) -> Act {
+    match messages::thread_rows(to, mail).next() {
+        Some(_) => Act::Show(Child::Thread(to)),
+        None => Act::Root,
+    }
+}
+
+/// The buttons of an event's detail.
+fn event_controls(event: &Event, mail: &Mail, now: Micros) -> Controls<Act> {
+    let id = event.id;
+    let back = parts::back(Act::Root);
+    let group = |area| parts::button("VIEW GROUP", area, Act::Out(Exit::Members));
+    match event.kind {
+        Kind::Removal(removal) if removals::declinable(&removal, mail.own(), now) => [
+            back,
+            if switched(&removal) {
+                group(PAIR[0])
+            } else {
+                parts::button("DETAILS", PAIR[0], Act::Show(Child::Details(id)))
+            },
+            parts::consequential(
+                "DECLINE",
+                PAIR[1],
+                Act::Show(Child::Decline(Declining::new(id, &removal))),
+            ),
+        ]
+        .into(),
+        Kind::Removal(_) => [back, group(FOOTER)].into(),
+        Kind::Removed { .. } => [
+            back,
+            parts::button("CLOSE", PAIR[0], Act::Root),
+            parts::consequential("LEAVE GROUP", PAIR[1], Act::Out(Exit::Leave)),
+        ]
+        .into(),
+        Kind::Help(call) if event.calls() => {
+            let to = Thread::Member(call.id, call.device);
+            [
+                back,
+                parts::button("SHOW WHERE", PAIR[0], Act::Out(Exit::Find(call.device)))
+                    .when(rows::findable(&call, mail)),
+                parts::action("ANSWER", PAIR[1], Act::Write(to)).when(mail.writable(to)),
+            ]
+            .into()
+        }
+        _ => {
+            let settled = event.protected().is_none();
+            let area = if settled { FOOTER } else { FOOTER_HIGH };
+            [
+                back,
+                parts::button("DISMISS", area, Act::Dismiss(id)).when(settled),
+            ]
+            .into()
+        }
     }
 }
 
@@ -1036,36 +1107,29 @@ fn empty(list: &mut List, title: &str, line: &str) {
     ));
 }
 
-/// MARK ALL READ and CLEAR READ HISTORY, each dimmed while it would change nothing.
-fn manage(list: &mut List, context: &Context) {
-    let events = context.events;
-    parts::back(list);
-    parts::title(list, "EVENTS", context.font);
-    parts::meta(list, "MANAGE HISTORY");
-    let choices = [
-        (
-            MARK_ALL_READ,
-            "MARK ALL READ",
-            "Events only. Messages stay unread.",
-            events.can_mark_all_read(),
-        ),
-        (
-            CLEAR_READ,
-            "CLEAR READ HISTORY",
-            "Keep active faults and unread events.",
-            events.can_clear_read(),
-        ),
-    ];
-    for (area, title, line, enabled) in choices {
-        let (outline, ink, note) = if enabled {
-            (chrome::GRAY, chrome::WHITE, chrome::GRAY)
-        } else {
-            (chrome::DISABLED, chrome::DISABLED, chrome::DISABLED)
-        };
-        list.outline(area, outline);
+/// One of the management page's two boxes: under the label's first line, what it leaves alone.
+fn choice(label: &'static str, area: Rectangle, act: Act) -> Control<Act> {
+    let look = |list: &mut List, area: Rectangle, label: &str, on| {
+        let shown = |color| if on { color } else { chrome::DISABLED };
         let top = area.top_left.y;
-        list.text(parts::text(title, 105, top + 21, Face::Heavy, 21, ink));
-        list.text(parts::text(line, 105, top + 62, Face::Sans, 15, note));
-    }
-    parts::button(list, FOOTER, "BACK TO EVENTS", true);
+        let (title, note) = label.split_once('\n').unwrap_or((label, ""));
+        list.outline(area, shown(chrome::GRAY));
+        list.text(parts::text(
+            title,
+            105,
+            top + 21,
+            Face::Heavy,
+            21,
+            shown(chrome::WHITE),
+        ));
+        list.text(parts::text(
+            note,
+            105,
+            top + 62,
+            Face::Sans,
+            15,
+            shown(chrome::GRAY),
+        ));
+    };
+    Control::new(label, area, look, act)
 }

@@ -6,13 +6,13 @@ use embedded_graphics::{
     primitives::Rectangle,
 };
 
-use super::{
-    drawer::parts::{self, TOP_HIT},
-    group::layout::List,
-};
+use super::group::layout::List;
 
 /// Draws a button over an area, with its label, as it looks while it can be used or cannot.
 type Look = fn(&mut List, Rectangle, &str, bool);
+
+/// A screen's buttons, no two of which take the same tap.
+pub type Controls<A> = heapless::Vec<Control<A>, 4>;
 
 /// The least height a tap presses a button over.
 const TOUCH_HEIGHT: u32 = 40;
@@ -35,11 +35,6 @@ impl<A> Control<A> {
             look,
             act: Some(act),
         }
-    }
-
-    /// The arrow at the top that goes back.
-    pub fn back(act: A) -> Self {
-        Self::new("", TOP_HIT, |list, _, _, _| parts::back(list), act).touched(TOP_HIT)
     }
 
     /// Takes taps over `touch` in place of about where it is drawn.
@@ -85,7 +80,10 @@ pub fn hit<A>(controls: impl IntoIterator<Item = Control<A>>, point: Point) -> O
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::{drawer::parts::FOOTER, group::layout::rect};
+    use crate::ui::{
+        drawer::parts::{self, FOOTER},
+        group::layout::rect,
+    };
 
     #[test]
     fn a_control_takes_taps_over_forty_pixels() {
@@ -106,8 +104,8 @@ mod tests {
     fn a_control_that_cannot_be_used_leaves_the_tap_to_what_is_under_it() {
         let table = |usable| {
             [
-                Control::new("WRITE", FOOTER, parts::action, 'w').when(usable),
-                Control::new("", rect(0, 122, 466, 440), parts::button, 'r'),
+                parts::action("WRITE", FOOTER, 'w').when(usable),
+                parts::button("", rect(0, 122, 466, 440), 'r'),
             ]
         };
         let point = Point::new(233, 420);

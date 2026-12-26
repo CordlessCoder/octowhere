@@ -6,7 +6,7 @@
 use embedded_graphics::{prelude::Size, primitives::Rectangle};
 
 use super::{
-    parts::{self, FOOTER, PAIR, Symbol},
+    parts::{self, Symbol},
     rows::{Look, aged},
 };
 use crate::{
@@ -216,38 +216,6 @@ pub fn removed_look(by: u8, name: &Name) -> Look {
     }
 }
 
-/// What a tap on a removal's detail asks for.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Act {
-    Details,
-    Decline,
-    ViewGroup,
-}
-
-impl Act {
-    fn draw(self, list: &mut List, area: Rectangle) {
-        match self {
-            Self::Details => parts::button(list, area, "DETAILS", true),
-            Self::Decline => parts::consequential(list, area, "DECLINE"),
-            Self::ViewGroup => parts::button(list, area, "VIEW GROUP", true),
-        }
-    }
-}
-
-/// What a removal's detail offers, and where.
-#[must_use]
-pub fn buttons(removal: &RemovalView, own: u8, now: Micros) -> &'static [(Rectangle, Act)] {
-    match removal.stage {
-        RemovalStage::Pending { .. } if removal.remover != own => {
-            &[(PAIR[0], Act::Details), (PAIR[1], Act::Decline)]
-        }
-        RemovalStage::Switched { .. } if declinable(removal, own, now) => {
-            &[(PAIR[0], Act::ViewGroup), (PAIR[1], Act::Decline)]
-        }
-        _ => &[(FOOTER, Act::ViewGroup)],
-    }
-}
-
 fn centred(list: &mut List, text: &str, top: i32, face: Face, size: u8, color: Color) {
     list.text(parts::centred(text, parts::CENTRE, top, face, size, color));
 }
@@ -298,7 +266,6 @@ pub fn detail(list: &mut List, removal: &RemovalView, show: &Show) {
     let own = show.own;
     let now = show.now;
     let removed = removal.removed_name.as_str();
-    parts::back(list);
     match removal.stage {
         RemovalStage::Pending { since, switch } if removal.remover == own => {
             parts::title(list, "REMOVING", show.font);
@@ -539,15 +506,11 @@ pub fn detail(list: &mut List, removal: &RemovalView, show: &Show) {
             }
         }
     }
-    for &(area, act) in buttons(removal, own, now) {
-        act.draw(list, area);
-    }
 }
 
 /// A request in full: whom it removes, by which device, who asked, its key and its switch.
 pub fn details(list: &mut List, removal: &RemovalView, show: &Show) {
     let now = show.now;
-    parts::back(list);
     parts::title(list, "DETAILS", show.font);
     parts::meta(list, "REMOVAL REQUEST");
     target(
@@ -590,7 +553,6 @@ pub fn details(list: &mut List, removal: &RemovalView, show: &Show) {
 
 /// Declining, before this device switches or after: what it costs, and the slide.
 pub fn confirm(list: &mut List, removal: &RemovalView, slide: &Slide, show: &Show) {
-    parts::back(list);
     parts::title(list, "DECLINE", show.font);
     let meta = format(format_args!(
         "{} / REQUESTED BY {} [{:02}]",
@@ -632,13 +594,7 @@ pub fn confirm(list: &mut List, removal: &RemovalView, slide: &Slide, show: &Sho
         chrome::ORANGE,
     );
     parts::prose_at(list, &prose, 191, 16);
-    slider(list, "SLIDE TO DECLINE", slide, show.now);
-}
-
-/// The slide's prompt over its track, the box at its end, the handle, and CANCEL under it.
-pub fn slider(list: &mut List, prompt: &str, slide: &Slide, now: Micros) {
-    self::slide(list, prompt, slide.travel(now, &SLIDE));
-    parts::button(list, FOOTER, "CANCEL", true);
+    self::slide(list, "SLIDE TO DECLINE", slide.travel(show.now, &SLIDE));
 }
 
 /// The slide's prompt over its track, with the handle carried `travel` along it.
@@ -649,7 +605,6 @@ pub fn slide(list: &mut List, prompt: &str, travel: i32) {
 
 /// Two requests that compete, the winner first, with the one selected marked.
 pub fn rivals(list: &mut List, requests: [&RemovalView; 2], selected: usize, show: &Show) {
-    parts::back(list);
     parts::title(list, "TWO REQUESTS", show.font);
     parts::meta(list, "REVIEW EACH REMOVAL");
     for (i, (removal, top)) in requests.into_iter().zip(RIVAL_TOPS).enumerate() {
@@ -692,7 +647,6 @@ pub fn rivals(list: &mut List, requests: [&RemovalView; 2], selected: usize, sho
             chrome::TRACK,
         );
     }
-    parts::button(list, FOOTER, "VIEW REQUEST", true);
 }
 
 /// The rival row `y` falls on.
@@ -706,7 +660,6 @@ pub fn rival_at(y: i32) -> Option<usize> {
 /// Another member removed this device: who, that it stays in its old group, and that leaving is
 /// its user's choice.
 pub fn removed(list: &mut List, by: u8, name: &Name, show: &Show) {
-    parts::back(list);
     parts::title(list, "REMOVED", show.font);
     parts::meta(list, "GROUP CHANGE");
     list.outline(rect(215, 130, 251, 166), chrome::ORANGE);
@@ -739,6 +692,4 @@ pub fn removed(list: &mut List, by: u8, name: &Name, show: &Show) {
         17,
         chrome::GRAY,
     );
-    parts::button(list, PAIR[0], "CLOSE", true);
-    parts::consequential(list, PAIR[1], "LEAVE GROUP");
 }

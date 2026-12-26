@@ -21,6 +21,7 @@ use super::{
     backdrop::Backdrop,
     clock::ClockState,
     compass::CompassView,
+    control,
     drawer::{age, age_due, aged, parts},
     gesture::Micros,
     group::{
@@ -489,7 +490,7 @@ pub fn build(
             if let (Some(selected), Some(group)) = (&selected, context.group) {
                 coordinates(list, group, selected, context.gnss, font);
             }
-            parts::button(list, button, label, true);
+            control::draw([parts::button(label, button, ())], list);
         }
         State::Ring(own) => {
             placed_header(list, &status, context);
@@ -504,7 +505,7 @@ pub fn build(
             if let (Some(selected), Some(group)) = (&selected, context.group) {
                 middle(list, context, group, selected, own, font);
             }
-            parts::button(list, button, label, true);
+            control::draw([parts::button(label, button, ())], list);
         }
     }
     selected.map(|each| each.device)

@@ -6,7 +6,7 @@ use embedded_graphics::primitives::Rectangle;
 
 use super::{
     Context,
-    parts::{self, FOOTER, FOOTER_HIGH, PAIR, Symbol},
+    parts::{self, Symbol},
     removals,
 };
 use crate::{
@@ -350,17 +350,11 @@ fn whereabouts(member: Option<&MemberView>, context: &Context) -> Line {
 /// it would show somebody else.
 #[must_use]
 pub fn findable(call: &crate::ui::events::Call, mail: &super::Mail) -> bool {
-    answerable(call, mail)
+    mail.reaches(Thread::Member(call.id, call.device))
         && mail
             .group
             .and_then(|group| group.member(call.id))
             .is_some_and(members::placeable)
-}
-
-/// Whether whoever made `call`, which is still open, can be written to.
-#[must_use]
-pub fn answerable(call: &crate::ui::events::Call, mail: &super::Mail) -> bool {
-    call.state == CallState::Open && mail.reaches(Thread::Member(call.id, call.device))
 }
 
 /// How wide a row's title and lines may run, from their column to the rule's end.
@@ -744,7 +738,6 @@ pub fn detail(list: &mut List, event: &Event, context: &Context) {
     let look = look(event, context);
     let now = context.now;
     away_due(list, event, context);
-    parts::back(list);
     parts::title(list, category, context.font);
     parts::meta(list, state);
     // The screen's own title says HELP, and a long name needs the width.
@@ -819,10 +812,7 @@ pub fn detail(list: &mut List, event: &Event, context: &Context) {
                 ],
             );
             if event.protected().is_some() {
-                parts::button(list, FOOTER_HIGH, "DISMISS", false);
                 parts::reason(list, "Available when resolved.");
-            } else {
-                parts::button(list, FOOTER, "DISMISS", true);
             }
         }
         Kind::Help(call) => {
@@ -848,14 +838,6 @@ pub fn detail(list: &mut List, event: &Event, context: &Context) {
                     ("LAST POSITION", &position),
                 ],
             );
-            if call.state != CallState::Open {
-                parts::button(list, FOOTER, "DISMISS", true);
-            } else {
-                let there = answerable(&call, &context.mail());
-                let placed = findable(&call, &context.mail());
-                parts::button(list, PAIR[0], "SHOW WHERE", placed);
-                parts::action(list, PAIR[1], "ANSWER", there && context.mesh.radio);
-            }
         }
         // Opening a messages event opens its conversation instead; this stands in only should
         // a detail ever be asked of one.
@@ -864,7 +846,6 @@ pub fn detail(list: &mut List, event: &Event, context: &Context) {
         | Kind::Member { .. }
         | Kind::Battery { .. } => {
             parts::prose(list, &[&look.lines[0], &look.lines[1]], 199);
-            parts::button(list, FOOTER, "DISMISS", true);
         }
         Kind::Restarted(crash) => {
             let cause = match crash.cause {
@@ -903,7 +884,6 @@ pub fn detail(list: &mut List, event: &Event, context: &Context) {
                     ("CRASHES SO FAR", &format(format_args!("{}", crash.count))),
                 ],
             );
-            parts::button(list, FOOTER, "DISMISS", true);
         }
         // Drawn by their own screens above.
         Kind::Removal(_) | Kind::Removed { .. } => {}

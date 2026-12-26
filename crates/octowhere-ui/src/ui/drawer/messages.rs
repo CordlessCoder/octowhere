@@ -7,7 +7,7 @@ use heapless::Vec;
 
 use super::{
     VIEWPORT, WIDTH, empty,
-    parts::{self, CENTRE, FOOTER, PAIR, TITLE_SMALLEST, TITLE_WIDTH},
+    parts::{self, CENTRE, TITLE_SMALLEST, TITLE_WIDTH},
     rows::{Scaled, aged},
     scroll::{self, Row},
 };
@@ -312,7 +312,6 @@ fn title(list: &mut List, content: &str, font: &FontdueRenderer<'static, Color>)
 
 /// The Messages root: every conversation with messages, newest first, and NEW MESSAGE.
 pub fn inbox(list: &mut List, offset: i32, mail: &Mail, now: Micros) {
-    parts::root_top(list, 1);
     parts::title(list, "MESSAGES", mail.font);
     let unread = mail.messages.map_or(0, MessagesView::unread);
     if mail.radio {
@@ -331,7 +330,6 @@ pub fn inbox(list: &mut List, offset: i32, mail: &Mail, now: Micros) {
             inbox_row(list, &row, top, mail, now);
         });
     }
-    parts::action(list, FOOTER, "NEW MESSAGE", mail.writable(Thread::Group));
 }
 
 /// The inbox's conversations in their rows.
@@ -570,7 +568,6 @@ impl Coverage {
 /// far it has gone, and WRITE. One whose member has gone names it in full, as it was, and says
 /// why WRITE is unavailable.
 pub fn conversation(list: &mut List, thread: Thread, offset: i32, mail: &Mail, now: Micros) {
-    parts::back(list);
     let ended = mail.ended(thread);
     if ended {
         parts::title(list, "PRIVATE", mail.font);
@@ -615,7 +612,6 @@ pub fn conversation(list: &mut List, thread: Thread, offset: i32, mail: &Mail, n
             chrome::GRAY,
         ));
     }
-    parts::action(list, FOOTER, "WRITE", mail.writable(thread));
 }
 
 /// What a message's row says of how far it has gone, no surer than this device can be: only a
@@ -766,7 +762,6 @@ pub fn picker_rows(mail: &Mail) -> impl Iterator<Item = Row<Thread>> {
 
 /// SEND TO: the group, or one member, each by name and id, and BACK.
 pub fn picker(list: &mut List, offset: i32, mail: &Mail) {
-    parts::back(list);
     parts::title(list, "SEND TO", mail.font);
     parts::meta(list, "GROUP OR ONE MEMBER");
     scroll::show(
@@ -798,7 +793,6 @@ pub fn picker(list: &mut List, offset: i32, mail: &Mail) {
             );
         },
     );
-    parts::button(list, FOOTER, "BACK", true);
 }
 
 /// What WRITE offers, in its rows: a message to type, and each ready one.
@@ -809,7 +803,6 @@ pub fn phrase_rows() -> impl Iterator<Item = Row<Option<&'static str>>> {
 
 /// WRITE: a message to type, then the ready ones, each a tap from REVIEW, and BACK.
 pub fn phrases(list: &mut List, to: Thread, offset: i32, mail: &Mail) {
-    parts::back(list);
     parts::title(list, "WRITE", mail.font);
     parts::meta(list, &format(format_args!("TO {}", mail.name(to))));
     scroll::show(
@@ -830,7 +823,6 @@ pub fn phrases(list: &mut List, to: Thread, offset: i32, mail: &Mail) {
             );
         },
     );
-    parts::button(list, FOOTER, "BACK", true);
 }
 
 /// Whom the draft goes to, over the keyboard: the member's whole name and what tells it apart,
@@ -878,7 +870,6 @@ pub fn review_scroll(text: &str, mail: &Mail) -> i32 {
 /// came from them past the number `since`, and is still unread, shows, as it may change what to
 /// say.
 pub fn review(list: &mut List, thread: Thread, text: &str, scroll: i32, since: u32, mail: &Mail) {
-    parts::back(list);
     parts::title(list, "REVIEW", mail.font);
     recipient(list, thread, mail);
     list.clip(Some(REVIEW_VIEWPORT));
@@ -901,8 +892,6 @@ pub fn review(list: &mut List, thread: Thread, text: &str, scroll: i32, since: u
         11,
         chrome::GRAY,
     ));
-    parts::button(list, PAIR[0], "EDIT", true);
-    parts::action(list, PAIR[1], "SEND", mail.writable(thread));
     if mail.ended(thread) {
         parts::reason(list, GONE);
     } else if !mail.radio {
