@@ -1127,12 +1127,12 @@ impl Stage {
             self.clock_accents = clock_accents;
             full = true;
         }
-        self.page_accents = self
-            .page
-            .as_ref()
-            .map_or(second::Accents::FULL, |(_, opened)| {
-                second::Accents::at(*opened, now)
-            });
+        // A page still opening shows its icon's first row.
+        let opened = self.page.as_ref().map(|&(_, opened)| opened.min(now));
+        self.page_accents = second::Accents {
+            icon_rows: entry::rows_built(now, opened),
+            hint: entry::progress(now, opened, entry::HINT_REVEAL),
+        };
         self.fading |= self.page_accents != second::Accents::FULL;
 
         let current = (

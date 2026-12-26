@@ -40,8 +40,6 @@ pub const ICON: Tile = Tile {
 const FIELD_TAPS: core::ops::Range<i32> = 186..330;
 /// The column the field's text starts on, as on the clock face.
 pub const TEXT_LEFT: i32 = 96;
-const ICON_ROW: Micros = 30_000;
-const HINT_REVEAL: Micros = 160_000;
 
 const CLEAR: Glyph = [0b10001, 0b01010, 0b00100, 0b01010, 0b10001];
 /// A loudspeaker, and what comes out of it.
@@ -129,15 +127,6 @@ impl Accents {
         icon_rows: 5,
         hint: u8::MAX,
     };
-
-    #[must_use]
-    pub fn at(opened: Micros, now: Micros) -> Self {
-        let elapsed = now.saturating_sub(opened);
-        Self {
-            icon_rows: (elapsed / ICON_ROW + 1).min(5) as u8,
-            hint: (elapsed.min(HINT_REVEAL) * 255 / HINT_REVEAL) as u8,
-        }
-    }
 }
 
 impl Page {

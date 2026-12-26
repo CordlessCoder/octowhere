@@ -13,6 +13,8 @@ use crate::ui::{
 /// How long each of the compass's accents takes when its state changes. The icon's modules land a
 /// row per `ICON_ROW`.
 pub(super) const ICON_ROW: Micros = 30_000;
+/// A settings page's icon builds as the compass's does, and its hint takes this.
+pub(super) const HINT_REVEAL: Micros = 160_000;
 pub(super) const CAPTION_REVEAL: Micros = 120_000;
 pub(super) const DIAL_SWEEP: Micros = 170_000;
 pub(super) const COMPASS_TEXTURE_SETTLE: Micros = 400_000;
