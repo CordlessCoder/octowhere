@@ -814,8 +814,8 @@ impl Stage {
     }
 
     /// Whether a step with `motion` would show or restart anything: any change of it while the
-    /// compass, the panel or a page shows, and otherwise only one that moves the member face's
-    /// held heading, or turns the heading far enough to count as use. The frame loop keeps a
+    /// compass or the panel shows, one a page shows while one is open, and otherwise only one that
+    /// moves the member face's held heading, or turns the heading far enough to count as use. The frame loop keeps a
     /// sample this turns down for the next step, whatever wakes it.
     #[must_use]
     pub fn needs_motion(&self, motion: &Motion) -> bool {
@@ -823,11 +823,17 @@ impl Stage {
         if *compass == self.peripherals.compass {
             return false;
         }
-        if self.screen == Screen::Compass
-            || self.wipes_to(Screen::Compass)
-            || self.page.is_some()
-            || !self.sheet.is_closed()
-        {
+        let shown = match &self.page {
+            Some((page, _)) => {
+                let after = PeripheralState {
+                    compass: *compass,
+                    ..self.peripherals
+                };
+                page.readings_changed(&self.peripherals, &after)
+            }
+            None => !self.sheet.is_closed(),
+        };
+        if shown || self.screen == Screen::Compass || self.wipes_to(Screen::Compass) {
             return true;
         }
         let held = members::hold(

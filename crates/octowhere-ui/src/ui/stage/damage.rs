@@ -91,11 +91,10 @@ impl Stage {
                 Some(Drawn::Page(page, accents, state)),
                 Some(Drawn::Page(now, now_accents, now_state)),
             ) => {
-                if (&page, accents, state) != (now, *now_accents, *now_state) {
-                    match now
-                        .scroll_damage(&page)
-                        .filter(|_| (accents, state) == (*now_accents, *now_state))
-                    {
+                if accents != *now_accents || now.readings_changed(&state, now_state) {
+                    self.changed.make_full();
+                } else if page != *now {
+                    match now.scroll_damage(&page) {
                         Some(lines) => lines.iter().for_each(|&line| self.changed.add(line)),
                         None => self.changed.make_full(),
                     }

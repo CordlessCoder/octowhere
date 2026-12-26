@@ -152,6 +152,11 @@ fn time_of(peripherals: &PeripheralState) -> Option<i64> {
         .filter(|_| !peripherals.clock.clock().stopped)
 }
 
+/// The minute that shows, which is all the picker takes from the readings as it draws.
+pub fn minute(peripherals: &PeripheralState) -> Option<i64> {
+    time_of(peripherals).map(|unix| unix.div_euclid(60))
+}
+
 /// A zone's offset at `unix`, or without a time, each offset it keeps during a year.
 fn offsets_of(
     zone: &crate::tz::Zone,

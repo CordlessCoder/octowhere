@@ -1849,6 +1849,88 @@ fn cancel_on_the_replay_chooser_goes_back_to_the_device_page() {
 }
 
 #[test]
+fn a_settings_page_redraws_only_for_readings_it_shows() {
+    let device = open_device_page();
+    let mut brightness = open_panel(Screen::Clock);
+    tap_cell(&mut brightness, panel::Cell::Brightness);
+    let mut zone = open_panel(Screen::Clock);
+    tap_cell(&mut zone, panel::Cell::Zone);
+    let replay = open_replay_chooser(0);
+    for mut driver in [device, brightness, zone, replay] {
+        driver.motion(heading(470));
+        driver.settle();
+        driver.wait(500_000);
+        let before = render(&driver.stage);
+        let name = format!("{:?}", driver.stage.page());
+        assert!(!driver.stage.needs_motion(&heading(471)), "{name}");
+        driver.motion(heading(471));
+        assert!(driver.stage.changed().is_empty(), "{name}");
+        assert_eq!(differing(&before, &render(&driver.stage)), 0, "{name}");
+
+        // Only the device page says how the compass does.
+        let shows = matches!(driver.stage.page(), Some(Page::Device(_)));
+        let calibrating = Motion {
+            compass: CompassView {
+                calibration_percent: 40,
+                ..heading(470).compass
+            },
+        };
+        assert_eq!(driver.stage.needs_motion(&calibrating), shows, "{name}");
+        driver.motion(calibrating);
+        assert_eq!(!driver.stage.changed().is_empty(), shows, "{name}");
+        let differ = differing(&before, &render(&driver.stage));
+        assert_eq!(differ > 0, shows, "{name}");
+    }
+}
+
+/// Each step's damage against a full draw, while the readings a page shows change under it: the
+/// time by 7 s a step, and the rest at their own paces.
+#[test]
+fn a_settings_page_redraws_what_its_readings_change() {
+    let device = open_device_page();
+    let mut offsets = open_panel(Screen::Clock);
+    tap_cell(&mut offsets, panel::Cell::Zone);
+    let mut zones = open_panel(Screen::Clock);
+    tap_cell(&mut zones, panel::Cell::Zone);
+    tap(&mut zones, 233, 233);
+    for mut driver in [device, offsets, zones] {
+        let name = format!("{:?}", driver.stage.page());
+        let mut buffers = Buffers::new();
+        let mut redrawn = 0;
+        for step in 0..90_u16 {
+            let partial = buffers.draw(&driver.stage, driver.stage.changed());
+            let whole = render(&driver.stage);
+            assert_eq!(differing(partial, &whole), 0, "{name} step {step}");
+            let mut clock = clock_at(12, 7, 42);
+            clock.utc = clock.utc.map(|utc| utc + 7 * i64::from(step));
+            driver.step(Input {
+                sensors: Some(Sensors {
+                    clock,
+                    zone: zone("Europe/Dublin", ZoneMode::Automatic),
+                    battery: Some(Battery {
+                        present: true,
+                        percent: 87,
+                        millivolts: 4020 - step / 5,
+                        charging: step % 40 < 20,
+                        usb: true,
+                    }),
+                    gnss: Gnss {
+                        fix: step % 30 < 20,
+                        in_use: 9,
+                        in_view: 14,
+                        ..Gnss::default()
+                    },
+                }),
+                motion: Some(heading(470 + step)),
+                ..Input::default()
+            });
+            redrawn += usize::from(!driver.stage.changed().is_empty());
+        }
+        assert!((5..45).contains(&redrawn), "{redrawn} of 90 steps: {name}");
+    }
+}
+
+#[test]
 fn cancel_goes_back_to_the_box_the_screen_was_opened_from() {
     // SOUND, REPLAY and CLEAR.
     for y in [240, 298, 342] {

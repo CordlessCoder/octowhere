@@ -17,7 +17,7 @@ use super::{
     group::layout::{Align, Face, Line, Text, Vertical, format, line},
     icon::{Glyph, Tile},
     panel,
-    picker::Picker,
+    picker::{self, Picker},
     rest::{AlwaysOn, Timeout, level_of},
     reveal::{Reveal, draw_revealed},
     screens::{Battery, PeripheralState, Radio},
@@ -168,6 +168,18 @@ impl Page {
         match self {
             Self::Picker(picker) => picker.next_change(),
             _ => None,
+        }
+    }
+
+    /// Whether the page shows anything that differs between two readings.
+    #[must_use]
+    pub fn readings_changed(&self, before: &PeripheralState, after: &PeripheralState) -> bool {
+        match self {
+            Self::Device(_) => {
+                Device::rows(before) != Device::rows(after) || before.volume != after.volume
+            }
+            Self::Picker(_) => picker::minute(before) != picker::minute(after),
+            _ => false,
         }
     }
 
