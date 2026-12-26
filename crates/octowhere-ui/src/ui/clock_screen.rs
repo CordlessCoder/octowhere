@@ -8,7 +8,7 @@
 use core::fmt::Write as _;
 
 use embedded_graphics::{
-    prelude::{Point, Size},
+    prelude::{Point, Size, Transform as _},
     primitives::Rectangle,
 };
 use heapless::String;
@@ -1052,10 +1052,6 @@ fn draw_hatch<D: CoverageTarget<Color = Color>>(color: Color, target: &mut D) {
     }
 }
 
-fn moved(area: Rectangle, x: i32) -> Rectangle {
-    Rectangle::new(area.top_left + Point::new(x, 0), area.size)
-}
-
 /// Draws the rail's middle `open` cells each side, and the marker once its cell shows.
 fn draw_rail<D: CoverageTarget<Color = Color>>(
     hour: Option<u8>,
@@ -1065,12 +1061,15 @@ fn draw_rail<D: CoverageTarget<Color = Color>>(
     let cell = chrome::shade(chrome::GRAY, RAIL_LEVEL);
     let shown = 12 - i32::from(open)..12 + i32::from(open);
     for h in shown.clone() {
-        target.fill_solid(&moved(RAIL_CELL, RAIL_LEFT + RAIL_PITCH * h), cell)?;
+        target.fill_solid(
+            &RAIL_CELL.translate(Point::new(RAIL_LEFT + RAIL_PITCH * h, 0)),
+            cell,
+        )?;
     }
     if let Some(hour) = hour.filter(|&hour| shown.contains(&i32::from(hour))) {
         let x = RAIL_LEFT + RAIL_PITCH * i32::from(hour);
-        target.fill_solid(&moved(RAIL_MARKER, x), chrome::LIME)?;
-        target.fill_solid(&moved(RAIL_HOLE, x), chrome::BLACK)?;
+        target.fill_solid(&RAIL_MARKER.translate(Point::new(x, 0)), chrome::LIME)?;
+        target.fill_solid(&RAIL_HOLE.translate(Point::new(x, 0)), chrome::BLACK)?;
     }
     Ok(())
 }
@@ -1438,7 +1437,6 @@ mod tests {
             &font,
         )
         .clear();
-        use embedded_graphics::prelude::Transform as _;
 
         let moved: heapless::Vec<_, 8> = clear
             .iter()

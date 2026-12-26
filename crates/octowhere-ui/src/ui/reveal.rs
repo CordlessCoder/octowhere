@@ -4,6 +4,7 @@
 
 use embedded_graphics::{prelude::Point, primitives::Rectangle};
 
+use super::text;
 use crate::chrome::{Color, CoverageTarget, FontdueRenderer};
 
 /// How much of a revealed line shows: its first `glyphs` characters, then a block where the
@@ -55,7 +56,7 @@ fn block(
     pen: Point,
     index: usize,
 ) -> Rectangle {
-    let cap = style.baseline_bounds("H", Point::zero()).size.height as i32;
+    let cap = text::cap(style);
     let left = pen.x + libm::roundf(style.advance(&text[..index]) + 1.0) as i32;
     let right = pen.x + libm::roundf(style.advance(&text[..=index]) - 1.0) as i32;
     Rectangle::with_corners(

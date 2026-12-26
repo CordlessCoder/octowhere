@@ -6,7 +6,7 @@
 use core::fmt::Write as _;
 
 use embedded_graphics::{
-    prelude::{Point, Size},
+    prelude::{Point, Size, Transform as _},
     primitives::Rectangle,
 };
 use heapless::String;
@@ -237,14 +237,6 @@ fn each_digit<E>(
     Ok(())
 }
 
-fn shaded(color: Color, level: u8) -> Color {
-    chrome::shade(color, level)
-}
-
-fn at(area: Rectangle, x: i32) -> Rectangle {
-    Rectangle::new(area.top_left + Point::new(x, 0), area.size)
-}
-
 /// Draws `text` with its ink centred on the panel's middle column, its top on `top`.
 fn centred<D: CoverageTarget<Color = Color>>(
     style: &FontdueRenderer<'static, Color>,
@@ -287,30 +279,34 @@ pub fn draw<D: CoverageTarget<Color = Color>>(
             for (x, y, width) in BARS {
                 target.fill_solid(
                     &Rectangle::new(Point::new(x, y), Size::new(width, 6)),
-                    shaded(chrome::BLUE, BAR_LEVEL),
+                    chrome::shade(chrome::BLUE, BAR_LEVEL),
                 )?;
                 target.fill_solid(
                     &Rectangle::new(Point::new(x, y + 2), Size::new(width, 1)),
-                    shaded(chrome::BLUE, BAR_SCAN_LEVEL),
+                    chrome::shade(chrome::BLUE, BAR_SCAN_LEVEL),
                 )?;
             }
         }
     }
     for h in 0..24 {
         target.fill_solid(
-            &at(RAIL_CELL, RAIL_LEFT + RAIL_PITCH * h),
-            shaded(chrome::BLUE, RAIL_LEVEL),
+            &RAIL_CELL.translate(Point::new(RAIL_LEFT + RAIL_PITCH * h, 0)),
+            chrome::shade(chrome::BLUE, RAIL_LEVEL),
         )?;
     }
     // STOPPED knows no hour, and NO ZONE's is UTC's, so its marker is subdued.
     let marker = match (view.state, view.clock) {
-        (State::Local, Some((hour, _))) => Some((hour, shaded(chrome::LIME, LOCAL_MARKER_LEVEL))),
-        (State::NoZone, Some((hour, _))) => Some((hour, shaded(chrome::BLUE, UTC_MARKER_LEVEL))),
+        (State::Local, Some((hour, _))) => {
+            Some((hour, chrome::shade(chrome::LIME, LOCAL_MARKER_LEVEL)))
+        }
+        (State::NoZone, Some((hour, _))) => {
+            Some((hour, chrome::shade(chrome::BLUE, UTC_MARKER_LEVEL)))
+        }
         _ => None,
     };
     if let Some((hour, color)) = marker {
         target.fill_solid(
-            &at(RAIL_MARKER, RAIL_LEFT + RAIL_PITCH * i32::from(hour)),
+            &RAIL_MARKER.translate(Point::new(RAIL_LEFT + RAIL_PITCH * i32::from(hour), 0)),
             color,
         )?;
     }
@@ -337,11 +333,11 @@ fn draw_bridges<D: CoverageTarget<Color = Color>>(
     for (i, (_, y, width, height, shade)) in BRIDGES.into_iter().enumerate() {
         let block = bridge(i, minute);
         let x = block.top_left.x;
-        target.fill_solid(&block, shaded(chrome::BLUE, BRIDGE_LEVELS[shade]))?;
+        target.fill_solid(&block, chrome::shade(chrome::BLUE, BRIDGE_LEVELS[shade]))?;
         for line in (y + phase..y + height as i32).step_by(3) {
             target.fill_solid(
                 &Rectangle::new(Point::new(x, line), Size::new(width, 1)),
-                shaded(chrome::BLUE, SCAN_LEVELS[shade]),
+                chrome::shade(chrome::BLUE, SCAN_LEVELS[shade]),
             )?;
         }
         if i % 2 == 0 {
@@ -354,7 +350,7 @@ fn draw_bridges<D: CoverageTarget<Color = Color>>(
     for x in TICKS {
         target.fill_solid(
             &Rectangle::new(Point::new(x, TICKS_TOP), Size::new_equal(2)),
-            shaded(chrome::BLUE, TICK_LEVEL),
+            chrome::shade(chrome::BLUE, TICK_LEVEL),
         )?;
     }
     Ok(())
@@ -395,7 +391,7 @@ fn draw_battery<D: CoverageTarget<Color = Color>>(
     label.draw_on_baseline("BAT", Point::new(at - step, baseline), target)?;
     for i in 0..10 {
         let cell = Rectangle::new(Point::new(CELLS_LEFT + CELL_PITCH * i, CELLS_TOP), CELL);
-        target.fill_solid(&cell, shaded(chrome::BLUE, CELL_LEVEL))?;
+        target.fill_solid(&cell, chrome::shade(chrome::BLUE, CELL_LEVEL))?;
         let fraction = percent.map_or(0.0, |percent| {
             (f32::from(percent) / 10.0 - i as f32).clamp(0.0, 1.0)
         });

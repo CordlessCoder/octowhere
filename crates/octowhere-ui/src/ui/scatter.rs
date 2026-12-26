@@ -805,13 +805,16 @@ fn turns(looks: &[Look]) -> [(f32, f32); FIELDS] {
 
 /// A number from 0 to 1 for draw `n` of the generator seeded with `seed`.
 pub(super) fn number(seed: u32, n: u32) -> f32 {
-    let mut x = n ^ seed;
-    x ^= x >> 16;
-    x = x.wrapping_mul(0x7feb_352d);
-    x ^= x >> 15;
-    x = x.wrapping_mul(0x846c_a68b);
-    x ^= x >> 16;
-    (x >> 8) as f32 / (1 << 24) as f32
+    (mix(n ^ seed) >> 8) as f32 / (1 << 24) as f32
+}
+
+/// The hash the design's scatters and textures draw their numbers from.
+pub(super) fn mix(mut n: u32) -> u32 {
+    n ^= n >> 16;
+    n = n.wrapping_mul(0x7feb_352d);
+    n ^= n >> 15;
+    n = n.wrapping_mul(0x846c_a68b);
+    n ^ (n >> 16)
 }
 
 /// Which of a scatter's grid points show, and which of those are hollow, a bit each, and the

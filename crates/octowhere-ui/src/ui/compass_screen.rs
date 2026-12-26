@@ -19,6 +19,7 @@ use super::{
         rouse,
     },
     reveal::{Reveal, draw_revealed, revealed_bounds},
+    scatter,
     text::style,
 };
 use crate::chrome::{
@@ -210,7 +211,7 @@ impl Texture {
             _ => (170, 0x2d49_1804),
         };
         for index in 0..count {
-            let n = texture_hash(seed ^ index);
+            let n = scatter::mix(seed ^ index);
             let x = 12 + (n % 438) as i32;
             let y = 12 + ((n >> 10) % 438) as i32;
             let (width, height) = if self.phase == 4 {
@@ -254,7 +255,7 @@ impl Texture {
                 if !texture_place(area) || !target.visible(&area) {
                     continue;
                 }
-                let n = texture_hash(0x2d49_1805 ^ (row * 21 + column) as u32);
+                let n = scatter::mix(0x2d49_1805 ^ (row * 21 + column) as u32);
                 let dx = x - CENTER.x;
                 let dy = y - CENTER.y;
                 let chance = if dx * dx + dy * dy > 144 * 144 {
@@ -412,14 +413,6 @@ fn outside(y: i32, left: i32, right: i32, clear: &[Rectangle]) -> heapless::Vec<
         pieces = kept;
     }
     pieces
-}
-
-fn texture_hash(mut n: u32) -> u32 {
-    n ^= n >> 16;
-    n = n.wrapping_mul(0x7feb_352d);
-    n ^= n >> 15;
-    n = n.wrapping_mul(0x846c_a68b);
-    n ^ (n >> 16)
 }
 
 fn texture_place(area: Rectangle) -> bool {
