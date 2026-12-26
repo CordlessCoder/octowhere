@@ -177,32 +177,18 @@ impl Stage {
                     compass_accents: self.accents,
                     clock_accents: self.clock_accents,
                 },
-                self.members_list.list(),
+                self.list(surface),
                 &self.renderer,
                 target,
             ),
             Surface::Panel(page) => panel::draw(&self.peripherals, page, &self.renderer, target),
-            Surface::Page => match &self.page {
-                Some((Page::Group(_), _)) => self
-                    .group_list
-                    .list()
-                    .map_or(Ok(()), |list| list.draw(&self.renderer, target)),
-                Some((page, _)) => {
+            Surface::Page if !matches!(self.page, Some((Page::Group(_), _)) | None) => {
+                self.page.as_ref().map_or(Ok(()), |(page, _)| {
                     page.draw(&self.peripherals, self.page_accents, &self.renderer, target)
-                }
-                None => Ok(()),
-            },
-            Surface::Drawer => self
-                .drawer_list
-                .list()
-                .map_or(Ok(()), |list| list.draw(&self.renderer, target)),
-            Surface::Help => self
-                .help_list
-                .list()
-                .map_or(Ok(()), |list| list.draw(&self.renderer, target)),
-            Surface::DrawerRoot(_) => self
-                .drawer_next
-                .list()
+                })
+            }
+            _ => self
+                .list(surface)
                 .map_or(Ok(()), |list| list.draw(&self.renderer, target)),
         }
         .expect("drawing a screen failed");
@@ -219,7 +205,7 @@ impl Stage {
             surface,
             Surface::Drawer | Surface::DrawerRoot(_) | Surface::Help
         );
-        if let Some(list) = self.overlay.list() {
+        if let Some(list) = &self.overlay {
             list.draw(&self.renderer, target)
                 .expect("drawing the toast failed");
             if let (Some(color), false) = (self.drawn_arc, bare) {

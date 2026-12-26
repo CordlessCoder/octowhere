@@ -101,8 +101,8 @@ initialization or peripheral mappings.
   into redraws and settings to store, with a module
   each for touch routing, resting and what the power key opens (`resting`, its `Modal`), the drawer
   and toasts, the faces' entries, what fills the panel and the slab from one to the next
-  (`surface`), the cuts that take the whole panel (`cut`), a screen's list and the one before it,
-  by which its damage is found (`lists`), the start-up and the damage. `src/chrome.rs` is the font and draw-target
+  (`surface`), the cuts that take the whole panel (`cut`), the lists of what
+  shows and what a step changes of them (`damage`), and the start-up. `src/chrome.rs` is the font and draw-target
   layer, and
   `src/framebuffer.rs` holds the pixels. The firmware re-exports its `chrome`, `framebuffer`,
   `motion` and `ui` modules. The UI keeps re-exporting the motion modules under `ui::` for

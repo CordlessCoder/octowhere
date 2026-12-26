@@ -9,7 +9,6 @@ use embedded_graphics::{
 
 use super::{
     Stage,
-    lists::Lists,
     surface::{Surface, WHOLE},
 };
 use crate::{
@@ -333,6 +332,23 @@ impl Stage {
         }
     }
 
+    /// The screen a tap opened another over, or is about to, while an opening still shows it with
+    /// the other in place under it.
+    pub(super) fn opened_over(&self) -> Option<Surface> {
+        let cut = self
+            .cut
+            .filter(|cut| cut.drawn.is_none_or(|step| step < notice::COVERED))?;
+        match cut.kind {
+            Kind::Open { from, .. } => match from {
+                From::Notice(_) => Some(Surface::Drawer),
+                From::Row(_) => Some(Surface::Panel(self.grid.page())),
+                From::Button(_) => Some(Surface::Face(self.screen)),
+                From::Done(_) => None,
+            },
+            _ => None,
+        }
+    }
+
     /// Whether a notice is opening and its colour has not covered the screen it came over.
     pub(super) fn opens_over(&self) -> bool {
         self.cut.is_some_and(|cut| {
@@ -349,7 +365,6 @@ impl Stage {
     /// Ends the sequence running, if one is, on the screen it leads to.
     pub(super) fn end_cut(&mut self) {
         self.roused = None;
-        self.drawer_left = Lists::default();
         if self.cut.take().is_some_and(|cut| cut.drawn.is_some()) {
             self.changed.make_full();
         }
@@ -439,7 +454,7 @@ impl Stage {
                     self.draw_overlay(target);
                 }
             }
-            Kind::Paired => match self.group_list.list() {
+            Kind::Paired => match self.list(Surface::Page) {
                 _ if step < paired::RESULT => {
                     paired::draw(step, &group::DONE, target).expect("drawing the tick failed")
                 }
@@ -593,14 +608,15 @@ impl Stage {
             _ => {
                 let slab = Slab::landing(from != Surface::Drawer, 0, step).upright();
                 let [left, right] = slab.sides();
-                match self.drawer_left.list() {
-                    Some(list) => {
+                match self.list(from) {
+                    // It left with whatever lay over it.
+                    Some(list) if from == Surface::Drawer => {
                         let target = &mut Window::new(&mut *target, Point::zero(), left);
                         screens::clear(target)
                             .and_then(|()| list.draw(&self.renderer, target))
                             .expect("drawing the drawer failed");
                     }
-                    None => self.draw_surface(from, left, target),
+                    _ => self.draw_surface(from, left, target),
                 }
                 self.draw_always_on(after, right, target);
                 slab.draw(from.color(), target)

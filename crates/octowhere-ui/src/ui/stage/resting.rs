@@ -1,6 +1,6 @@
 //! The screen timeout and the levels it steps through, the power key, waking, and powering off.
 
-use super::{Key, MINUTE, Stage, Touch, TouchGesture, Update, lists::Lists, surface::Surface};
+use super::{Key, MINUTE, Stage, Touch, TouchGesture, Update, surface::Surface};
 use octowhere_sound::Cue;
 
 use crate::ui::{
@@ -123,7 +123,7 @@ impl Stage {
                     Rest::Dimmed { .. } | Rest::Darkening { .. } => now + rest::UNDIM_FADE,
                     Rest::Awake => now,
                 };
-                self.open_help(prior, shown, now);
+                self.open_help(prior, shown);
             }
             Key::Long => {
                 if let Some(Modal {
@@ -157,15 +157,10 @@ impl Stage {
     /// Rests the screen on the always-on face, by the way there from `showed`, or in one cut with
     /// none: from the help page and the power-off confirmation, which lay over something else.
     fn enter_always_on(&mut self, showed: Option<Surface>, now: Micros, update: &mut Update) {
-        // The drawer closes, but its list is still to leave.
-        let drawer = core::mem::take(&mut self.drawer_list);
         self.enter(Rest::AlwaysOn, now, update);
         let Some(done) = showed.and_then(|from| self.settle_to_rest(from, now)) else {
             return;
         };
-        if showed == Some(Surface::Drawer) {
-            self.drawer_left = drawer;
-        }
         if let Some(level) = update.brightness
             && level < self.shown_level
         {
@@ -190,7 +185,6 @@ impl Stage {
         match to {
             Rest::Awake if from == Rest::Awake => {}
             Rest::Awake => {
-                self.drawer_left = Lists::default();
                 self.restart(now);
                 self.swallowed = self.raw_touch[0].is_some();
                 if !matches!(from, Rest::AlwaysOn | Rest::Off) {
@@ -221,7 +215,7 @@ impl Stage {
                 if to == Rest::AlwaysOn {
                     self.drawn_always_on = None;
                     // The notice went, but the face still has the arc.
-                    self.overlay = Lists::default();
+                    self.overlay = None;
                     update.brightness = Some(self.peripherals.always_on.level(self.level));
                 } else {
                     update.brightness = Some(0);
@@ -232,7 +226,7 @@ impl Stage {
     }
 
     /// What the help page is drawn from.
-    fn help_context(&self, now: Micros) -> help::Context<'_> {
+    pub(super) fn help_context(&self, now: Micros) -> help::Context<'_> {
         help::Context {
             mesh: &self.mesh,
             messages: self.messages.as_deref(),
@@ -245,7 +239,7 @@ impl Stage {
     }
 
     /// Opens the help page over a screen that showed as `prior`, in view from `shown`.
-    pub(super) fn open_help(&mut self, prior: Prior, shown: Micros, now: Micros) {
+    pub(super) fn open_help(&mut self, prior: Prior, shown: Micros) {
         self.cut = None;
         self.hold_toast();
         self.modal = Some(Modal {
@@ -253,18 +247,7 @@ impl Stage {
             since: shown,
             prior,
         });
-        self.build_help(now);
         self.changed.make_full();
-    }
-
-    /// Builds what the help page shows, and damages what of it changed.
-    fn build_help(&mut self, now: Micros) {
-        let mut list = self.help_list.blank();
-        let Some(help) = self.help() else {
-            return;
-        };
-        help.view(&mut list, &self.help_context(now));
-        self.help_list.show(list, &self.renderer, &mut self.changed);
     }
 
     /// Steps what the power key opened, which holds the timeout.
@@ -299,9 +282,8 @@ impl Stage {
         if self.toast_tapped(&event, now) {
             // The drawer opens at the event in place of the page, by a cut of its own.
             self.modal = None;
-            self.help_list = Lists::default();
             self.forget_drawn();
-            self.build_drawer(now);
+            self.show_surfaces(now);
             self.track_overlay(now);
             self.step_cut(now);
             self.step_fade(now, update);
@@ -364,7 +346,7 @@ impl Stage {
         self.breathing = true;
         self.flood_from(&effects, now);
         self.apply(effects, update);
-        self.build_help(now);
+        self.show_surfaces(now);
         self.track_overlay(now);
         self.step_cut(now);
         self.step_fade(now, update);
@@ -373,7 +355,6 @@ impl Stage {
     /// Takes what the power key opened away from over whatever it showed over.
     pub(super) fn close_modal(&mut self) {
         self.modal = None;
-        self.help_list = Lists::default();
         self.cut = None;
         self.forget_drawn();
     }
@@ -475,9 +456,10 @@ impl Stage {
         self.enter(to, now, update);
     }
 
-    /// Forgets what each screen showed, so the next step redraws in full.
+    /// Forgets what the display showed, for something that lay over it: the step builds what
+    /// shows now, and redraws in full.
     pub(super) fn forget_drawn(&mut self) {
-        self.drawn = None;
+        self.showing = None;
         self.changed.make_full();
     }
 
@@ -584,7 +566,7 @@ impl Stage {
         // The battery moves with the minute's redraw rather than waking the panel on its own.
         // A stopped or unreadable clock has no minute to redraw on, so the stage's clock marks
         // its minutes instead.
-        if self.overlay.list().is_none() || self.drawn_arc != self.arc() {
+        if self.overlay.is_none() || self.drawn_arc != self.arc() {
             self.track_overlay(now);
         }
         let clock = &self.peripherals.clock;

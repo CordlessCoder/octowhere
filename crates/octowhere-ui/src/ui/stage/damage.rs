@@ -1,115 +1,207 @@
-//! The pixels a step changed.
+//! What a step shows, as lists, and the pixels it changed.
+
+use alloc::boxed::Box;
 
 use super::{
-    Drawn, Sides, Stage,
+    Stage,
     surface::{Crossing, Surface},
 };
 use crate::ui::{
-    clock_screen, compass_screen, panel,
+    clock_screen,
+    compass::CompassView,
+    compass_screen,
+    gesture::Micros,
+    group::layout::List,
+    motion::wipe::Slab,
+    panel,
     screens::{PeripheralState, Screen},
-    second::Page,
+    second::{self, Page},
 };
 
+/// A surface and its list, which is empty for one that draws itself.
+pub(super) struct Shown {
+    pub(super) surface: Surface,
+    pub(super) list: Box<List>,
+    own: Option<Own>,
+}
+
+/// What a surface that draws itself was drawn from, for the next step's damage.
+#[expect(
+    clippy::large_enum_variant,
+    reason = "the stage holds at most two of them"
+)]
+enum Own {
+    Compass(CompassView, compass_screen::Accents),
+    Clock(clock_screen::Face),
+    Panel(PeripheralState, usize),
+    Page(Page, second::Accents, PeripheralState),
+}
+
+/// What the display showed after a step: a surface, and what a slab or an opening brings over it.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) struct Showing {
+    pub(super) front: Surface,
+    back: Option<Surface>,
+    slab: Option<Slab>,
+}
+
+/// An empty list on the heap, built outside the step so its frame never holds one.
+#[inline(never)]
+pub(super) fn new_list() -> Box<List> {
+    Box::default()
+}
+
 impl Stage {
-    /// Works out what the step changed, from what each settled screen showed before.
-    pub(super) fn track_damage(&mut self, full: bool) {
+    /// The list of `surface`, while it shows.
+    pub(super) fn list(&self, surface: Surface) -> Option<&List> {
+        [&self.front, &self.back]
+            .into_iter()
+            .flatten()
+            .find(|shown| shown.surface == surface)
+            .map(|shown| &*shown.list)
+    }
+
+    /// Builds the lists of what shows this step, and marks what changed since the last.
+    pub(super) fn show_surfaces(&mut self, now: Micros) {
         let crossing = self.crossing();
-        let by_page = |crossing: &Crossing| [crossing.from, crossing.to].contains(&Surface::Page);
-        let pages = crossing.as_ref().is_some_and(by_page);
-        if core::mem::replace(&mut self.crossed_page, pages) || pages {
-            self.changed.make_full();
+        let front = self.surface();
+        let back = match crossing {
+            Some(Crossing { to, .. }) => Some(to),
+            None => self.opened_over(),
+        };
+        // A surface keeps its list as it goes from one side of a slab to all of the display.
+        let at = |shown: &Option<Shown>| shown.as_ref().map(|shown| shown.surface);
+        if at(&self.front) != Some(front)
+            && (at(&self.back) == Some(front) || (back.is_some() && at(&self.front) == back))
+        {
+            core::mem::swap(&mut self.front, &mut self.back);
         }
-        let drawn = match (crossing, self.surface()) {
-            // A group screen draws from its list on either side of the slab.
-            (Some(_), _) if pages => self.group_list.list().map(|_| Drawn::Group),
-            (Some(crossing), _) => Some(Drawn::Crossing(
-                crossing,
-                Sides {
-                    peripherals: self.peripherals,
-                    accents: self.accents,
-                    clock_accents: self.clock_accents,
-                },
-            )),
-            (None, Surface::Drawer | Surface::DrawerRoot(_)) => Some(Drawn::Drawer),
-            (None, Surface::Page) => self.page.as_ref().map(|(page, _)| match page {
-                Page::Group(_) => Drawn::Group,
-                page => Drawn::Page(page.clone(), self.page_accents, self.peripherals),
-            }),
-            // It keeps its own damage.
-            (None, Surface::Help) => None,
-            (None, Surface::Panel(page)) => Some(Drawn::Panel((self.peripherals, page))),
-            (None, Surface::Face(Screen::Compass)) => {
-                Some(Drawn::Compass(self.peripherals.compass, self.accents))
+        let shown = self.front.take();
+        self.front = Some(self.build(shown, front, now));
+        // Lists are kilobytes, so there is a second only while two surfaces show.
+        let shown = self.back.take();
+        self.back = back.map(|surface| self.build(shown, surface, now));
+        if self.list(Surface::Face(Screen::Members)).is_none() {
+            self.members_from = None;
+        }
+
+        let slab = crossing.map(|crossing| crossing.slab);
+        match self.showing.replace(Showing { front, back, slab }) {
+            Some(was) if (was.front, was.back) == (front, back) => match (was.slab, slab) {
+                (Some(was), Some(slab)) => slab.damage(was, &mut self.changed),
+                (None, None) => {}
+                _ => self.changed.make_full(),
+            },
+            _ => self.changed.make_full(),
+        }
+    }
+
+    /// Builds `surface` in the list of `shown`, and marks what differs from what that held.
+    fn build(&mut self, shown: Option<Shown>, surface: Surface, now: Micros) -> Shown {
+        let kept = shown.as_ref().map(|shown| shown.surface) == Some(surface);
+        let (mut list, own) = shown.map_or_else(
+            || (new_list(), None),
+            |shown| (shown.list, shown.own.filter(|_| kept)),
+        );
+        if surface == Surface::Face(Screen::Members) && kept && self.members_unchanged(&list, now) {
+            #[cfg(debug_assertions)]
+            self.check_kept_members(&list, now);
+        } else {
+            list.clear();
+            self.view(surface, &mut list, now);
+            list.damage(&self.renderer, &mut self.changed);
+        }
+        let own = self.track_own(surface, own);
+        Shown { surface, list, own }
+    }
+
+    /// Builds what `surface` shows into `list`, apart from its damage to keep each off the other's
+    /// stack.
+    #[inline(never)]
+    fn view(&mut self, surface: Surface, list: &mut List, now: Micros) {
+        match surface {
+            Surface::Face(Screen::Members) => self.build_members(list, now),
+            Surface::Page => {
+                if let Some((Page::Group(flow), _)) = &self.page {
+                    flow.view(
+                        list,
+                        &self.mesh,
+                        &self.peripherals.gnss,
+                        &self.group_memory,
+                        now,
+                        &self.renderer,
+                    );
+                }
             }
-            (None, Surface::Face(Screen::Clock)) => Some(Drawn::Clock((
+            Surface::Drawer => {
+                if let Some(drawer) = &self.drawer {
+                    drawer.view(list, &self.drawer_context(now));
+                }
+            }
+            Surface::DrawerRoot(root) => {
+                if let Some(drawer) = &self.drawer {
+                    drawer.view_root(root, list, &self.drawer_context(now));
+                }
+            }
+            Surface::Help => {
+                if let Some(help) = self.help() {
+                    help.view(list, &self.help_context(now));
+                }
+            }
+            Surface::Face(_) | Surface::Panel(_) => {}
+        }
+    }
+
+    /// Marks what changed on a surface that draws itself since it was drawn from `before`, and
+    /// returns what it is drawn from now.
+    fn track_own(&mut self, surface: Surface, before: Option<Own>) -> Option<Own> {
+        let now = match surface {
+            Surface::Face(Screen::Compass) => Own::Compass(self.peripherals.compass, self.accents),
+            Surface::Face(Screen::Clock) => Own::Clock((
                 self.peripherals.clock,
                 self.peripherals.battery,
                 self.clock_accents,
-            ))),
-            (None, Surface::Face(Screen::Members)) => {
-                self.members_list.list().map(|_| Drawn::Members)
-            }
+            )),
+            Surface::Panel(page) => Own::Panel(self.peripherals, page),
+            Surface::Page => match &self.page {
+                Some((Page::Group(_), _)) | None => return None,
+                Some((page, _)) => Own::Page(page.clone(), self.page_accents, self.peripherals),
+            },
+            _ => return None,
         };
-        match (self.drawn.take(), &drawn) {
-            (Some(Drawn::Compass(view, accents)), Some(Drawn::Compass(now, now_accents))) => {
+        let changed = &mut self.changed;
+        match (before, &now) {
+            (Some(Own::Compass(view, accents)), Own::Compass(now, now_accents)) => {
                 compass_screen::damage(
                     (&view, accents),
                     (now, *now_accents),
                     &self.renderer,
                     &mut self.dial_footprint,
-                    &mut self.changed,
+                    changed,
                 );
             }
-            (Some(Drawn::Clock(before)), Some(Drawn::Clock(after))) => {
-                clock_screen::damage(&before, after, &self.renderer, &mut self.changed);
+            (Some(Own::Clock(before)), Own::Clock(after)) => {
+                clock_screen::damage(&before, after, &self.renderer, changed);
             }
-            (Some(Drawn::Panel(before)), Some(Drawn::Panel(after))) => {
-                self.panel_damage(&before, after);
-            }
-            (Some(Drawn::Group), Some(Drawn::Group))
-            | (Some(Drawn::Drawer), Some(Drawn::Drawer))
-            | (Some(Drawn::Members), Some(Drawn::Members)) => {}
-            (Some(Drawn::Crossing(was, before)), Some(Drawn::Crossing(is, after))) => {
-                if (was.from, was.to) == (is.from, is.to) && before == *after {
-                    is.slab.damage(was.slab, &mut self.changed);
-                } else {
-                    self.changed.make_full();
-                }
-            }
-            (
-                Some(Drawn::Page(page, accents, state)),
-                Some(Drawn::Page(now, now_accents, now_state)),
-            ) => {
-                if accents != *now_accents || now.readings_changed(&state, now_state) {
-                    self.changed.make_full();
-                } else if page != *now {
-                    match now.scroll_damage(&page) {
-                        Some(lines) => lines.iter().for_each(|&line| self.changed.add(line)),
-                        None => self.changed.make_full(),
+            (Some(Own::Panel(before, _)), Own::Panel(after, page)) => {
+                for cell in panel::cells(*page) {
+                    if panel::cell_changed(cell, &before, after) {
+                        changed.add(cell.bounds());
                     }
                 }
             }
-            (_, Some(_)) => self.changed.make_full(),
-            (_, None) if full || self.drawer.is_some() => self.changed.make_full(),
-            (_, None) => {}
-        }
-        self.drawn = drawn;
-    }
-
-    /// The open panel's damage: a cell whose reading changed.
-    fn panel_damage(
-        &mut self,
-        before: &(PeripheralState, usize),
-        after: &(PeripheralState, usize),
-    ) {
-        if before.1 != after.1 {
-            self.changed.make_full();
-            return;
-        }
-        for cell in panel::cells(after.1) {
-            if panel::cell_changed(cell, &before.0, &after.0) {
-                self.changed.add(cell.bounds());
+            (Some(Own::Page(page, accents, state)), Own::Page(now, now_accents, now_state)) => {
+                if accents != *now_accents || now.readings_changed(&state, now_state) {
+                    changed.make_full();
+                } else if page != *now {
+                    match now.scroll_damage(&page) {
+                        Some(lines) => lines.iter().for_each(|&line| changed.add(line)),
+                        None => changed.make_full(),
+                    }
+                }
             }
+            _ => changed.make_full(),
         }
+        Some(now)
     }
 }

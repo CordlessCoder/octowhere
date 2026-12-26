@@ -5,7 +5,6 @@
 mod cut;
 mod damage;
 mod entry;
-mod lists;
 mod opening;
 mod overlay;
 mod resting;
@@ -28,7 +27,7 @@ use super::{
     gesture::{GestureEvent, GestureTracker, Micros, SILENT_LIFT},
     group::{
         self,
-        layout::{List, Shape, format, line, upper},
+        layout::{List, format, line, upper},
         view::{MeshView, MessagesView, Request},
     },
     help::Help,
@@ -52,12 +51,12 @@ use crate::{
 
 use self::{
     cut::Cut,
+    damage::{Showing, Shown},
     entry::{ClockSettled, CompassSettled},
-    lists::Lists,
     overlay::{MembersFrom, TOAST_FOR, Toast},
     resting::{Modal, ModalPage},
     routing::Route,
-    surface::Crossing,
+    surface::Surface,
 };
 
 /// What the motion task publishes each sample.
@@ -147,42 +146,6 @@ pub struct Update {
     pub sound: Option<Sound>,
 }
 
-/// What the settled screen showed after a step, for the next step's damage. The screens settle
-/// under exclusive conditions, so at most one has a snapshot.
-enum Drawn {
-    Compass(CompassView, Accents),
-    Clock(clock_screen::Face),
-    Panel((PeripheralState, usize)),
-    Page(Page, second::Accents, PeripheralState),
-    /// A group screen's, whose list works out its own damage, as the drawer's and the member
-    /// face's do.
-    Group,
-    /// The drawer's, open and at rest.
-    Drawer,
-    /// The member face's, settled.
-    Members,
-    /// A slab's: where it is, and what the surfaces on either side show.
-    Crossing(Crossing, Sides),
-}
-
-/// What the surfaces on either side of a slab are drawn from, but for their lists.
-#[derive(Clone, Copy, PartialEq)]
-struct Sides {
-    peripherals: PeripheralState,
-    accents: Accents,
-    clock_accents: clock_screen::Accents,
-}
-
-/// Every text `list` draws.
-fn texts(list: Option<&List>) -> impl Iterator<Item = &str> {
-    let items = list.map_or(&[][..], List::items);
-    items.iter().filter_map(|item| match &item.shape {
-        Shape::Text(text) => Some(text.text.as_str()),
-        Shape::Turned(turned) => Some(turned.text.as_str()),
-        _ => None,
-    })
-}
-
 pub struct Stage {
     screen: Screen,
     raw_touch: [Option<Point>; 2],
@@ -210,9 +173,12 @@ pub struct Stage {
     breath: u8,
     breath_due: Micros,
     breathing: bool,
-    drawn: Option<Drawn>,
-    /// What a group screen draws, while one shows.
-    group_list: Lists,
+    /// What the display showed after the last step, or `None` once something else has lain over
+    /// it.
+    showing: Option<Showing>,
+    /// The lists of what shows: one surface, and another beside it or under what opens over it.
+    front: Option<Shown>,
+    back: Option<Shown>,
     /// The pixels the last step changed. Boxed so the frame loop's stack never holds it.
     changed: alloc::boxed::Box<Dirty>,
     dial_footprint: DialFootprint,
@@ -279,8 +245,6 @@ pub struct Stage {
     shown_battery: (Option<Battery>, Micros),
     /// What the power key opened over whatever showed then.
     modal: Option<Modal>,
-    /// What the help page drew at the last step.
-    help_list: Lists,
     /// Who calls for help, while a call is open: the newest caller, or this device.
     caller: Option<members::Caller>,
     /// [`Update::power_off`] has gone out.
@@ -295,14 +259,6 @@ pub struct Stage {
     /// The drawer an upward drag on a face opens, and its travel up over them.
     drawer: Option<Drawer>,
     drawer_sheet: Sheet,
-    /// What the drawer draws, while it shows.
-    drawer_list: Lists,
-    /// What the drawer showed as the screen went to rest, while it leaves.
-    drawer_left: Lists,
-    /// The root a slab is bringing, while one is.
-    drawer_next: Lists,
-    /// A slab was crossing to or from a page of the panel at the last step.
-    crossed_page: bool,
     /// A sequence of cuts taking the whole panel, while one runs.
     cut: Option<Cut>,
     toast: Option<Toast>,
@@ -313,11 +269,9 @@ pub struct Stage {
     /// An event to tell of once the finger that was down when it came lifts.
     held_toast: Option<events::Id>,
     /// What lies over the screen after the last step: the toast, and the colour of the unread arc.
-    overlay: Lists,
+    overlay: Option<alloc::boxed::Box<List>>,
     drawn_arc: Option<Color>,
-    /// What the member face draws, while it shows, and what it was built from, kilobytes for the
-    /// group.
-    members_list: Lists,
+    /// What the member face's list was built from, kilobytes for the group, while it shows.
     members_from: Option<alloc::boxed::Box<MembersFrom>>,
     /// The member the face shows selected, by its device.
     member: Option<[u8; 8]>,
@@ -385,8 +339,9 @@ impl Stage {
             breath: u8::MAX,
             breath_due: 0,
             breathing: false,
-            drawn: None,
-            group_list: Lists::default(),
+            showing: None,
+            front: None,
+            back: None,
             changed: alloc::boxed::Box::new(Dirty::new()),
             dial_footprint: DialFootprint::default(),
             clock_settled: None,
@@ -422,7 +377,6 @@ impl Stage {
             roused: None,
             shown_battery: (None, 0),
             modal: None,
-            help_list: Lists::default(),
             caller: None,
             powered_off: false,
             shift: Shift::default(),
@@ -431,18 +385,13 @@ impl Stage {
             events: Events::default(),
             drawer: None,
             drawer_sheet: Sheet::below(),
-            drawer_list: Lists::default(),
-            drawer_left: Lists::default(),
-            drawer_next: Lists::default(),
-            crossed_page: false,
             cut: None,
             toast: None,
             toast_left: None,
             on_toast: false,
             held_toast: None,
-            overlay: Lists::default(),
+            overlay: None,
             drawn_arc: None,
-            members_list: Lists::default(),
             members_from: None,
             member: None,
             coverage: drawer::Coverage::default(),
@@ -592,14 +541,11 @@ impl Stage {
         let silent_lift = self.raw_touch[0].map(|_| self.touched_at + SILENT_LIFT);
         let page = self.page.as_ref().and_then(|(page, _)| page.next_change());
         let radio = self.radio_due.filter(|_| self.page.is_some());
-        let group = self.page.as_ref().and(self.group_list.due());
-        let drawer = self.drawer_list.due();
         let reading = self.drawer.as_ref().and_then(Drawer::read_due);
-        let members = self.members_list.due();
         // Nothing of these steps while the screen rests or a modal lies over it, so a time of
         // theirs that passes then would never move on.
         let covered = self.watches_for_wake() || self.modal.is_some();
-        let under = [page, radio, group, drawer, reading, members]
+        let under = [page, radio, reading]
             .into_iter()
             .flatten()
             .filter(|_| !covered)
@@ -608,14 +554,20 @@ impl Stage {
             .toast
             .filter(|toast| !self.stays(toast))
             .map(|toast| toast.since + TOAST_FOR);
-        let help_shows = self.help_list.due();
-        let overlay = self.overlay.due();
+        let covered = self.watches_for_wake() || self.power_off().is_some();
+        let shown = [&self.front, &self.back]
+            .into_iter()
+            .flatten()
+            .filter(|_| !covered)
+            .filter_map(|shown| shown.list.due())
+            .min();
+        let overlay = self.overlay.as_ref().and_then(|list| list.due());
         [
             self.breathing.then_some(self.breath_due),
             self.startup_due,
             rest,
             modal.map(Modal::due),
-            help_shows,
+            shown,
             self.gesture.lift_due(),
             silent_lift,
             under,
@@ -638,7 +590,7 @@ impl Stage {
 
     /// The text that page showed at the last step, for tests and tools to read.
     pub fn help_text(&self) -> impl Iterator<Item = &str> {
-        texts(self.help_list.list())
+        self.list(Surface::Help).into_iter().flat_map(List::texts)
     }
 
     /// The power-off confirmation, while it shows.
@@ -680,12 +632,12 @@ impl Stage {
         self.compass_settled = None;
         self.level_since = None;
         self.clock_settled = None;
-        // An open panel or page keeps its snapshot: the face changes under it.
-        if matches!(
-            self.drawn,
-            Some(Drawn::Compass(..) | Drawn::Clock(_) | Drawn::Members)
-        ) {
-            self.drawn = None;
+        // An open panel or page keeps its list: the face changes under it.
+        if self
+            .showing
+            .is_some_and(|showing| matches!(showing.front, Surface::Face(_)))
+        {
+            self.showing = None;
         }
     }
 
@@ -709,23 +661,28 @@ impl Stage {
 
     /// The text a group screen showed at the last step, for tests and tools to read.
     pub fn group_text(&self) -> impl Iterator<Item = &str> {
-        texts(self.group_list.list())
+        self.list(Surface::Page).into_iter().flat_map(List::texts)
     }
 
     /// The text the drawer showed at the last step, for tests and tools to read.
     pub fn drawer_text(&self) -> impl Iterator<Item = &str> {
-        texts(self.drawer_list.list())
+        self.list(Surface::Drawer)
+            .filter(|_| self.drawer.is_some())
+            .into_iter()
+            .flat_map(List::texts)
     }
 
     /// The text of the toast at the last step, for tests and tools to read.
     pub fn toast_text(&self) -> impl Iterator<Item = &str> {
-        texts(self.overlay.list())
+        self.overlay.as_deref().into_iter().flat_map(List::texts)
     }
 
     /// The text the member face showed at the last step, its rim labels among it, for tests
     /// and tools to read.
     pub fn members_text(&self) -> impl Iterator<Item = &str> {
-        texts(self.members_list.list())
+        self.list(Surface::Face(Screen::Members))
+            .into_iter()
+            .flat_map(List::texts)
     }
 
     /// The id of the member the member face shows selected.
@@ -875,6 +832,10 @@ impl Stage {
 
     pub fn step(&mut self, input: Input) -> Update {
         let update = self.advance(input);
+        // A step that took away what lay over the screen ends before it builds what shows.
+        if self.showing.is_none() && self.startup.is_none() && self.power_off().is_none() {
+            self.show_surfaces(input.now);
+        }
         if let Some(level) = update.brightness {
             self.shown_level = level;
         }
@@ -907,13 +868,8 @@ impl Stage {
             self.breath_due = scatter::next_breath(now);
         }
         let mut update = Update::default();
-        // Set where a change needs the whole panel redrawn. The settled screens work out their
-        // own damage instead.
-        let mut full = false;
-
         if let Some(motion) = motion {
             self.peripherals.compass = motion.compass;
-            full |= self.screen == Screen::Compass;
         }
         if let Some(sensors) = sensors {
             self.peripherals.clock = self.peripherals.clock.read(sensors.clock, sensors.zone);
@@ -921,7 +877,6 @@ impl Stage {
             self.charge.read(sensors.battery, now);
             self.peripherals.gnss = sensors.gnss;
             self.declination = members::declination(&sensors.gnss, &self.peripherals.clock.clock());
-            full |= self.screen == Screen::Clock;
             let battery = self.events.battery(sensors.battery, now);
             self.tell(battery, now, &mut update);
             let gnss = self.events.gnss(&sensors.gnss.health, now);
@@ -1113,16 +1068,8 @@ impl Stage {
                     .wipe
                     .is_some_and(|wipe| samples_fast(Screen::ALL[wipe.to])));
 
-        let accents = self.compass_accents(now);
-        if accents != self.accents {
-            self.accents = accents;
-            full = true;
-        }
-        let clock_accents = self.advance_clock_accents(now);
-        if clock_accents != self.clock_accents {
-            self.clock_accents = clock_accents;
-            full = true;
-        }
+        self.accents = self.compass_accents(now);
+        self.clock_accents = self.advance_clock_accents(now);
         // A page still opening shows its icon's first row.
         let opened = self.page.as_ref().map(|&(_, opened)| opened.min(now));
         self.page_accents = second::Accents {
@@ -1138,26 +1085,11 @@ impl Stage {
             self.page.is_some(),
             self.drawer_sheet,
         );
-        full |= current != previous;
-        match &self.page {
-            Some((Page::Group(flow), _)) if !self.drawer_covers() => {
-                let mut list = self.group_list.blank();
-                flow.view(
-                    &mut list,
-                    &self.mesh,
-                    &self.peripherals.gnss,
-                    &self.group_memory,
-                    now,
-                    &self.renderer,
-                );
-                self.group_list
-                    .show(list, &self.renderer, &mut self.changed);
-            }
-            _ => self.group_list.hide(),
-        }
-        self.build_drawer(now);
-        self.build_members(now);
-        self.track_damage(full);
+        self.true_heading = members::hold(
+            self.true_heading,
+            members::true_heading(&self.peripherals.compass, self.declination),
+        );
+        self.show_surfaces(now);
         self.track_overlay(now);
         self.step_cut(now);
 
