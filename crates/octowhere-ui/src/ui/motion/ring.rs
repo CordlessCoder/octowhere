@@ -68,15 +68,6 @@ const SEGMENTS: [(i16, i16, u16, u16); 36] = [
     (1228, 1328, 180, 222),
 ];
 
-/// What the ring shows.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Ring {
-    /// The first `landed` blocks, the last `fresh` of them white.
-    Filling { landed: u8, fresh: u8 },
-    /// A step of the close.
-    Closing(u32),
-}
-
 /// What a step of the close draws.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Close {
