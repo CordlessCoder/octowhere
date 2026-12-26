@@ -1,7 +1,7 @@
 //! What the display shows, and what a touch does.
 //!
 //! A screen that has settled is a [`list::List`] of items built from the state, which draws it
-//! and gives its damage, over a [`backdrop`]. Its buttons are a table of [`control`]s, drawn and
+//! and gives its damage, over a [`backdrop`]. Its buttons are a table of `control`s, drawn and
 //! tapped from. Which of these a new screen is decides where it goes:
 //!
 //! - **A settings page**: a `Cell` in [`panel`] to open it, a [`settings::Page`] for what it shows
