@@ -7,15 +7,10 @@ use crate::{
     ui::{gesture::Micros, group::layout::List},
 };
 
-/// What a screen draws after a step, and what it drew after the one before, for the damage. Lists
-/// are kilobytes, so the two stay on the heap and take turns.
+/// What a screen draws after a step. A list is kilobytes, so it stays on the heap, and is made
+/// only while the screen shows.
 #[derive(Default)]
-pub(super) struct Lists {
-    now: Option<Box<List>>,
-    before: Option<Box<List>>,
-    /// The last step kept `now` rather than building it again, so `before` is older than that.
-    kept: bool,
-}
+pub(super) struct Lists(Option<Box<List>>);
 
 /// An empty list on the heap, built outside the step so its frame never holds one.
 #[inline(never)]
@@ -24,49 +19,36 @@ pub(super) fn new_list() -> Box<List> {
 }
 
 impl Lists {
-    /// An empty list to build the next one in, which [`show`](Self::show) then takes.
+    /// The list to build again, emptied, which [`show`](Self::show) then takes.
     pub(super) fn blank(&mut self) -> Box<List> {
-        match self.before.take() {
-            Some(mut list) => {
-                list.clear();
-                list
-            }
-            None => new_list(),
-        }
+        let mut list = self.0.take().unwrap_or_else(new_list);
+        list.clear();
+        list
     }
 
-    /// Moves on a step, to `list`, or to `None` while the screen is hidden, which frees both lists
-    /// in two.
-    pub(super) fn show(&mut self, list: Option<Box<List>>) {
-        self.before = core::mem::replace(&mut self.now, list);
-        self.kept = false;
+    /// Takes `list`, built again, and marks what differs from what it showed: everything, if the
+    /// screen came with it.
+    pub(super) fn show(
+        &mut self,
+        mut list: Box<List>,
+        font: &FontdueRenderer<'static, Color>,
+        damage: &mut Dirty,
+    ) {
+        list.damage(font, damage);
+        self.0 = Some(list);
     }
 
-    /// Moves on a step without building the list again.
-    pub(super) fn keep(&mut self) {
-        self.kept = true;
+    /// Frees the list of a screen that no longer shows.
+    pub(super) fn hide(&mut self) {
+        self.0 = None;
     }
 
     pub(super) fn list(&self) -> Option<&List> {
-        self.now.as_deref()
+        self.0.as_deref()
     }
 
     /// When what shows next changes on its own.
     pub(super) fn due(&self) -> Option<Micros> {
-        self.now.as_ref()?.due()
-    }
-
-    /// Whether the last step changed nothing.
-    pub(super) fn stands(&self) -> bool {
-        self.kept || self.before == self.now
-    }
-
-    /// Marks what the last step changed: everything, if the screen came or went with it.
-    pub(super) fn damage(&self, font: &FontdueRenderer<'static, Color>, damage: &mut Dirty) {
-        match (&self.before, &self.now) {
-            _ if self.kept => {}
-            (Some(before), Some(now)) => now.damage(before, font, damage),
-            _ => damage.make_full(),
-        }
+        self.0.as_ref()?.due()
     }
 }

@@ -1,9 +1,11 @@
-//! The group screens as lists of what they draw: text placed by its ink, filled and outlined
-//! boxes and the status glyph. A screen builds its list from its state and the mesh each step;
-//! the stage draws the list, and damages only what differs from the list drawn before.
+//! A settled screen as a list of what it draws: a backdrop, then text placed by its ink, boxes and
+//! arcs over it. A screen builds its list from its state each step. The list damages what differs
+//! from the one it held the step before, of which it keeps a hash and a box an item.
 
-use alloc::rc::Rc;
-use core::fmt::Write as _;
+use core::{
+    fmt::Write as _,
+    hash::{BuildHasher as _, Hash},
+};
 
 use embedded_graphics::{
     prelude::{Point, Size},
@@ -28,7 +30,7 @@ use crate::chrome::{
 pub const LINE: usize = 48;
 pub type Line = String<LINE>;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Face {
     /// Saira Expanded: titles.
     Title,
@@ -55,7 +57,7 @@ impl Face {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Align {
     /// Ink starts on `x`.
     Left,
@@ -67,7 +69,7 @@ pub enum Align {
     Pen,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Vertical {
     /// Ink starts on `y`.
     Top,
@@ -77,7 +79,7 @@ pub enum Vertical {
     Middle,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct Text {
     pub text: Line,
     pub face: Face,
@@ -163,7 +165,7 @@ impl Text {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum Shape {
     Text(Text),
     Fill(Rectangle, Color),
@@ -180,7 +182,7 @@ pub enum Shape {
 
 /// Text centred on `center` and turned clockwise by `angle` tenths of a degree, as the member
 /// face's labels are turned along its ring.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct Turned {
     pub text: Line,
     pub face: Face,
@@ -197,7 +199,7 @@ impl Turned {
 }
 
 /// Straight segments through `points`, in quarter pixels, `width` quarter pixels wide.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct Path {
     pub points: Vec<(i16, i16), 6>,
     pub width: u8,
@@ -206,7 +208,7 @@ pub struct Path {
 
 /// An arc about `center`, `radius` quarter pixels to the middle of its `width`, over `span`
 /// tenths of a degree clockwise from the right.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct Arc {
     pub center: Point,
     pub radius: u16,
@@ -238,12 +240,19 @@ impl Default for Backdrop {
     }
 }
 
-/// How far a backdrop keeps from a text's ink.
+impl Backdrop {
+    /// Whether it keeps clear of `shape`.
+    fn avoids(self, shape: &Shape) -> bool {
+        matches!(self, Self::Behind(_) | Self::Chevrons(_)) && matches!(shape, Shape::Text(_))
+    }
+}
+
+/// How far a backdrop keeps from what it avoids.
 const INK_CLEAR: u32 = 2;
-/// The most texts a backdrop keeps clear of.
+/// The most boxes a backdrop keeps clear of.
 const CLEARS: usize = 48;
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct Item {
     pub shape: Shape,
     /// Drawn only inside this.
@@ -256,81 +265,104 @@ const GLYPH_MODULE: i32 = 6;
 
 const ITEMS: usize = 128;
 
-/// One screen's drawing.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+/// One screen's drawing, and what of it shows on the panel.
+#[derive(Debug, Default)]
 pub struct List {
     items: Vec<Item, ITEMS>,
     clip: Option<Rectangle>,
     backdrop: Backdrop,
     /// When the screen next changes on its own: a countdown or an age reaching its next value.
     due: Option<Micros>,
-    laid: Laid,
+    /// What [`damage`](Self::damage) last took the list to show.
+    shown: Backdrop,
+    marks: alloc::vec::Vec<Mark>,
+    /// The marks before those, kept for their room.
+    before: alloc::vec::Vec<Mark>,
 }
 
-/// What a list's items cover, once worked out with the first font asked, since that lays out
-/// every text: each item's bounds, and the boxes its backdrop keeps clear of. Only a
-/// list whose backdrop does works them out. A list built again with the same items shares them. Two lists
-/// compare equal whatever each holds.
-#[derive(Clone, Debug, Default)]
-struct Laid {
-    bounds: core::cell::OnceCell<Rc<[Rectangle]>>,
-    clears: core::cell::OnceCell<Rc<[Rectangle]>>,
+/// What a list keeps of an item once drawn: a hash of it, and the box it covers.
+#[derive(Clone, Copy, Debug)]
+struct Mark {
+    /// Its lowest bit says whether the backdrop keeps clear of the box.
+    hash: u64,
+    area: [i16; 4],
 }
 
-impl PartialEq for Laid {
-    fn eq(&self, _: &Self) -> bool {
-        true
+const _: () = assert!(size_of::<Mark>() == 16);
+
+impl Mark {
+    fn hash(item: &Item, avoided: bool) -> u64 {
+        let hash = foldhash::fast::FixedState::with_seed(0).hash_one(item);
+        hash & !1 | u64::from(avoided)
+    }
+
+    fn new(hash: u64, area: Rectangle) -> Self {
+        let (at, size) = (area.top_left, area.size);
+        Self {
+            hash,
+            area: [
+                at.x as i16,
+                at.y as i16,
+                size.width as i16,
+                size.height as i16,
+            ],
+        }
+    }
+
+    fn area(self) -> Rectangle {
+        let [x, y, width, height] = self.area;
+        Rectangle::new(
+            Point::new(x.into(), y.into()),
+            Size::new(width as u32, height as u32),
+        )
+    }
+
+    fn avoided(self) -> bool {
+        self.hash & 1 != 0
     }
 }
 
-impl Eq for Laid {}
+/// The boxes among `marks` that `backdrop` keeps clear of, grown by the gap it keeps.
+fn clears(marks: &[Mark]) -> Vec<Rectangle, CLEARS> {
+    marks
+        .iter()
+        .filter(|mark| mark.avoided())
+        .map(|mark| mark.area().offset(INK_CLEAR as i32))
+        .take(CLEARS)
+        .collect()
+}
 
 impl List {
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-
+    /// Empties the list to be built again. What it showed stays, for the damage.
     pub fn clear(&mut self) {
         self.items.clear();
         self.clip = None;
         self.due = None;
         self.backdrop = Backdrop::default();
-        self.laid = Laid::default();
     }
 
     pub fn set_backdrop(&mut self, backdrop: Backdrop) {
         self.backdrop = backdrop;
     }
 
-    /// The boxes the backdrop keeps clear of: every text's ink, grown by 2 px.
-    fn clears(&self, font: &FontdueRenderer<'static, Color>) -> &[Rectangle] {
-        self.laid.clears.get_or_init(|| {
-            let bounds = self
-                .laid
-                .bounds
-                .get_or_init(|| self.items.iter().map(|item| bounds(item, font)).collect());
-            self.items
-                .iter()
-                .zip(bounds.iter())
-                .filter(|(item, _)| matches!(item.shape, Shape::Text(_)))
-                .map(|(_, bounds)| bounds.offset(INK_CLEAR as i32))
-                .take(CLEARS)
-                .collect()
-        })
+    /// Whether the two hold the same, whatever either showed before.
+    #[cfg(debug_assertions)]
+    pub(in crate::ui) fn builds_as(&self, other: &Self) -> bool {
+        self.items == other.items && self.backdrop == other.backdrop && self.due == other.due
     }
 
-    /// The bounds of `item`, the `index`th, from those kept once the list has worked them out.
-    fn bounds_of(
-        &self,
-        index: usize,
-        item: &Item,
-        font: &FontdueRenderer<'static, Color>,
-    ) -> Rectangle {
-        self.laid
-            .bounds
-            .get()
-            .map_or_else(|| bounds(item, font), |bounds| bounds[index])
+    /// The boxes the backdrop keeps clear of.
+    pub(in crate::ui) fn clears(&self) -> Vec<Rectangle, CLEARS> {
+        clears(&self.marks)
+    }
+
+    /// The texts in it, for tests and tools to read.
+    pub fn texts(&self) -> impl Iterator<Item = &str> {
+        self.items.iter().filter_map(|item| match &item.shape {
+            Shape::Text(text) => Some(text.text.as_str()),
+            Shape::Turned(turned) => Some(turned.text.as_str()),
+            _ => None,
+        })
     }
 
     #[must_use]
@@ -354,7 +386,6 @@ impl List {
     }
 
     pub fn push(&mut self, shape: Shape) {
-        self.laid = Laid::default();
         let pushed = self.items.push(Item {
             shape,
             clip: self.clip,
@@ -421,13 +452,11 @@ impl List {
 
     /// Keeps the first `count` items.
     pub fn truncate(&mut self, count: usize) {
-        self.laid = Laid::default();
         self.items.truncate(count);
     }
 
     /// Fills the first item, a box, with `ground`, and draws everything on it in black.
     pub fn knock_out(&mut self, ground: Color) {
-        self.laid = Laid::default();
         for (index, item) in self.items.iter_mut().enumerate() {
             match &mut item.shape {
                 Shape::Text(text) => (text.color, text.on) = (chrome::BLACK, ground),
@@ -443,26 +472,31 @@ impl List {
         }
     }
 
+    /// Draws the list. [`damage`](Self::damage) must have run since it was built.
     pub fn draw<D: CoverageTarget<Color = Color>>(
         &self,
         font: &FontdueRenderer<'static, Color>,
         target: &mut D,
     ) -> Result<(), D::Error> {
+        debug_assert_eq!(self.items.len(), self.marks.len());
         match self.backdrop {
             Backdrop::Beside(pattern) => backdrop::draw(pattern, target)?,
             Backdrop::Behind(pattern) => {
                 backdrop::draw(pattern, target)?;
-                for clear in self.clears(font) {
-                    target.fill_solid(clear, chrome::BLACK)?;
+                for clear in self.clears() {
+                    target.fill_solid(&clear, chrome::BLACK)?;
                 }
             }
             Backdrop::Chevrons(breath) => {
-                backdrop::draw_chevrons(breath, self.clears(font), target)?;
+                backdrop::draw_chevrons(breath, &self.clears(), target)?;
             }
             Backdrop::Grid(turn) => members::draw_grid(turn, target)?,
             Backdrop::None => {}
         }
-        for item in &self.items {
+        for (item, mark) in self.items.iter().zip(&self.marks) {
+            if !target.visible(&mark.area()) {
+                continue;
+            }
             match item.clip {
                 Some(clip) => draw_shape(
                     &item.shape,
@@ -500,8 +534,8 @@ impl List {
         let pen = heading.pen(&style);
         let ink = style.baseline_bounds(&heading.text, pen);
         let bottom = ink.top_left.y + ink.size.height as i32;
-        for item in &self.items {
-            let below = bounds(item, font).top_left.y >= bottom;
+        for (item, mark) in self.items.iter().zip(&self.marks) {
+            let below = mark.area().top_left.y >= bottom;
             let is_heading = matches!(&item.shape, Shape::Text(text) if text == heading);
             if is_heading || (below && !whole) {
                 continue;
@@ -516,64 +550,60 @@ impl List {
         }
     }
 
-    /// Marks in `damage` what differs between `before` and this list: everything either list
-    /// draws that the other does not, or draws in another order.
-    pub fn damage(
-        &self,
-        before: &Self,
-        font: &FontdueRenderer<'static, Color>,
-        damage: &mut Dirty,
-    ) {
-        let same = self.items == before.items;
-        if same {
-            if let Some(bounds) = before.laid.bounds.get() {
-                _ = self.laid.bounds.set(Rc::clone(bounds));
-            }
-            if let Some(clears) = before.laid.clears.get() {
-                _ = self.laid.clears.set(Rc::clone(clears));
-            }
-        }
-        match (before.backdrop, self.backdrop) {
-            (Backdrop::None, Backdrop::None) => {}
-            (Backdrop::Beside(was), Backdrop::Beside(is)) if was == is => {}
-            (Backdrop::Grid(was), Backdrop::Grid(is)) if was == is => {}
-            (Backdrop::Behind(was), Backdrop::Behind(is)) if was == is => {
-                let (old, new) = (before.clears(font), self.clears(font));
-                for (these, others) in [(old, new), (new, old)] {
-                    for clear in these.iter().filter(|clear| !others.contains(clear)) {
-                        damage.add(*clear);
-                    }
+    /// Marks in `damage` what differs from what the list showed at the last call: each item gone,
+    /// new, or drawn in another order, and what the backdrop changes. Only a new item is laid out.
+    pub fn damage(&mut self, font: &FontdueRenderer<'static, Color>, damage: &mut Dirty) {
+        core::mem::swap(&mut self.marks, &mut self.before);
+        self.marks.clear();
+        let backdrop = self.backdrop;
+        let shown = core::mem::replace(&mut self.shown, backdrop);
+        // The pattern behind shows again where a text leaves it, past the text's own box.
+        let gap = if matches!(backdrop, Backdrop::Behind(_)) {
+            INK_CLEAR as i32
+        } else {
+            0
+        };
+        let mut add = |mark: Mark| {
+            damage.add(mark.area().offset(if mark.avoided() { gap } else { 0 }));
+        };
+        // Items keep their order from step to step, so each is looked for past the last found:
+        // one found out of its order is damaged as new.
+        let mut before = &self.before[..];
+        for item in &self.items {
+            let hash = Mark::hash(item, backdrop.avoids(&item.shape));
+            let mark = match before.iter().position(|mark| mark.hash == hash) {
+                Some(at) => {
+                    before[..at].iter().copied().for_each(&mut add);
+                    let mark = before[at];
+                    before = &before[at + 1..];
+                    mark
                 }
-            }
+                None => {
+                    let mark = Mark::new(hash, bounds(item, font));
+                    add(mark);
+                    mark
+                }
+            };
+            self.marks.push(mark);
+        }
+        before.iter().copied().for_each(&mut add);
+        self.damage_backdrop(shown, damage);
+    }
+
+    /// Marks what the backdrop changes. It is on its own to keep its boxes off the stack while
+    /// text is laid out.
+    #[inline(never)]
+    fn damage_backdrop(&self, shown: Backdrop, damage: &mut Dirty) {
+        match (shown, self.backdrop) {
             (Backdrop::Chevrons(was), Backdrop::Chevrons(is)) => {
-                let (old, new) = (before.clears(font), self.clears(font));
-                if (was, old) != (is, new) {
-                    backdrop::chevron_damage((was, old), (is, new), damage);
+                let (old, new) = (clears(&self.before), clears(&self.marks));
+                let (before, after) = ((was, &old[..]), (is, &new[..]));
+                if before != after {
+                    backdrop::chevron_damage(before, after, damage);
                 }
             }
+            (was, is) if was == is => {}
             _ => damage.make_full(),
-        }
-        if same {
-            return;
-        }
-        // Pairs equal items in the order both lists draw them. One that has no pair in that order
-        // is damaged, so items that change places are too.
-        let mut paired = 0;
-        for (index, item) in self.items.iter().enumerate() {
-            let left = &before.items[paired..];
-            match left.iter().position(|old| old == item) {
-                Some(dropped) => {
-                    for (index, item) in before.items.iter().enumerate().skip(paired).take(dropped)
-                    {
-                        damage.add(before.bounds_of(index, item, font));
-                    }
-                    paired += dropped + 1;
-                }
-                None => damage.add(self.bounds_of(index, item, font)),
-            }
-        }
-        for (index, item) in before.items.iter().enumerate().skip(paired) {
-            damage.add(before.bounds_of(index, item, font));
         }
     }
 }
@@ -717,6 +747,8 @@ pub const fn rect(x0: i32, y0: i32, x1: i32, y1: i32) -> Rectangle {
 mod tests {
     use super::*;
 
+    use embedded_graphics::prelude::PointsIter as _;
+
     fn font() -> FontdueRenderer<'static, Color> {
         FontdueRenderer::new(
             chrome::FontdueRendererCtx::new_rc(),
@@ -732,33 +764,49 @@ mod tests {
         }
     }
 
+    /// A list built with a text at each of `tops`, and drawn.
     fn built(tops: &[i32]) -> List {
-        let mut list = List::new();
-        list.set_backdrop(Backdrop::Behind(Pattern::Log));
-        texts(&mut list, tops);
+        let mut list = List::default();
+        rebuild(&mut list, tops);
         list
+    }
+
+    /// Builds `list` again with a text at each of `tops`, and returns what that changed.
+    fn rebuild(list: &mut List, tops: &[i32]) -> Dirty {
+        list.clear();
+        list.set_backdrop(Backdrop::Behind(Pattern::Log));
+        texts(list, tops);
+        damage(list)
+    }
+
+    fn damage(list: &mut List) -> Dirty {
+        let mut damage = Dirty::new();
+        list.damage(&font(), &mut damage);
+        damage
+    }
+
+    /// Whether `damage` holds every pixel of `area`.
+    fn holds(damage: &Dirty, area: Rectangle) -> bool {
+        area.points().all(|point| damage.contains(point))
     }
 
     #[test]
     fn a_list_keeps_clear_of_the_texts_it_holds_now() {
-        let font = font();
-        let fresh = |tops: &[i32]| built(tops).clears(&font).to_vec();
-
         let mut list = built(&[100]);
-        let first = list.clears(&font).to_vec();
+        let first = list.clears();
         list.clear();
-        assert!(list.clears(&font).is_empty());
-        list.set_backdrop(Backdrop::Behind(Pattern::Log));
-        texts(&mut list, &[300]);
-        assert_ne!(list.clears(&font), first);
-        assert_eq!(list.clears(&font), fresh(&[300]));
+        damage(&mut list);
+        assert!(list.clears().is_empty());
+        rebuild(&mut list, &[300]);
+        assert_ne!(list.clears(), first);
+        assert_eq!(list.clears(), built(&[300]).clears());
 
-        texts(&mut list, &[200]);
-        assert_eq!(list.clears(&font), fresh(&[300, 200]));
+        rebuild(&mut list, &[300, 200]);
+        assert_eq!(list.clears(), built(&[300, 200]).clears());
     }
 
     #[test]
-    fn a_list_that_clears_its_backdrop_keeps_each_item_s_bounds() {
+    fn a_list_keeps_each_item_s_bounds() {
         let font = font();
         let mut list = built(&[100, 200]);
         list.fill(
@@ -766,48 +814,39 @@ mod tests {
             chrome::WHITE,
         );
         texts(&mut list, &[300]);
-        list.clears(&font);
+        damage(&mut list);
         let each: std::vec::Vec<_> = list.items.iter().map(|item| bounds(item, &font)).collect();
-        assert_eq!(
-            list.laid.bounds.get().map(|bounds| bounds.to_vec()),
-            Some(each)
-        );
+        let kept: std::vec::Vec<_> = list.marks.iter().map(|mark| mark.area()).collect();
+        assert_eq!(kept, each);
     }
 
     #[test]
-    fn a_list_takes_the_boxes_of_the_one_before_only_when_their_items_match() {
-        let font = font();
-        let before = built(&[100]);
-        before.clears(&font);
-        let moved = built(&[300]);
-        moved.damage(&before, &font, &mut Dirty::new());
-        assert_eq!(moved.clears(&font), built(&[300]).clears(&font));
+    fn only_a_text_that_moves_is_damaged_where_it_was_and_is() {
+        let mut list = built(&[100, 200]);
+        let (stays, was) = (list.marks[0].area(), list.marks[1].area());
+        let changed = rebuild(&mut list, &[100, 300]);
+        let is = list.marks[1].area();
+        assert!(holds(&changed, was) && holds(&changed, is));
+        assert!(!changed.contains(stays.center()));
+        assert!(rebuild(&mut list, &[100, 300]).is_empty());
+    }
 
-        let same = built(&[100]);
-        let mut damage = Dirty::new();
-        same.damage(&before, &font, &mut damage);
-        assert!(damage.is_empty());
-        assert_eq!(same.clears(&font), before.clears(&font));
-
-        // Without a backdrop to clear the damage lays nothing out, so only the one before
-        // can have filled them.
-        let mut still = built(&[100]);
-        still.set_backdrop(Backdrop::None);
-        still.damage(&before, &font, &mut Dirty::new());
-        assert_eq!(still.laid.clears.get(), before.laid.clears.get());
-        assert_eq!(still.laid.bounds.get(), before.laid.bounds.get());
+    #[test]
+    fn a_pattern_is_damaged_past_a_text_that_leaves_it() {
+        let mut list = built(&[100, 300]);
+        let clear = list.clears()[1];
+        assert!(holds(&rebuild(&mut list, &[100]), clear));
     }
 
     #[test]
     fn items_drawn_in_another_order_or_once_less_are_damaged() {
-        let font = font();
         let (under, over) = (rect(100, 100, 140, 140), rect(120, 120, 160, 160));
-        let filled = |fills: &[(Rectangle, Color)]| {
-            let mut list = List::new();
+        let fill = |list: &mut List, fills: &[(Rectangle, Color)]| {
+            list.clear();
             for &(area, color) in fills {
                 list.fill(area, color);
             }
-            list
+            damage(list)
         };
         let (white, gray) = ((under, chrome::WHITE), (over, chrome::GRAY));
         for (before, after, changed) in [
@@ -816,8 +855,10 @@ mod tests {
             (&[white, gray], &[gray], Point::new(110, 110)),
             (&[gray], &[white, gray], Point::new(110, 110)),
         ] {
-            let mut damage = Dirty::new();
-            filled(after).damage(&filled(before), &font, &mut damage);
+            let mut list = List::default();
+            fill(&mut list, before);
+            let damage = fill(&mut list, after);
+            assert!(!damage.is_full());
             assert!(damage.contains(changed), "{before:?} to {after:?}");
         }
     }

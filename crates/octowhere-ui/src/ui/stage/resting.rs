@@ -264,8 +264,7 @@ impl Stage {
             return;
         };
         help.view(&mut list, &self.help_context(now));
-        self.help_list.show(Some(list));
-        self.help_list.damage(&self.renderer, &mut self.changed);
+        self.help_list.show(list, &self.renderer, &mut self.changed);
     }
 
     /// Steps what the power key opened, which holds the timeout.

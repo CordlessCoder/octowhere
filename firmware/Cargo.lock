@@ -1829,6 +1829,7 @@ dependencies = [
  "embassy-sync 0.8.0",
  "embedded-graphics",
  "embedded-graphics-core",
+ "foldhash",
  "fontdue",
  "fontdue-macros",
  "heapless 0.9.4",

@@ -27,6 +27,7 @@ octowhere-motion = { path = "../octowhere-motion" }
 octowhere-mesh = { path = "../octowhere-mesh" }
 octowhere-node = { path = "../octowhere-node" }
 octowhere-sound = { path = "../octowhere-sound" }
+foldhash = { version = "0.2.0", default-features = false }
 
 [dev-dependencies]
 critical-section = { version = "1.2.0", features = ["std"] }

@@ -154,12 +154,12 @@ enum Drawn {
     Clock(clock_screen::Face),
     Panel((PeripheralState, usize)),
     Page(Page, second::Accents, PeripheralState),
-    /// A group screen, which compares its lists of this step and the last.
+    /// A group screen's, whose list works out its own damage, as the drawer's and the member
+    /// face's do.
     Group,
-    /// The drawer's, open and at rest, which compares the drawer's lists of this step and the
-    /// last.
+    /// The drawer's, open and at rest.
     Drawer,
-    /// The member face's, settled, which compares its lists of this step and the last.
+    /// The member face's, settled.
     Members,
     /// A slab's: where it is, and what the surfaces on either side show.
     Crossing(Crossing, Sides),
@@ -1139,7 +1139,7 @@ impl Stage {
             self.drawer_sheet,
         );
         full |= current != previous;
-        let group_list = match &self.page {
+        match &self.page {
             Some((Page::Group(flow), _)) if !self.drawer_covers() => {
                 let mut list = self.group_list.blank();
                 flow.view(
@@ -1150,11 +1150,11 @@ impl Stage {
                     now,
                     &self.renderer,
                 );
-                Some(list)
+                self.group_list
+                    .show(list, &self.renderer, &mut self.changed);
             }
-            _ => None,
-        };
-        self.group_list.show(group_list);
+            _ => self.group_list.hide(),
+        }
         self.build_drawer(now);
         self.build_members(now);
         self.track_damage(full);

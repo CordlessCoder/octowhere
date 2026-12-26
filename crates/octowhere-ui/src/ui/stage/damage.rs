@@ -2,7 +2,6 @@
 
 use super::{
     Drawn, Sides, Stage,
-    lists::Lists,
     surface::{Crossing, Surface},
 };
 use crate::ui::{
@@ -67,21 +66,11 @@ impl Stage {
             (Some(Drawn::Panel(before)), Some(Drawn::Panel(after))) => {
                 self.panel_damage(&before, after);
             }
-            (Some(Drawn::Group), Some(Drawn::Group)) => {
-                self.group_list.damage(&self.renderer, &mut self.changed);
-            }
-            (Some(Drawn::Drawer), Some(Drawn::Drawer)) => {
-                self.drawer_list.damage(&self.renderer, &mut self.changed);
-            }
-            (Some(Drawn::Members), Some(Drawn::Members)) => {
-                self.members_list.damage(&self.renderer, &mut self.changed);
-            }
+            (Some(Drawn::Group), Some(Drawn::Group))
+            | (Some(Drawn::Drawer), Some(Drawn::Drawer))
+            | (Some(Drawn::Members), Some(Drawn::Members)) => {}
             (Some(Drawn::Crossing(was, before)), Some(Drawn::Crossing(is, after))) => {
-                let lists = [&self.members_list, &self.drawer_list, &self.drawer_next];
-                if (was.from, was.to) == (is.from, is.to)
-                    && before == *after
-                    && lists.into_iter().all(Lists::stands)
-                {
+                if (was.from, was.to) == (is.from, is.to) && before == *after {
                     is.slab.damage(was.slab, &mut self.changed);
                 } else {
                     self.changed.make_full();

@@ -396,19 +396,23 @@ impl Stage {
     /// Builds what the drawer shows this step, while it shows or moves, and the root a slab brings
     /// to it.
     pub(super) fn build_drawer(&mut self, now: Micros) {
-        let (mut shows, mut comes) = (None, None);
-        if let Some(drawer) = &self.drawer {
-            let mut list = self.drawer_list.blank();
-            drawer.view(&mut list, &self.drawer_context(now));
-            shows = Some(list);
-            if let Some((root, _)) = drawer.crossing() {
-                let mut list = self.drawer_next.blank();
-                drawer.view_root(root, &mut list, &self.drawer_context(now));
-                comes = Some(list);
-            }
+        let Some(drawer) = &self.drawer else {
+            self.drawer_list.hide();
+            self.drawer_next.hide();
+            return;
+        };
+        let mut list = self.drawer_list.blank();
+        drawer.view(&mut list, &self.drawer_context(now));
+        self.drawer_list
+            .show(list, &self.renderer, &mut self.changed);
+        if let Some((root, _)) = drawer.crossing() {
+            let mut list = self.drawer_next.blank();
+            drawer.view_root(root, &mut list, &self.drawer_context(now));
+            self.drawer_next
+                .show(list, &self.renderer, &mut self.changed);
+        } else {
+            self.drawer_next.hide();
         }
-        self.drawer_list.show(shows);
-        self.drawer_next.show(comes);
     }
 
     /// Builds the member face this step, while it shows on the faces.
@@ -422,12 +426,11 @@ impl Stage {
             members::true_heading(&self.peripherals.compass, self.declination),
         );
         if !shows {
-            self.members_list.show(None);
+            self.members_list.hide();
             self.members_from = None;
             return;
         }
         if self.members_unchanged(now) {
-            self.members_list.keep();
             #[cfg(debug_assertions)]
             self.check_kept_members(now);
             return;
@@ -438,7 +441,8 @@ impl Stage {
         let mut from = self.members_from.take().unwrap_or_default();
         from.keep(&self.members_context(now));
         self.members_from = Some(from);
-        self.members_list.show(Some(list));
+        self.members_list
+            .show(list, &self.renderer, &mut self.changed);
     }
 
     /// Whether the member face would be built as it was last time: from the same group, fix,
@@ -460,7 +464,10 @@ impl Stage {
             list.changes_at(due);
         }
         debug_assert!(
-            self.members_list.list() == Some(&*list) && member == self.member,
+            self.members_list
+                .list()
+                .is_some_and(|kept| kept.builds_as(&list))
+                && member == self.member,
             "the member face changed while what it is built from did not"
         );
     }
@@ -587,7 +594,6 @@ impl Stage {
             ));
         }
         // A toast that comes, goes or changes uncovers whatever lies under it.
-        self.overlay.show(Some(list));
-        self.overlay.damage(&self.renderer, &mut self.changed);
+        self.overlay.show(list, &self.renderer, &mut self.changed);
     }
 }
