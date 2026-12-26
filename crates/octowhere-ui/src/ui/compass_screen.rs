@@ -33,15 +33,6 @@ const ROUSE_LEVEL: u8 = 101;
 pub(crate) const SLAB: Rectangle = Rectangle::new(Point::new(135, 204), Size::new(196, 91));
 /// The middle of the ink of a state's line of text, between the caption and the slab.
 const STATUS_MIDDLE: i32 = 189;
-/// `NO DATA` in the slab, set without kerning: each letter and its pen.
-const NO_DATA: [(&str, i32); 6] = [
-    ("N", 160),
-    ("O", 184),
-    ("D", 216),
-    ("A", 239),
-    ("T", 262),
-    ("A", 282),
-];
 /// The middle of the ink of what stands in for the digits: the slab's own middle.
 const STAND_IN: Point = Point::new(232, 249);
 /// The caption's ink top is row 159.
@@ -693,15 +684,12 @@ pub fn view(
         top = bottom;
     }
     match mode {
-        Mode::NoData => {
-            for (letter, pen) in NO_DATA {
-                let letter = Text::new(letter, Face::Title, 28, chrome::BLACK)
-                    .at(pen, 259)
-                    .align(Align::Pen)
-                    .vertical(Vertical::Baseline);
-                list.text(letter.on(mode.color()));
-            }
-        }
+        Mode::NoData => list.text(
+            Text::new("NO DATA", Face::Title, 28, chrome::BLACK)
+                .at(STAND_IN.x, STAND_IN.y)
+                .vertical(Vertical::Middle)
+                .on(mode.color()),
+        ),
         Mode::HoldLevel => list.text(no_heading()),
         Mode::Heading(value) | Mode::Interference(value) => {
             readout(value, "\u{b0}", font, list);
@@ -1135,14 +1123,15 @@ mod tests {
             &font,
             &mut list,
         );
-        let letters = list.items().iter().filter_map(|item| match &item.shape {
+        let no_data = list.items().iter().find_map(|item| match &item.shape {
             Shape::Text(text) if text.on == Some(Mode::NoData.color()) => Some(ink(text, &font)),
             _ => None,
         });
-        assert_eq!(letters.clone().count(), 6);
-        for ink in letters {
-            assert!(inside(ink, SLAB), "NO DATA spills out of the slab: {ink:?}");
-        }
+        let no_data = no_data.expect("NO DATA shows");
+        assert!(
+            inside(no_data, SLAB),
+            "NO DATA spills out of the slab: {no_data:?}"
+        );
     }
 
     #[test]
