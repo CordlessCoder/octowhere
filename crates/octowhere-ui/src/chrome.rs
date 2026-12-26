@@ -1075,9 +1075,7 @@ fn glyph_reach(pen: (f32, f32), metrics: &fontdue::Metrics) -> f32 {
         pen.1 - metrics.ymin as f32,
     );
     let far = |a: f32, b: f32| a.abs().max(b.abs());
-    // `hypotf` works in `f64`, which the board emulates.
-    let (across, down) = (far(left, right), far(top, bottom));
-    libm::sqrtf(across * across + down * down) + 1.5
+    octowhere_motion::trig::hypot(far(left, right), far(top, bottom)) + 1.5
 }
 
 impl Default for FontdueRendererCtx {

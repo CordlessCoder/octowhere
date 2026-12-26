@@ -3,9 +3,9 @@
 //! Vectors are in the screen's frame: x toward the right edge, y toward the top edge, z out of the
 //! glass. The accelerometer reads the reaction to gravity, so at rest it points up.
 
-use crate::vector::length;
 #[cfg(test)]
 use crate::vector::{cross, heading_deg, normalize};
+use crate::{trig, vector::length};
 
 pub type Vec3 = [f32; 3];
 
@@ -665,8 +665,8 @@ fn attitude(accel: Vec3, field: Vec3) -> Option<Attitude> {
     let heading_deg = heading_deg(east[1], north[1]);
     Some(Attitude {
         heading_deg,
-        pitch_deg: libm::asinf((-down[1]).clamp(-1.0, 1.0)).to_degrees(),
-        roll_deg: libm::asinf((-down[0]).clamp(-1.0, 1.0)).to_degrees(),
+        pitch_deg: trig::asin((-down[1]).clamp(-1.0, 1.0)).to_degrees(),
+        roll_deg: trig::asin((-down[0]).clamp(-1.0, 1.0)).to_degrees(),
     })
 }
 
@@ -784,8 +784,8 @@ impl Holds {
         }
         // Gravity's parts along x and y are the sines of the roll and pitch.
         let (roll, pitch) = (
-            libm::sinf(attitude.roll_deg.to_radians()),
-            libm::sinf(attitude.pitch_deg.to_radians()),
+            trig::sin(attitude.roll_deg.to_radians()),
+            trig::sin(attitude.pitch_deg.to_radians()),
         );
         let normal = libm::sqrtf((1.0 - roll * roll - pitch * pitch).max(0.0));
         self.upright = if self.upright {
@@ -887,7 +887,7 @@ mod tests {
     #[test]
     fn tilt_does_not_move_the_heading() {
         // Facing north, top edge raised 30°: turn gravity and the field together about x.
-        let (sin, cos) = libm::sincosf(30f32.to_radians());
+        let (sin, cos) = trig::sin_cos(30f32.to_radians());
         let about_x = |v: Vec3| [v[0], cos * v[1] + sin * v[2], -sin * v[1] + cos * v[2]];
         let tilted = attitude(about_x([0.0, 0.0, G]), about_x(LEVEL_NORTH)).unwrap();
         assert!(close(tilted.heading_deg.unwrap(), 0.0));
@@ -897,7 +897,7 @@ mod tests {
 
     #[test]
     fn roll_is_the_right_edge_raised() {
-        let (sin, cos) = libm::sincosf(20f32.to_radians());
+        let (sin, cos) = trig::sin_cos(20f32.to_radians());
         let tilted = attitude([sin * G, 0.0, cos * G], LEVEL_NORTH).unwrap();
         assert!((tilted.roll_deg - 20.0).abs() < 0.01);
     }
@@ -926,8 +926,8 @@ mod tests {
             let elevation = (-20.0 + ring as f32 * 10.0).to_radians();
             (0..24).map(move |step| {
                 let azimuth = (step as f32 * 15.0).to_radians();
-                let (sin_e, cos_e) = libm::sincosf(elevation);
-                let (sin_a, cos_a) = libm::sincosf(azimuth);
+                let (sin_e, cos_e) = trig::sin_cos(elevation);
+                let (sin_a, cos_a) = trig::sin_cos(azimuth);
                 [
                     centre[0] + 44.0 * cos_e * cos_a,
                     centre[1] + 44.0 * cos_e * sin_a,
@@ -951,7 +951,7 @@ mod tests {
         assert!((calibration.radius() - 44.0).abs() < 0.05);
         // The midpoint of each range would put z well off: its lowest point is only -20°.
         let midpoint_z = centre[2]
-            + 44.0 * (libm::sinf(70f32.to_radians()) - libm::sinf(20f32.to_radians())) / 2.0;
+            + 44.0 * (trig::sin(70f32.to_radians()) - trig::sin(20f32.to_radians())) / 2.0;
         assert!((midpoint_z - centre[2]).abs() > 10.0);
     }
 
@@ -990,7 +990,7 @@ mod tests {
     fn turned(calibration: &mut Calibration, centre: Vec3, degrees: u16) -> Vec<CalibrationEvent> {
         (0..degrees)
             .map(|step| {
-                let (sin, cos) = libm::sincosf(f32::from(step).to_radians());
+                let (sin, cos) = trig::sin_cos(f32::from(step).to_radians());
                 calibration.update([
                     centre[0] + 19.0 * cos,
                     centre[1] + 19.0 * sin,
@@ -1057,9 +1057,8 @@ mod tests {
 
     /// The screen tilted `tilt_deg` about its diagonal, raising the top right corner.
     fn on_a_corner(tilt_deg: f32) -> Option<Attitude> {
-        let each =
-            libm::asinf(libm::sinf(tilt_deg.to_radians()) * core::f32::consts::FRAC_1_SQRT_2)
-                .to_degrees();
+        let each = trig::asin(trig::sin(tilt_deg.to_radians()) * core::f32::consts::FRAC_1_SQRT_2)
+            .to_degrees();
         Some(Attitude {
             heading_deg: Some(10.0),
             pitch_deg: each,
@@ -1199,7 +1198,7 @@ mod tests {
     fn direction(index: usize, count: usize) -> Vec3 {
         let z = 1.0 - 2.0 * (index as f32 + 0.5) / count as f32;
         let ring = libm::sqrtf(1.0 - z * z);
-        let (sin, cos) = libm::sincosf(index as f32 * 2.399_963);
+        let (sin, cos) = trig::sin_cos(index as f32 * 2.399_963);
         [ring * cos, ring * sin, z]
     }
 
@@ -1289,7 +1288,7 @@ mod tests {
         let passing = tumble(SITE_OFFSET, 120, &mut noise)
             .enumerate()
             .map(|(index, sample)| {
-                let strength = 80.0 * libm::sinf(index as f32 / 120.0 * core::f32::consts::PI);
+                let strength = 80.0 * trig::sin(index as f32 / 120.0 * core::f32::consts::PI);
                 [sample[0] + strength, sample[1] - 0.5 * strength, sample[2]]
             });
         let samples: Vec<_> = passing
@@ -1361,7 +1360,7 @@ mod tests {
         // The site's field, 8.8 µT horizontal and 42.9 µT down, turned level with a few degrees
         // of wobble.
         for step in 0..5_000 {
-            let (sin, cos) = libm::sincosf(step as f32 * 0.5);
+            let (sin, cos) = trig::sin_cos(step as f32 * 0.5);
             let wobble = noise.vector(0.05);
             let earth = [
                 8.8 * cos + 42.9 * wobble[0],

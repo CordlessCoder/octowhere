@@ -17,6 +17,7 @@ use embedded_graphics::{
     prelude::{Dimensions, Point, Size},
     primitives::Rectangle,
 };
+use octowhere_motion::trig;
 
 use super::{
     charging::{self, MAX_BARS, Span},
@@ -397,7 +398,7 @@ fn dot_level(frame: u32) -> u8 {
         return 0;
     };
     let phase = (since % DOT_PERIOD) as f32 / DOT_PERIOD as f32;
-    libm::roundf(127.5 * (1.0 - libm::cosf(core::f32::consts::TAU * phase))) as u8
+    libm::roundf(127.5 * (1.0 - trig::cos(core::f32::consts::TAU * phase))) as u8
 }
 
 /// A fixed sequence of numbers for the backdrop, the same every time.

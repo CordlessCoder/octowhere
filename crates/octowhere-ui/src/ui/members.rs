@@ -15,6 +15,7 @@ use embedded_graphics::{
 };
 use heapless::Vec;
 use octowhere_mesh::packet::MAX_DELTA;
+use octowhere_motion::trig;
 
 use super::{
     clock::ClockState,
@@ -307,15 +308,15 @@ pub fn bearing_distance(from: (i32, i32), to: (i32, i32)) -> (f32, f32) {
             - 1_800_000_000,
     );
     let (sin_half_phi, sin_half_lambda) =
-        (libm::sinf(delta_phi / 2.0), libm::sinf(delta_lambda / 2.0));
-    let (cos1, cos2) = (libm::cosf(phi1), libm::cosf(phi2));
+        (trig::sin(delta_phi / 2.0), trig::sin(delta_lambda / 2.0));
+    let (cos1, cos2) = (trig::cos(phi1), trig::cos(phi2));
     let a = sin_half_phi * sin_half_phi + cos1 * cos2 * sin_half_lambda * sin_half_lambda;
-    let distance = 2.0 * EARTH * libm::asinf(libm::sqrtf(a.clamp(0.0, 1.0)));
+    let distance = 2.0 * EARTH * trig::asin(libm::sqrtf(a.clamp(0.0, 1.0)));
     // The bearing's northward part, rewritten so that it does not subtract two near-equal
     // products when the points are close.
     let north =
-        libm::sinf(delta_phi) + libm::sinf(phi1) * cos2 * 2.0 * sin_half_lambda * sin_half_lambda;
-    let east = libm::sinf(delta_lambda) * cos2;
+        trig::sin(delta_phi) + trig::sin(phi1) * cos2 * 2.0 * sin_half_lambda * sin_half_lambda;
+    let east = trig::sin(delta_lambda) * cos2;
     let bearing = around(libm::atan2f(east, north).to_degrees());
     (bearing, distance)
 }
@@ -1087,7 +1088,7 @@ fn ring(
 /// `points`, in quarter pixels, turned `degrees` clockwise about the face's centre.
 fn turned<const N: usize>(points: &[(i16, i16); N], degrees: f32) -> [(i16, i16); N] {
     const MIDDLE: f32 = 932.0;
-    let (sin, cos) = libm::sincosf(degrees.to_radians());
+    let (sin, cos) = trig::sin_cos(degrees.to_radians());
     points.map(|(x, y)| {
         let (x, y) = (f32::from(x) - MIDDLE, f32::from(y) - MIDDLE);
         (
@@ -1131,7 +1132,7 @@ fn sector(list: &mut List, rim: &Rim, nodes: &[(u8, f32, Point, (f32, f32))], co
             continue;
         }
         let quarter = |radius: f32| {
-            let (sin, cos) = libm::sincosf(at.to_radians());
+            let (sin, cos) = trig::sin_cos(at.to_radians());
             (
                 libm::roundf((CX + sin * radius) * 4.0) as i16,
                 libm::roundf((CY - cos * radius) * 4.0) as i16,
@@ -1191,7 +1192,7 @@ fn node_frame(list: &mut List, node: Point, recent: bool, color: Color) {
 /// frame.
 fn gap(angle: f32, node: Point, radius: f32) -> (f32, f32) {
     let outside = |degrees: f32| {
-        let (sin, cos) = libm::sincosf(degrees.to_radians());
+        let (sin, cos) = trig::sin_cos(degrees.to_radians());
         let (x, y) = (CX + sin * radius, CY - cos * radius);
         (x - node.x as f32).abs().max((y - node.y as f32).abs()) > NODE_HALF as f32 + 0.5
     };
@@ -1399,7 +1400,7 @@ pub fn draw_grid<D: CoverageTarget<Color = Color>>(
     turn: u16,
     target: &mut D,
 ) -> Result<(), D::Error> {
-    let (sin, cos) = libm::sincosf(-f32::from(turn).to_radians());
+    let (sin, cos) = trig::sin_cos(-f32::from(turn).to_radians());
     let place = |x: f32, y: f32| (CX + cos * x - sin * y, CY + sin * x + cos * y);
     let quarter = |(x, y): (f32, f32)| (libm::roundf(x * 4.0) as i16, libm::roundf(y * 4.0) as i16);
     let lines = (GRID_REACH / PITCH as f32) as i32;
@@ -1448,7 +1449,7 @@ fn tenths(degrees: f32) -> i16 {
 
 /// The point `radius` from the centre at `degrees` clockwise from up.
 fn on_circle(degrees: f32, radius: f32) -> Point {
-    let (sin, cos) = libm::sincosf(degrees.to_radians());
+    let (sin, cos) = trig::sin_cos(degrees.to_radians());
     Point::new(
         libm::roundf(CX + sin * radius) as i32,
         libm::roundf(CY - cos * radius) as i32,

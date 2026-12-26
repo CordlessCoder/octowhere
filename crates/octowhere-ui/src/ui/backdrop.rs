@@ -11,6 +11,7 @@ use embedded_graphics::{
     prelude::{Point, Size},
     primitives::Rectangle,
 };
+use octowhere_motion::trig;
 
 use super::{
     scatter::{self, Changes, Field, Law, Look, Scatter, Tones},
@@ -232,7 +233,7 @@ fn draw_log<D: CoverageTarget<Color = Color>>(target: &mut D) -> Result<(), D::E
                 scatter::number(LOG_SEED, n)
             };
             // The lines' lengths swell and fall down each side, the two out of step.
-            let swell = 0.5 + 0.5 * libm::sinf(y as f32 / 27.0 + 2.4 * side as f32);
+            let swell = 0.5 + 0.5 * trig::sin(y as f32 / 27.0 + 2.4 * side as f32);
             let length = 14 + (number() * 26.0 + swell * 52.0) as i32;
             let mut along = 0;
             while along < length {
@@ -501,11 +502,11 @@ mod tests {
         let fb = drawn(Pattern::Rings);
         for point in chrome::DISPLAY_BBOX.points() {
             let (x, y) = (point.x as f32 + 0.5, point.y as f32 + 0.5);
-            let from_glass = libm::hypotf(x - GLASS as f32, y - GLASS as f32);
+            let from_glass = trig::hypot(x - GLASS as f32, y - GLASS as f32);
             if from_glass > GLASS as f32 - 2.0 {
                 continue;
             }
-            let from_centre = libm::hypotf(x, y - RINGS_Y as f32);
+            let from_centre = trig::hypot(x, y - RINGS_Y as f32);
             // How far inside the nearest ring's edge the pixel's centre lies.
             let inside = (0..RINGS)
                 .map(|ring| {

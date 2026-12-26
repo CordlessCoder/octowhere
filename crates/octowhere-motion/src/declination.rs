@@ -3,6 +3,8 @@
 //! (`WMM.COF` of 2024-11-13). It holds from 2025.0 to 2030.0; outside that, and near the
 //! poles, where the heading means little, there is no declination.
 
+use crate::trig;
+
 /// The model's epoch and the years it holds for.
 const EPOCH: f32 = 2025.0;
 const VALID: core::ops::Range<f32> = 2025.0..2030.0;
@@ -120,14 +122,14 @@ pub fn declination(latitude: f32, longitude: f32, altitude_km: f32, year: f32) -
     let (phi, lambda) = (latitude.to_radians(), longitude.to_radians());
     // The point in geocentric spherical coordinates.
     let e2 = WGS84_F * (2.0 - WGS84_F);
-    let (sin_phi, cos_phi) = libm::sincosf(phi);
+    let (sin_phi, cos_phi) = trig::sin_cos(phi);
     let rc = WGS84_A / libm::sqrtf(1.0 - e2 * sin_phi * sin_phi);
     let p = (rc + altitude_km) * cos_phi;
     let z = (rc * (1.0 - e2) + altitude_km) * sin_phi;
-    let r = libm::hypotf(p, z);
-    let geocentric = libm::asinf(z / r);
+    let r = trig::hypot(p, z);
+    let geocentric = trig::asin(z / r);
     // Colatitude's cosine and sine.
-    let (x, s) = libm::sincosf(geocentric);
+    let (x, s) = trig::sin_cos(geocentric);
 
     // Schmidt semi-normalised Legendre functions and their derivatives by colatitude.
     let mut pnm = [[0.0f32; DEGREE + 1]; DEGREE + 1];
@@ -169,7 +171,7 @@ pub fn declination(latitude: f32, longitude: f32, altitude_km: f32, year: f32) -
         let g = g + t * g_dot;
         let h = h + t * h_dot;
         let scale = libm::powf(ratio, n as f32 + 2.0);
-        let (sin_m, cos_m) = libm::sincosf(m as f32 * lambda);
+        let (sin_m, cos_m) = trig::sin_cos(m as f32 * lambda);
         let along = g * cos_m + h * sin_m;
         north += scale * along * dpnm[n][m];
         east += scale * m as f32 * (g * sin_m - h * cos_m) * pnm[n][m];
@@ -178,7 +180,7 @@ pub fn declination(latitude: f32, longitude: f32, altitude_km: f32, year: f32) -
     east /= s;
     // From the geocentric frame to the geodetic one; east is the same in both.
     let psi = geocentric - phi;
-    let north = north * libm::cosf(psi) - down * libm::sinf(psi);
+    let north = north * trig::cos(psi) - down * trig::sin(psi);
     Some(libm::atan2f(east, north).to_degrees())
 }
 

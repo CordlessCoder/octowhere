@@ -11,6 +11,7 @@ use embedded_graphics::{
     prelude::{Point, Size},
     primitives::Rectangle,
 };
+use octowhere_motion::trig;
 
 use crate::chrome::{self, CENTER, Color, CoverageTarget, DISPLAY_SIZE, Dirty, GLASS};
 
@@ -82,7 +83,7 @@ const BREATH_DEPTH: f32 = 0.25;
 #[must_use]
 pub fn breath(now: u64) -> u8 {
     let turn = (now % BREATH_PERIOD) as f32 / BREATH_PERIOD as f32;
-    let fall = BREATH_DEPTH * (1.0 - libm::cosf(core::f32::consts::TAU * turn)) / 2.0;
+    let fall = BREATH_DEPTH * (1.0 - trig::cos(core::f32::consts::TAU * turn)) / 2.0;
     libm::roundf((1.0 - fall) * 255.0) as u8
 }
 
@@ -747,7 +748,7 @@ struct At<'a> {
 fn turns(looks: &[Look]) -> [(f32, f32); FIELDS] {
     let mut turns = [(0.0, 0.0); FIELDS];
     for (turn, look) in turns.iter_mut().zip(looks) {
-        *turn = (libm::sinf(look.facing), libm::cosf(look.facing));
+        *turn = (trig::sin(look.facing), trig::cos(look.facing));
     }
     turns
 }
@@ -828,7 +829,7 @@ mod tests {
     fn reference(scatter: &Scatter, look: Look) -> Vec<(Point, bool)> {
         let field = &scatter.fields[0];
         let mut shown = Vec::new();
-        let (sin, cos) = (libm::sinf(look.facing), libm::cosf(look.facing));
+        let (sin, cos) = (trig::sin(look.facing), trig::cos(look.facing));
         let reach = libm::ceilf(field.radius) as i32 + MARK;
         let mut n = 0;
         for y in (scatter.origin.y..field.center.y + reach).step_by(PITCH as usize) {

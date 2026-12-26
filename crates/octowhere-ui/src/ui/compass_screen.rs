@@ -8,6 +8,7 @@ use embedded_graphics::{
     prelude::{Point, Size},
     primitives::Rectangle,
 };
+use octowhere_motion::trig;
 
 use super::{
     always_on,
@@ -1192,7 +1193,7 @@ const TICKS_OUTER: f32 = 226.0;
 
 fn tick_corners(tick: usize, turn: f32, width: f32, inner: f32) -> [(f32, f32); 4] {
     let center = (CENTER.x as f32, CENTER.y as f32);
-    let (sin, cos) = libm::sincosf((tick as f32 * 10.0 - turn).to_radians());
+    let (sin, cos) = trig::sin_cos((tick as f32 * 10.0 - turn).to_radians());
     let outer = TICKS_OUTER;
     let point = |along: f32, across: f32| {
         (
@@ -1231,7 +1232,7 @@ fn draw_ticks<D: CoverageTarget<Color = Color>>(
 /// Where letter `quarter` centres with the dial turned by `turn` degrees, and the cosine and sine
 /// it is turned by, so its top faces outward all the way round.
 fn letter_place(quarter: usize, turn: f32) -> (Point, f32, f32) {
-    let (sin, cos) = libm::sincosf((quarter as f32 * 90.0 - turn).to_radians());
+    let (sin, cos) = trig::sin_cos((quarter as f32 * 90.0 - turn).to_radians());
     let at = Point::new(
         libm::roundf(CENTER.x as f32 + sin * LETTER_RADIUS) as i32,
         libm::roundf(CENTER.y as f32 - cos * LETTER_RADIUS) as i32,
@@ -1472,7 +1473,7 @@ mod tests {
             // The letters turn with the heading, so one can sit at any angle; a 40 px letter
             // reaches about 20 px inside its centre's radius.
             let corner = ink.top_left - CENTER;
-            let reach = libm::hypotf(corner.x as f32, corner.y as f32);
+            let reach = trig::hypot(corner.x as f32, corner.y as f32);
             assert!(
                 reach < LETTER_RADIUS - 20.0,
                 "{text} reaches r {reach}: {ink:?}"

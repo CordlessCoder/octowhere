@@ -5,4 +5,5 @@ pub mod compass;
 pub mod declination;
 pub mod fusion;
 pub mod imu;
+pub mod trig;
 mod vector;

@@ -10,6 +10,7 @@ use embedded_graphics::{
     primitives::Rectangle,
 };
 use heapless::{String, Vec};
+use octowhere_motion::trig;
 
 use super::super::{
     backdrop::{self, Pattern},
@@ -682,7 +683,7 @@ fn draw_shape<D: CoverageTarget<Color = Color>>(
             Ok(())
         }
         Shape::Turned(turned) => {
-            let (sin, cos) = libm::sincosf((f32::from(turned.angle) / 10.0).to_radians());
+            let (sin, cos) = trig::sin_cos((f32::from(turned.angle) / 10.0).to_radians());
             turned
                 .style(font)
                 .draw_rotated(&turned.text, turned.center, cos, sin, target)

@@ -52,6 +52,7 @@ struct Partial {
 }
 
 impl Partial {
+    #[expect(clippy::disallowed_methods, reason = "once a note")]
     fn new(hz: f32, level: f32, decay: f32) -> Self {
         let turn = TAU * hz / SAMPLE_RATE as f32;
         let keep = libm::expf(-decay);

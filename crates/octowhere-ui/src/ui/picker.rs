@@ -9,6 +9,7 @@ use embedded_graphics::{
     primitives::Rectangle,
 };
 use heapless::String;
+use octowhere_motion::trig;
 
 use super::{
     clock::{DateTime, ZoneId},
@@ -231,8 +232,8 @@ fn distance(a: (i32, i32), b: (i32, i32)) -> f32 {
         across += 360.0;
     }
     let middle = (latitude(a) + latitude(b)) / 2.0;
-    let across = across * libm::cosf(middle.to_radians());
-    libm::hypotf(latitude(b) - latitude(a), across)
+    let across = across * trig::cos(middle.to_radians());
+    trig::hypot(latitude(b) - latitude(a), across)
 }
 
 /// A zone's city: the last part of its name, in capitals with spaces for underscores, or

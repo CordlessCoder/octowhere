@@ -598,14 +598,11 @@ Candidates to measure:
   above. Its outline accumulation is the other candidate.
 - Screen-rotation maths from the magnetometer: heading, `atan2`, vector normalisation. `rsqrt0.s`
   is the candidate there.
-- libm's `f32` trigonometry works in `f64`, which this core emulates in software: `sincosf`,
-  `sinf`, `cosf`, `asinf` and `hypotf` reach `__muldf3` and the other double routines through
-  their kernels and `rem_pio2f`. On the draw path, `compass_screen::tick_shape` and
-  `letter_place` call `sincosf` for every tick and letter of the turning dial, and
-  `smooth::disc_row` and `chrome::glyph_reach` call `hypotf`; the motion task calls `asinf`
-  (found from the release ELF's literal pools, 2026-10-01). Unmeasured: bound it on the compass
-  field bench by replacing the dial's `sincosf` with a table of the 360 whole degrees first.
-  `HardIron`'s fit and the NMEA coordinates use `f64` directly and run once per sample or fix.
+- `f64` arithmetic left on the board: `HardIron`'s fit and the NMEA coordinates use it directly,
+  once per sample or fix.
+- `libm::sqrtf` computes in integers. By a model of the core it is about a seventh of the turning
+  member face's draw, nearly all of it from `stroke.rs`, which takes a distance for each pixel near
+  an edge. The FPU's `sqrt0.s` is the candidate, or fewer distances.
 - AES-SIV for the protocol, which is software AES today; the chip's AES accelerator could take its
   blocks. It runs once per packet, so it only matters if profiling says so. X25519 runs once per
   pairing and does not qualify.

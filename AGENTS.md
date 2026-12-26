@@ -30,7 +30,8 @@ initialization or peripheral mappings.
   no board dependency and builds for the host. `cargo run -p octowhere-sound --example wav --
   <directory>` writes each as a WAV file. The stage decides when one rings
   (`ui/stage/sound.rs`), and `firmware/src/sound.rs` plays it.
-- `crates/octowhere-motion/` owns compass calibration, sensor fusion, IMU unit conversion, and
+- `crates/octowhere-motion/` owns compass calibration, sensor fusion, IMU unit conversion,
+  trigonometry in `f32` (`trig`), and
   the magnetic declination from the World Magnetic Model 2025 (`declination`), which holds
   until 2030. It has no board or renderer dependency and builds for the host.
 - `crates/octowhere-mesh/` owns the location mesh in `context/LORA-PROTOCOL.md`: its rounds
@@ -1071,8 +1072,8 @@ The ESP32-S3's FPU is single precision, so `f64` arithmetic is emulated in softw
 that runs on the board uses `f32` and libm's `f` functions, even where it ports a design
 script written in doubles; a test against the script's output checks the result instead
 (owner). The compass calibration fit in `octowhere-motion` keeps `f64` on purpose and says
-why. libm's `f32` trigonometry still computes in `f64` inside, and `context/BACKLOG.md` has
-that lead.
+why. libm's `sinf`, `cosf`, `sincosf`, `tanf`, `asinf` and `hypotf` compute in `f64` inside, so
+`clippy.toml` refuses them; use `octowhere_motion::trig`.
 
 `firmware/src/lib.rs` deliberately carries `#![expect(unused)]` while the firmware is being built. `PERF:` comments
 mark measured or suspected hot spots and open questions; they are context, not a task list.

@@ -132,6 +132,7 @@ const DUBLIN: (i32, i32) = (533_498_000, -62_603_000);
 
 /// Where member `id` stands: spread round Dublin at bearings a golden angle apart, further out
 /// each, so that their bearings and distances differ.
+#[expect(clippy::disallowed_methods, reason = "for the host alone")]
 fn around(id: u8) -> (i32, i32) {
     let metres = 180.0 * f32::from(id);
     let (sin, cos) = libm::sincosf((137.5 * f32::from(id)).to_radians());

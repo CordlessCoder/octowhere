@@ -11,6 +11,7 @@ use embedded_graphics::{
     primitives::Rectangle,
 };
 use fontdue::{PathEvent, Transform, raster::Raster, rasterize_path_clipped};
+use octowhere_motion::trig;
 
 use crate::chrome::{self, CoverageTarget};
 
@@ -31,7 +32,7 @@ fn disc_row(y: i32, center: Point, radius: f32) -> Option<DiscRow> {
         return None;
     }
     // Columns are offsets left of the centre corner; pixel `i` has its centre at `i + 0.5`.
-    let covered = |i: i32| coverage(radius - libm::hypotf(i as f32 + 0.5, dy));
+    let covered = |i: i32| coverage(radius - trig::hypot(i as f32 + 0.5, dy));
     let reach = libm::sqrtf((radius * radius - dy * dy).max(0.0));
     let mut i = libm::ceilf(reach + 1.0) as i32;
     let mut edge = heapless::Vec::new();

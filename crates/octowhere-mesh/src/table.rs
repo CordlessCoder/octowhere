@@ -251,6 +251,7 @@ impl Table {
 
 /// Whether two positions are more than [`MOVED_M`] apart, on a flat earth, which is close enough
 /// at that distance.
+#[expect(clippy::disallowed_methods, reason = "once for each position received")]
 fn moved(a: &Entry, b: &Entry) -> bool {
     const METRES_PER_E7: f32 = 0.011_131_95;
     let dlat = (i64::from(a.latitude) - i64::from(b.latitude)) as f32 * METRES_PER_E7;

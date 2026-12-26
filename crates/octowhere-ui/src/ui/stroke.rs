@@ -13,6 +13,7 @@ use embedded_graphics::{
     prelude::{Point, Size},
     primitives::Rectangle,
 };
+use octowhere_motion::trig;
 
 use crate::chrome::{Color, CoverageTarget};
 
@@ -118,7 +119,7 @@ const FINE_BITS: u32 = 16;
 impl Segment {
     fn new(a: (f32, f32), b: (f32, f32), reach: f32) -> Self {
         let (dx, dy) = (b.0 - a.0, b.1 - a.1);
-        let length = distance(dx, dy);
+        let length = trig::hypot(dx, dy);
         let u = if length > 0.0 {
             (dx / length, dy / length)
         } else {
@@ -190,9 +191,9 @@ impl Segment {
     fn distance(&self, px: f32, py: f32) -> f32 {
         let along = px * self.u.0 + py * self.u.1;
         if along <= 0.0 {
-            distance(px, py)
+            trig::hypot(px, py)
         } else if along >= self.length {
-            distance(px - self.u.0 * self.length, py - self.u.1 * self.length)
+            trig::hypot(px - self.u.0 * self.length, py - self.u.1 * self.length)
         } else {
             (px * self.u.1 - py * self.u.0).abs()
         }
@@ -342,7 +343,7 @@ pub fn draw_arc<D: CoverageTarget<Color = Color>>(
             }
         };
         let radial = |dx: f32| {
-            let distance = distance(dx, dy);
+            let distance = trig::hypot(dx, dy);
             (full - (distance - radius).abs(), distance)
         };
         let cells = &mut row[..columns.len()];
@@ -421,7 +422,7 @@ impl Sweep {
         );
         let (middle, half) = ((start + end) / 2.0, (end - start) / 2.0);
         let direction = |angle: f32| {
-            let (sin, cos) = libm::sincosf(angle);
+            let (sin, cos) = trig::sin_cos(angle);
             (cos, sin)
         };
         let whole = (half - PI) * inner >= 0.5 + SLACK;
@@ -506,7 +507,7 @@ pub fn arc_bounds(center: Point, radius: u16, width: u8, (from, to): (i16, i16))
         corners[1] = (corners[1].0.max(x), corners[1].1.max(y));
     };
     for end in [from, to] {
-        let (sin, cos) = libm::sincosf((f32::from(end) / 10.0).to_radians());
+        let (sin, cos) = trig::sin_cos((f32::from(end) / 10.0).to_radians());
         take((cos, sin), outer);
         take((cos, sin), inner);
     }
@@ -616,12 +617,7 @@ fn to_segment(p: (f32, f32), a: (f32, f32), b: (f32, f32)) -> f32 {
     } else {
         (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / length).clamp(0.0, 1.0)
     };
-    distance(p.0 - (a.0 + t * dx), p.1 - (a.1 + t * dy))
-}
-
-/// The length of `(x, y)`. libm's `hypotf` works in `f64`, which this core emulates.
-fn distance(x: f32, y: f32) -> f32 {
-    libm::sqrtf(x * x + y * y)
+    trig::hypot(p.0 - (a.0 + t * dx), p.1 - (a.1 + t * dy))
 }
 
 #[cfg(test)]
@@ -682,7 +678,7 @@ mod tests {
             let middle = (from + to) / 2.0;
             fill(chrome::DISPLAY_BBOX, fb, |x, y| {
                 let (dx, dy) = (x - center.x as f32, y - center.y as f32);
-                let distance = distance(dx, dy);
+                let distance = trig::hypot(dx, dy);
                 let mut angle = libm::atan2f(dy, dx) - middle;
                 while angle > PI {
                     angle -= TAU;

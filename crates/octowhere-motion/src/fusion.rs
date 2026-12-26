@@ -4,6 +4,7 @@
 //! Vectors are in the screen's frame, as in [`crate::compass`]. The orientation is the rotation
 //! from that frame to east, north and up.
 
+use crate::trig;
 use crate::{
     compass::{Attitude, Vec3},
     vector::{cross, dot, heading_deg, length, normalize},
@@ -280,8 +281,8 @@ impl Fusion {
         let top = rotate(q, [0.0, 1.0, 0.0]);
         Some(Attitude {
             heading_deg: heading_deg(top[0], top[1]),
-            pitch_deg: libm::asinf(top[2].clamp(-1.0, 1.0)).to_degrees(),
-            roll_deg: libm::asinf(right[2].clamp(-1.0, 1.0)).to_degrees(),
+            pitch_deg: trig::asin(top[2].clamp(-1.0, 1.0)).to_degrees(),
+            roll_deg: trig::asin(right[2].clamp(-1.0, 1.0)).to_degrees(),
         })
     }
 }
@@ -295,7 +296,7 @@ mod tests {
 
     /// The field with the top edge toward `heading` degrees, level: 18 µT north, 45 µT down.
     fn field_at(heading: f32) -> Vec3 {
-        let (sin, cos) = libm::sincosf(heading.to_radians());
+        let (sin, cos) = trig::sin_cos(heading.to_radians());
         // North, in the screen frame, is `heading` anticlockwise of the top edge.
         [-18.0 * sin, 18.0 * cos, -45.0]
     }
@@ -458,7 +459,7 @@ mod tests {
 
     #[test]
     fn tilt_follows_gravity() {
-        let (sin, cos) = libm::sincosf(30f32.to_radians());
+        let (sin, cos) = trig::sin_cos(30f32.to_radians());
         let mut fusion = Fusion::new();
         fusion.update(
             [0.0; 3],
