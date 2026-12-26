@@ -518,6 +518,11 @@ fn an_answer_shows_over_an_open_call_and_waits_behind_the_slide_that_calls() {
 }
 
 fn answer(driver: &mut Driver) {
+    answer_comes(driver);
+    driver.wait(300_000);
+}
+
+fn answer_comes(driver: &mut Driver) {
     let now = driver.now();
     mesh(driver).arrive(
         Arrival {
@@ -530,7 +535,6 @@ fn answer(driver: &mut Driver) {
         },
         now,
     );
-    driver.wait(300_000);
 }
 
 fn call(driver: &mut Driver, from: u8) -> Vec<Cue> {
@@ -592,6 +596,29 @@ fn power_off_from_an_open_call_takes_its_toast_away() {
     driver.tap(Point::new(292, 426));
     assert!(driver.stage.power_off().is_some());
     assert_eq!(driver.stage.toast_text().count(), 0);
+}
+
+/// Once the call is over its page shows no toasts, so one that came under the finger waits for the
+/// page to close.
+#[test]
+fn a_toast_that_comes_as_a_call_is_called_off_waits_for_the_page_to_close() {
+    let mut driver = grouped();
+    driver.key(Key::Long);
+    driver.wait(500_000);
+    slide_to_call(&mut driver);
+    driver.wait(3 * SECOND);
+    for x in (110..=370).step_by(20) {
+        driver.touch(Some(Point::new(x, 372)));
+    }
+    answer_comes(&mut driver);
+    driver.touch(Some(Point::new(370, 372)));
+    driver.stroke(&[]);
+    driver.wait(500_000);
+    assert!(driver.stage.help().is_some_and(|help| !help.called()));
+    sleeps_between_changes(&mut driver, 7 * SECOND, "with the call over");
+    driver.cover();
+    driver.wait(500_000);
+    assert!(driver.stage.toast().is_some());
 }
 
 /// What HELP lay over follows what happened meanwhile before it shows again.

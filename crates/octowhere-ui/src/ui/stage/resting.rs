@@ -277,8 +277,9 @@ impl Stage {
         }
         if self.help().is_some_and(Help::called) {
             self.step_toast(&event, now, update);
-        } else if matches!(event, GestureEvent::Down(_)) {
-            self.on_toast = false;
+        } else {
+            // One may have come as the call ended.
+            self.hold_toast();
         }
         if self.toast_tapped(&event, now) {
             // The drawer opens at the event in place of the page, by a cut of its own.
