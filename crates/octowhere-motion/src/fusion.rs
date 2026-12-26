@@ -72,7 +72,7 @@ fn from_axes(east: Vec3, north: Vec3, up: Vec3) -> Quaternion {
     let m = [east, north, up];
     let trace = m[0][0] + m[1][1] + m[2][2];
     let q = if trace > 0.0 {
-        let s = libm::sqrtf(trace + 1.0) * 2.0;
+        let s = trig::sqrt(trace + 1.0) * 2.0;
         [
             s / 4.0,
             (m[2][1] - m[1][2]) / s,
@@ -80,7 +80,7 @@ fn from_axes(east: Vec3, north: Vec3, up: Vec3) -> Quaternion {
             (m[1][0] - m[0][1]) / s,
         ]
     } else if m[0][0] > m[1][1] && m[0][0] > m[2][2] {
-        let s = libm::sqrtf(1.0 + m[0][0] - m[1][1] - m[2][2]) * 2.0;
+        let s = trig::sqrt(1.0 + m[0][0] - m[1][1] - m[2][2]) * 2.0;
         [
             (m[2][1] - m[1][2]) / s,
             s / 4.0,
@@ -88,7 +88,7 @@ fn from_axes(east: Vec3, north: Vec3, up: Vec3) -> Quaternion {
             (m[0][2] + m[2][0]) / s,
         ]
     } else if m[1][1] > m[2][2] {
-        let s = libm::sqrtf(1.0 + m[1][1] - m[0][0] - m[2][2]) * 2.0;
+        let s = trig::sqrt(1.0 + m[1][1] - m[0][0] - m[2][2]) * 2.0;
         [
             (m[0][2] - m[2][0]) / s,
             (m[0][1] + m[1][0]) / s,
@@ -96,7 +96,7 @@ fn from_axes(east: Vec3, north: Vec3, up: Vec3) -> Quaternion {
             (m[1][2] + m[2][1]) / s,
         ]
     } else {
-        let s = libm::sqrtf(1.0 + m[2][2] - m[0][0] - m[1][1]) * 2.0;
+        let s = trig::sqrt(1.0 + m[2][2] - m[0][0] - m[1][1]) * 2.0;
         [
             (m[1][0] - m[0][1]) / s,
             (m[0][2] + m[2][0]) / s,
@@ -108,7 +108,7 @@ fn from_axes(east: Vec3, north: Vec3, up: Vec3) -> Quaternion {
 }
 
 fn normalize_quaternion(q: Quaternion) -> Quaternion {
-    let length = libm::sqrtf(q.iter().map(|c| c * c).sum());
+    let length = trig::sqrt(q.iter().map(|c| c * c).sum());
     q.map(|c| c / length)
 }
 

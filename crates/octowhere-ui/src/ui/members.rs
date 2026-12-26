@@ -311,7 +311,7 @@ pub fn bearing_distance(from: (i32, i32), to: (i32, i32)) -> (f32, f32) {
         (trig::sin(delta_phi / 2.0), trig::sin(delta_lambda / 2.0));
     let (cos1, cos2) = (trig::cos(phi1), trig::cos(phi2));
     let a = sin_half_phi * sin_half_phi + cos1 * cos2 * sin_half_lambda * sin_half_lambda;
-    let distance = 2.0 * EARTH * trig::asin(libm::sqrtf(a.clamp(0.0, 1.0)));
+    let distance = 2.0 * EARTH * trig::asin(trig::sqrt(a.clamp(0.0, 1.0)));
     // The bearing's northward part, rewritten so that it does not subtract two near-equal
     // products when the points are close.
     let north =
@@ -1406,7 +1406,7 @@ pub fn draw_grid<D: CoverageTarget<Color = Color>>(
     let lines = (GRID_REACH / PITCH as f32) as i32;
     for k in -lines..=lines {
         let along = (k * PITCH) as f32;
-        let half = libm::sqrtf(GRID_REACH * GRID_REACH - along * along);
+        let half = trig::sqrt(GRID_REACH * GRID_REACH - along * along);
         for (a, b) in [
             (place(along, -half), place(along, half)),
             (place(-half, along), place(half, along)),

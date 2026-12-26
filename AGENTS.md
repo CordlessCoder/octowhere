@@ -1072,8 +1072,8 @@ The ESP32-S3's FPU is single precision, so `f64` arithmetic is emulated in softw
 that runs on the board uses `f32` and libm's `f` functions, even where it ports a design
 script written in doubles; a test against the script's output checks the result instead
 (owner). The compass calibration fit in `octowhere-motion` keeps `f64` on purpose and says
-why. libm's `sinf`, `cosf`, `sincosf`, `tanf`, `asinf` and `hypotf` compute in `f64` inside, so
-`clippy.toml` refuses them; use `octowhere_motion::trig`.
+why. libm's `sinf`, `cosf`, `sincosf`, `tanf`, `asinf` and `hypotf` compute in `f64` inside, and
+its `sqrtf` in integers, so `clippy.toml` refuses them; use `octowhere_motion::trig`.
 
 `firmware/src/lib.rs` deliberately carries `#![expect(unused)]` while the firmware is being built. `PERF:` comments
 mark measured or suspected hot spots and open questions; they are context, not a task list.

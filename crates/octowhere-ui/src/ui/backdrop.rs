@@ -71,7 +71,7 @@ fn box_at(x: i32, y: i32, width: i32, height: i32) -> Rectangle {
 
 /// Half the glass's width `off` pixels from its centre, across or down.
 fn half_chord(off: i32) -> i32 {
-    libm::sqrtf((GLASS * GLASS - off * off).max(0) as f32) as i32
+    trig::sqrt((GLASS * GLASS - off * off).max(0) as f32) as i32
 }
 
 /// A bar of a barcode: how far in from the panel's side it starts, its width, its tone, and

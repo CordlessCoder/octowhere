@@ -330,7 +330,7 @@ impl Scatter {
                 let dy = (y + half - field.center.y) as f32;
                 let room = field.radius * field.radius - dy * dy;
                 *span = (room >= 0.0).then(|| {
-                    let chord = libm::sqrtf(room);
+                    let chord = trig::sqrt(room);
                     let offset = (field.center.x - self.origin.x - half) as f32;
                     let first = (libm::floorf((offset - chord) / PITCH as f32) as i32).max(0);
                     let last =
@@ -850,7 +850,7 @@ mod tests {
                     (x + half - field.center.x) as f32,
                     (y + half - field.center.y) as f32,
                 );
-                let r = libm::sqrtf(dx * dx + dy * dy);
+                let r = trig::sqrt(dx * dx + dy * dy);
                 if r > field.radius {
                     continue;
                 }

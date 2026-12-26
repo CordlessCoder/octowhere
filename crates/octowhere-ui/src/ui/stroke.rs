@@ -312,9 +312,9 @@ pub fn draw_arc<D: CoverageTarget<Color = Color>>(
         if dy >= outer {
             break;
         }
-        let far = libm::sqrtf(outer * outer - dy * dy);
+        let far = trig::sqrt(outer * outer - dy * dy);
         let near = if dy < inner {
-            libm::sqrtf(inner * inner - dy * dy)
+            trig::sqrt(inner * inner - dy * dy)
         } else {
             0.0
         };

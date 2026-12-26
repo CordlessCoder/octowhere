@@ -787,7 +787,7 @@ impl Holds {
             trig::sin(attitude.roll_deg.to_radians()),
             trig::sin(attitude.pitch_deg.to_radians()),
         );
-        let normal = libm::sqrtf((1.0 - roll * roll - pitch * pitch).max(0.0));
+        let normal = trig::sqrt((1.0 - roll * roll - pitch * pitch).max(0.0));
         self.upright = if self.upright {
             normal <= UPRIGHT_CLEAR
         } else {
@@ -1197,7 +1197,7 @@ mod tests {
     /// to the other.
     fn direction(index: usize, count: usize) -> Vec3 {
         let z = 1.0 - 2.0 * (index as f32 + 0.5) / count as f32;
-        let ring = libm::sqrtf(1.0 - z * z);
+        let ring = trig::sqrt(1.0 - z * z);
         let (sin, cos) = trig::sin_cos(index as f32 * 2.399_963);
         [ring * cos, ring * sin, z]
     }

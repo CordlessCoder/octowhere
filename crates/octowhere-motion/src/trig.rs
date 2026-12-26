@@ -1,5 +1,5 @@
-//! Trigonometry in `f32` throughout. libm's own works in `f64`, which the board has to emulate, so
-//! `clippy.toml` refuses it.
+//! Trigonometry and square roots on the FPU. libm takes the first in `f64`, which the board has to
+//! emulate, and the second in integers, so `clippy.toml` refuses both.
 
 use core::f32::consts::FRAC_2_PI;
 
@@ -44,16 +44,33 @@ pub fn cos(radians: f32) -> f32 {
     sin_cos(radians).1
 }
 
+/// The square root of `x`, rounded correctly.
+#[must_use]
+pub fn sqrt(x: f32) -> f32 {
+    #[cfg(target_arch = "xtensa")]
+    {
+        #[link(name = "gcc")]
+        unsafe extern "C" {
+            /// On the FPU.
+            safe fn __ieee754_sqrtf(x: f32) -> f32;
+        }
+        __ieee754_sqrtf(x)
+    }
+    #[cfg(not(target_arch = "xtensa"))]
+    #[expect(clippy::disallowed_methods, reason = "the host's")]
+    libm::sqrtf(x)
+}
+
 /// The angle in radians whose sine is `x`, which is within `-1.0..=1.0`.
 #[must_use]
 pub fn asin(x: f32) -> f32 {
-    libm::atan2f(x, libm::sqrtf((1.0 - x) * (1.0 + x)))
+    libm::atan2f(x, sqrt((1.0 - x) * (1.0 + x)))
 }
 
 /// The length of `(x, y)`, whose square must fit an `f32`.
 #[must_use]
 pub fn hypot(x: f32, y: f32) -> f32 {
-    libm::sqrtf(x * x + y * y)
+    sqrt(x * x + y * y)
 }
 
 #[cfg(test)]

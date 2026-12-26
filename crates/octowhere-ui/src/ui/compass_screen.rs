@@ -311,7 +311,7 @@ impl Texture {
                 if dy.abs() > FIELD_RADIUS || !target.visible(&row) {
                     continue;
                 }
-                let reach = libm::sqrtf((FIELD_RADIUS * FIELD_RADIUS - dy * dy) as f32) as i32;
+                let reach = trig::sqrt((FIELD_RADIUS * FIELD_RADIUS - dy * dy) as f32) as i32;
                 let (left, right) = (left.max(CENTER.x - reach), right.min(CENTER.x + reach));
                 // Outside the core's rows, the core is empty at column 0, left of the circle.
                 let core = if CORE_ROWS.contains(&y) {
@@ -323,7 +323,7 @@ impl Texture {
                 let (mut start, mut end) = (left, right);
                 if self.kind == TextureKind::Triangles {
                     let near = ring::INSIDE * ring::INSIDE - dy * dy;
-                    let near = libm::sqrtf(near.max(0) as f32) as i32;
+                    let near = trig::sqrt(near.max(0) as f32) as i32;
                     (start, end) = (CENTER.x - near, CENTER.x + near - 1);
                     if !core.is_empty() {
                         (start, end) = (start.min(core.start), end.max(core.end - 1));

@@ -376,7 +376,7 @@ impl Pin {
         let units = |y: f32| (y - top) / unit;
         let outer = |y: f32| match units(y) {
             v if !(0.0..14.0).contains(&v) => 0.0,
-            v if v < 6.0 => unit * libm::sqrtf(36.0 - (6.0 - v) * (6.0 - v)),
+            v if v < 6.0 => unit * trig::sqrt(36.0 - (6.0 - v) * (6.0 - v)),
             v if v < 8.0 => 6.0 * unit,
             v => unit * (14.0 - v),
         };

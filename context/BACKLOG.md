@@ -600,9 +600,8 @@ Candidates to measure:
   is the candidate there.
 - `f64` arithmetic left on the board: `HardIron`'s fit and the NMEA coordinates use it directly,
   once per sample or fix.
-- `libm::sqrtf` computes in integers. By a model of the core it is about a seventh of the turning
-  member face's draw, nearly all of it from `stroke.rs`, which takes a distance for each pixel near
-  an edge. The FPU's `sqrt0.s` is the candidate, or fewer distances.
+- fontdue still takes its square roots from libm, which computes them in integers;
+  `octowhere_motion::trig::sqrt` has the FPU's.
 - AES-SIV for the protocol, which is software AES today; the chip's AES accelerator could take its
   blocks. It runs once per packet, so it only matters if profiling says so. X25519 runs once per
   pairing and does not qualify.

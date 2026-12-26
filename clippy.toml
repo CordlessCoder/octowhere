@@ -1,9 +1,10 @@
-# These work in f64, which the board has no hardware for.
+# These work in f64 or in integers, where the board has an FPU for f32.
 disallowed-methods = [
     { path = "libm::sinf", replacement = "octowhere_motion::trig::sin" },
     { path = "libm::cosf", replacement = "octowhere_motion::trig::cos" },
     { path = "libm::sincosf", replacement = "octowhere_motion::trig::sin_cos" },
     { path = "libm::asinf", replacement = "octowhere_motion::trig::asin" },
     { path = "libm::hypotf", replacement = "octowhere_motion::trig::hypot" },
+    { path = "libm::sqrtf", replacement = "octowhere_motion::trig::sqrt" },
     { path = "libm::tanf", reason = "divide octowhere_motion::trig::sin_cos" },
 ]

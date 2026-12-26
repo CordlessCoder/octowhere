@@ -123,7 +123,7 @@ pub fn declination(latitude: f32, longitude: f32, altitude_km: f32, year: f32) -
     // The point in geocentric spherical coordinates.
     let e2 = WGS84_F * (2.0 - WGS84_F);
     let (sin_phi, cos_phi) = trig::sin_cos(phi);
-    let rc = WGS84_A / libm::sqrtf(1.0 - e2 * sin_phi * sin_phi);
+    let rc = WGS84_A / trig::sqrt(1.0 - e2 * sin_phi * sin_phi);
     let p = (rc + altitude_km) * cos_phi;
     let z = (rc * (1.0 - e2) + altitude_km) * sin_phi;
     let r = trig::hypot(p, z);
@@ -141,14 +141,14 @@ pub fn declination(latitude: f32, longitude: f32, altitude_km: f32, year: f32) -
             pnm[1][1] = s;
             dpnm[1][1] = x;
         } else {
-            let k = libm::sqrtf((2.0 * nf - 1.0) / (2.0 * nf));
+            let k = trig::sqrt((2.0 * nf - 1.0) / (2.0 * nf));
             pnm[n][n] = k * s * pnm[n - 1][n - 1];
             dpnm[n][n] = k * (s * dpnm[n - 1][n - 1] + x * pnm[n - 1][n - 1]);
         }
         for m in 0..n {
             let mf = m as f32;
             let back = if n >= 2 {
-                libm::sqrtf((nf - 1.0) * (nf - 1.0) - mf * mf)
+                trig::sqrt((nf - 1.0) * (nf - 1.0) - mf * mf)
             } else {
                 0.0
             };
@@ -157,7 +157,7 @@ pub fn declination(latitude: f32, longitude: f32, altitude_km: f32, year: f32) -
             } else {
                 (0.0, 0.0)
             };
-            let norm = libm::sqrtf(nf * nf - mf * mf);
+            let norm = trig::sqrt(nf * nf - mf * mf);
             pnm[n][m] = ((2.0 * nf - 1.0) * x * pnm[n - 1][m] - back * p2) / norm;
             dpnm[n][m] =
                 ((2.0 * nf - 1.0) * (x * dpnm[n - 1][m] - s * pnm[n - 1][m]) - back * dp2) / norm;

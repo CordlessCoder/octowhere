@@ -33,7 +33,7 @@ fn disc_row(y: i32, center: Point, radius: f32) -> Option<DiscRow> {
     }
     // Columns are offsets left of the centre corner; pixel `i` has its centre at `i + 0.5`.
     let covered = |i: i32| coverage(radius - trig::hypot(i as f32 + 0.5, dy));
-    let reach = libm::sqrtf((radius * radius - dy * dy).max(0.0));
+    let reach = trig::sqrt((radius * radius - dy * dy).max(0.0));
     let mut i = libm::ceilf(reach + 1.0) as i32;
     let mut edge = heapless::Vec::new();
     while i >= 0 && covered(i) < u8::MAX {

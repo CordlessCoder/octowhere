@@ -9,6 +9,7 @@ use embedded_graphics::{
     prelude::{Point, Size},
     primitives::Rectangle,
 };
+use octowhere_motion::trig;
 
 /// Rows per band, and the column grain.
 const GRAIN: i32 = 2;
@@ -297,7 +298,7 @@ impl<const WIDTH: usize, const BANDS: usize, const K: usize> RowSpans<WIDTH, BAN
             // The band's widest point is its nearest to the centre.
             let (low, high) = ((band * GRAIN) as f32, ((band + 1) * GRAIN) as f32);
             let dy = (low - center.1).max(center.1 - high).max(0.0);
-            let half = libm::sqrtf((radius * radius - dy * dy).max(0.0));
+            let half = trig::sqrt((radius * radius - dy * dy).max(0.0));
             self.add_bands(
                 band,
                 band,

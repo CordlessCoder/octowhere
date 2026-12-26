@@ -3227,7 +3227,8 @@ fn the_band_reaches_past_the_glass_by_the_shifts_reach() {
         // The glass's first column on this row, and the band's within a pixel of the reach
         // before it, the last one past the edge's antialiasing.
         let dy = y as f32 + 0.5 - 233.0;
-        let glass = libm::ceilf(233.0 - libm::sqrtf(233.0 * 233.0 - dy * dy)) as i32;
+        let glass =
+            libm::ceilf(233.0 - octowhere_motion::trig::sqrt(233.0 * 233.0 - dy * dy)) as i32;
         let from = (glass - reach + 1).max(0);
         assert_eq!(fb.pixel(Point::new(from, y)), band, "row {y}");
         assert_eq!(fb.pixel(Point::new(465 - from, y)), band, "row {y}");

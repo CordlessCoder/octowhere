@@ -6,6 +6,7 @@ use embedded_graphics::{
     primitives::Rectangle,
 };
 
+use octowhere_motion::trig;
 use octowhere_sound::Volume;
 
 use super::{
@@ -222,7 +223,7 @@ fn clear_visible<D: DrawTarget<Color = Color>>(
     const MIDDLE: f32 = board::LCD_WIDTH as f32 / 2.0;
     let chord = |y: i32| {
         let dy = y as f32 + 0.5 - MIDDLE;
-        let half = libm::sqrtf((RADIUS * RADIUS - dy * dy).max(0.0));
+        let half = trig::sqrt((RADIUS * RADIUS - dy * dy).max(0.0));
         (
             (libm::floorf(MIDDLE - half) as i32).max(0),
             (libm::ceilf(MIDDLE + half) as i32).min(board::LCD_WIDTH as i32),
