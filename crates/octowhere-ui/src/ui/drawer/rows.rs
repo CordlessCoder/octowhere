@@ -15,7 +15,7 @@ use crate::{
         events::{CallState, Cause, Event, FAULT_RESETS, Gnss, Kind, Stopped},
         gesture::Micros,
         group::{
-            layout::{Align, Face, Line, List, format, rect, upper},
+            layout::{Align, Face, Line, List, format, line, rect, upper},
             view::{At, MemberView, Position, Thread},
         },
         members,
@@ -60,11 +60,11 @@ pub fn look(event: &Event, context: &Context) -> Look {
         Kind::Gnss(Gnss::Recovering { attempt }) => Look {
             state: "RECOVERING",
             state_color: chrome::ORANGE,
-            title: format(format_args!("GNSS RECOVERING")),
+            title: line("GNSS RECOVERING"),
             color: chrome::ORANGE,
             symbol: Symbol::Exchange,
             lines: [
-                format(format_args!("Receiver stopped responding.")),
+                line("Receiver stopped responding."),
                 format(format_args!("Reset attempt {attempt} of {FAULT_RESETS}.")),
             ],
             toast: format(format_args!("Reset attempt {attempt} of {FAULT_RESETS}.")),
@@ -73,11 +73,11 @@ pub fn look(event: &Event, context: &Context) -> Look {
         Kind::Gnss(Gnss::Fault { failed }) => Look {
             state: "ACTIVE",
             state_color: chrome::RED,
-            title: format(format_args!("GNSS FAULT")),
+            title: line("GNSS FAULT"),
             color: chrome::RED,
             symbol: Symbol::Alert,
             lines: [
-                format(format_args!("Receiver is not responding.")),
+                line("Receiver is not responding."),
                 format(format_args!("{failed} resets failed. Retrying.")),
             ],
             toast: format(format_args!("{failed} resets failed. Retrying.")),
@@ -86,11 +86,11 @@ pub fn look(event: &Event, context: &Context) -> Look {
         Kind::Gnss(Gnss::Responding) => Look {
             state: "RESOLVED",
             state_color: chrome::GRAY,
-            title: format(format_args!("GNSS RESPONDING")),
+            title: line("GNSS RESPONDING"),
             color: chrome::WHITE,
             symbol: Symbol::Done,
             lines: [
-                format(format_args!("Receiver response restored.")),
+                line("Receiver response restored."),
                 format(format_args!(
                     "{}",
                     if context.gnss.fix {
@@ -118,30 +118,30 @@ pub fn look(event: &Event, context: &Context) -> Look {
             symbol: Symbol::Alert,
             lines: [
                 format(format_args!("The battery was at {percent}%.")),
-                format(format_args!("Charge this device soon.")),
+                line("Charge this device soon."),
             ],
-            toast: format(format_args!("Charge this device soon.")),
+            toast: line("Charge this device soon."),
             hint: "VIEW EVENT",
         },
         Kind::Restarted(_) => Look {
             state: "AFTER A CRASH",
             state_color: chrome::ORANGE,
-            title: format(format_args!("RESTARTED")),
+            title: line("RESTARTED"),
             color: chrome::ORANGE,
             symbol: Symbol::Alert,
             lines: [
-                format(format_args!("The device crashed and")),
-                format(format_args!("started again by itself.")),
+                line("The device crashed and"),
+                line("started again by itself."),
             ],
-            toast: format(format_args!("The device crashed and restarted.")),
+            toast: line("The device crashed and restarted."),
             hint: "VIEW EVENT",
         },
         Kind::Help(call) => {
             let name = call.name.map_or_else(
                 || format(format_args!("Member {:02}", call.id)),
-                |name| format(format_args!("{}", name.as_str())),
+                |name| line(name.as_str()),
             );
-            let (state, color, line) = match call.state {
+            let (state, color, what) = match call.state {
                 CallState::Open => ("HELP", chrome::ORANGE, "calls for help."),
                 CallState::Over => ("HELP IS OVER", chrome::WHITE, "called it off."),
                 CallState::Lapsed => ("NO LONGER HELD", chrome::GRAY, "called for help."),
@@ -161,18 +161,18 @@ pub fn look(event: &Event, context: &Context) -> Look {
                     Symbol::Alert
                 },
                 lines: [
-                    format(format_args!("{name} {line}")),
+                    format(format_args!("{name} {what}")),
                     match call.state {
                         CallState::Open => {
                             whereabouts(caller(call.id, call.device, context), context)
                         }
-                        CallState::Over => format(format_args!("Nothing more to do.")),
-                        CallState::Lapsed => format(format_args!("They never called it off.")),
+                        CallState::Over => line("Nothing more to do."),
+                        CallState::Lapsed => line("They never called it off."),
                     },
                 ],
                 toast: match call.state {
                     CallState::Open => whereabouts(caller(call.id, call.device, context), context),
-                    _ => format(format_args!("{name} {line}")),
+                    _ => format(format_args!("{name} {what}")),
                 },
                 hint: match call.state {
                     CallState::Open if findable(&call, &context.mail()) => "SEE WHERE",
@@ -216,7 +216,7 @@ pub fn look(event: &Event, context: &Context) -> Look {
                     color: chrome::WHITE,
                     symbol: Symbol::Done,
                     lines: [
-                        format(format_args!("Your message reached their")),
+                        line("Your message reached their"),
                         format(format_args!("device after {after}.")),
                     ],
                     toast: format(format_args!("Your message arrived after {after}.")),
@@ -230,10 +230,10 @@ pub fn look(event: &Event, context: &Context) -> Look {
                     color: chrome::ORANGE,
                     symbol: Symbol::Alert,
                     lines: [
-                        format(format_args!("Your message may not have")),
-                        format(format_args!("arrived. Retries stopped.")),
+                        line("Your message may not have"),
+                        line("arrived. Retries stopped."),
                     ],
-                    toast: format(format_args!("Your message may not have arrived.")),
+                    toast: line("Your message may not have arrived."),
                     hint: "OPEN CONVERSATION",
                 }
             }
@@ -263,18 +263,18 @@ pub fn look(event: &Event, context: &Context) -> Look {
                 symbol: Symbol::Envelope,
                 lines: [
                     match unread {
-                        0 => format(format_args!("No unread messages.")),
-                        1 => format(format_args!("1 unread message.")),
+                        0 => line("No unread messages."),
+                        1 => line("1 unread message."),
                         unread => format(format_args!("{unread} unread messages.")),
                     },
                     if private {
-                        format(format_args!("Private conversation."))
+                        line("Private conversation.")
                     } else {
                         format(format_args!("Latest from {sender}."))
                     },
                 ],
                 toast: if private {
-                    format(format_args!("New private message."))
+                    line("New private message.")
                 } else {
                     format(format_args!("New message from {sender}."))
                 },
@@ -337,12 +337,12 @@ fn away_due(list: &mut List, event: &Event, context: &Context) {
 /// Where a caller is, in a line.
 fn whereabouts(member: Option<&MemberView>, context: &Context) -> Line {
     let Some(member) = member else {
-        return format(format_args!("They are not a member now."));
+        return line("They are not a member now.");
     };
     match away(member, context) {
         Some(away) => away,
-        None if members::placeable(member) => format(format_args!("Their position is known.")),
-        None => format(format_args!("Their position is not known.")),
+        None if members::placeable(member) => line("Their position is known."),
+        None => line("Their position is not known."),
     }
 }
 
@@ -618,7 +618,7 @@ pub fn toast(list: &mut List, event: &Event, context: &Context, compact: bool) {
     list.boxed(TOAST, look.color, chrome::BLACK);
     let elapsed = context.now.saturating_sub(event.at);
     let time = if elapsed < 10 * SECOND {
-        format(format_args!("NOW"))
+        line("NOW")
     } else {
         format(format_args!("{} AGO", age(elapsed)))
     };
@@ -691,10 +691,7 @@ fn message_toast(list: &mut List, look: &Look, late: Option<Micros>) {
             format(format_args!("WRITTEN {} AGO / TAP TO OPEN", age(elapsed))),
             chrome::ORANGE,
         ),
-        None => (
-            format(format_args!("TAP TO OPEN CONVERSATION")),
-            chrome::GRAY,
-        ),
+        None => (line("TAP TO OPEN CONVERSATION"), chrome::GRAY),
     };
     list.text(parts::text(&hint, 111, 387, Face::Mono, 11, color));
 }
@@ -768,7 +765,7 @@ pub fn detail(list: &mut List, event: &Event, context: &Context) {
     ));
     let ago = |at: Option<Micros>, suffix: &str| match at {
         Some(at) => format(format_args!("{} {suffix}", age(now.saturating_sub(at)))),
-        None => format(format_args!("NEVER")),
+        None => line("NEVER"),
     };
     match event.kind {
         Kind::Gnss(phase) => {
@@ -842,15 +839,15 @@ pub fn detail(list: &mut List, event: &Event, context: &Context) {
                     list.changes_at(now + age_due(elapsed));
                     format(format_args!("{} AGO", age(elapsed)))
                 }
-                None => format(format_args!("{never}")),
+                None => line(never),
             };
             let member = caller(call.id, call.device, context);
             let called = aged(Some(call.sent), "");
             let heard = aged(member.and_then(members::last_news), "NEVER");
             let position = match member.map(|member| member.position) {
                 Some(Position::At(at)) => aged(Some(at), ""),
-                Some(Position::Unknown) => format(format_args!("OLD")),
-                _ => format(format_args!("NONE")),
+                Some(Position::Unknown) => line("OLD"),
+                _ => line("NONE"),
             };
             parts::figures(
                 list,
@@ -881,7 +878,7 @@ pub fn detail(list: &mut List, event: &Event, context: &Context) {
         Kind::Restarted(crash) => {
             let cause = match crash.cause {
                 Cause::Panic(core) => format(format_args!("PANIC / CORE {core}")),
-                Cause::Hang(None) => format(format_args!("HANG")),
+                Cause::Hang(None) => line("HANG"),
                 Cause::Hang(Some(stopped)) => format(format_args!(
                     "HANG / {}",
                     match stopped {
@@ -895,7 +892,7 @@ pub fn detail(list: &mut List, event: &Event, context: &Context) {
             };
             let minutes = crash.ran / 60;
             let ran = match minutes {
-                0 => format(format_args!("UNDER 1 MIN")),
+                0 => line("UNDER 1 MIN"),
                 1..60 => format(format_args!("{minutes} MIN")),
                 _ => format(format_args!("{} H {:02} MIN", minutes / 60, minutes % 60)),
             };

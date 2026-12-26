@@ -8,7 +8,7 @@ use embedded_graphics::{
 };
 
 use super::super::{
-    group::layout::{Align, Arc, Face, Line, List, Text, Vertical, format, rect},
+    group::layout::{Align, Arc, Face, Line, List, Text, Vertical, format, line, rect},
     text::{largest_fitting, style},
 };
 use crate::chrome::{self, Color, FontdueRenderer};
@@ -78,22 +78,22 @@ pub fn centred(content: &str, x: i32, top: i32, face: Face, size: u8, color: Col
 /// `content` in `style`, cut short with an ellipsis where its ink runs past `width`.
 #[must_use]
 pub fn fitted(style: &FontdueRenderer<'static, Color>, content: &str, width: f32) -> Line {
-    let mut line = format(format_args!("{content}"));
-    if line.len() == content.len() && style.advance(&line) <= width {
-        return line;
+    let mut kept = line(content);
+    if kept.len() == content.len() && style.advance(&kept) <= width {
+        return kept;
     }
-    while !line.is_empty() {
-        line.pop();
-        let trimmed = line.trim_end();
-        if trimmed.len() + 3 <= line.capacity()
+    while !kept.is_empty() {
+        kept.pop();
+        let trimmed = kept.trim_end();
+        if trimmed.len() + 3 <= kept.capacity()
             && style.advance(trimmed) + style.advance("...") <= width
         {
-            let mut cut = format(format_args!("{trimmed}"));
+            let mut cut = line(trimmed);
             _ = cut.push_str("...");
             return cut;
         }
     }
-    line
+    kept
 }
 
 /// As [`fitted`], for text in `face` at `size`.

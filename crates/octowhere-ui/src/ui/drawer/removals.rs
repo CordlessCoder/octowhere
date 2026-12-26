@@ -15,7 +15,7 @@ use crate::{
     ui::{
         gesture::Micros,
         group::{
-            layout::{Face, Line, List, format, rect, upper},
+            layout::{Face, Line, List, format, line, rect, upper},
             view::{Decline, Name, RemovalStage, RemovalView},
         },
         slide::{Slide, Track},
@@ -63,7 +63,7 @@ pub fn naming(
     if measure(font, Face::Sans, size, &with) <= width {
         with
     } else {
-        format(format_args!("{without}"))
+        line(without)
     }
 }
 
@@ -133,14 +133,10 @@ pub fn look(removal: &RemovalView, own: u8, now: Micros) -> Look {
         RemovalStage::Pending { switch, .. } => (
             if mine { "REMOVING" } else { "REQUEST" },
             [
-                if mine {
-                    format(format_args!("Your request."))
-                } else {
-                    by
-                },
+                if mine { line("Your request.") } else { by },
                 match switch {
                     Some(at) => format(format_args!("Switch in {}.", left(at, now, MINUTE).0)),
-                    None => format(format_args!("Switch time unavailable.")),
+                    None => line("Switch time unavailable."),
                 },
             ],
             format(format_args!(
@@ -153,9 +149,9 @@ pub fn look(removal: &RemovalView, own: u8, now: Micros) -> Look {
             [
                 format(format_args!("{removed} was removed.")),
                 if declinable(removal, own, now) {
-                    format(format_args!("Decline available."))
+                    line("Decline available.")
                 } else {
-                    format(format_args!("Decline unavailable."))
+                    line("Decline unavailable.")
                 },
             ],
             format(format_args!("{removed} was removed from this group.")),
@@ -164,14 +160,14 @@ pub fn look(removal: &RemovalView, own: u8, now: Micros) -> Look {
             "DECLINED",
             [
                 format(format_args!("This device kept {removed}.")),
-                format(format_args!("Others may have switched.")),
+                line("Others may have switched."),
             ],
             format(format_args!("This device kept {removed}.")),
         ),
         RemovalStage::Lost => (
             "RIVAL",
-            [by, format(format_args!("Another removal won."))],
-            format(format_args!("Two removals compete.")),
+            [by, line("Another removal won.")],
+            line("Two removals compete."),
         ),
     };
     Look {
@@ -195,12 +191,12 @@ pub fn removed_look(by: u8, name: &Name) -> Look {
     Look {
         state: "GROUP CHANGE",
         state_color: chrome::ORANGE,
-        title: format(format_args!("REMOVED")),
+        title: line("REMOVED"),
         color: chrome::ORANGE,
         symbol: Symbol::Remove,
         lines: [
             format(format_args!("Removed by {} [{by:02}].", name.as_str())),
-            format(format_args!("This device stays in the old group.")),
+            line("This device stays in the old group."),
         ],
         toast: format(format_args!("You were removed by {}.", name.as_str())),
         hint: "VIEW NOTICE",
@@ -354,7 +350,7 @@ pub fn detail(list: &mut List, removal: &RemovalView, show: &Show) {
                     "Scheduled switch in {}.",
                     switch_in(at, now, list)
                 )),
-                None => format(format_args!("Switch time unavailable.")),
+                None => line("Switch time unavailable."),
             };
             centred(list, &scheduled, 214, Face::Sans, 18, chrome::WHITE);
             parts::prose_at(
@@ -384,7 +380,7 @@ pub fn detail(list: &mut List, removal: &RemovalView, show: &Show) {
             parts::title(list, "GROUP CHANGE", show.font);
             let since = (now as i64 - at).max(0) as Micros;
             let meta = if since >= DAY {
-                format(format_args!("SWITCHED OVER A DAY AGO"))
+                line("SWITCHED OVER A DAY AGO")
             } else {
                 list.changes_at(now + age_due(since));
                 format(format_args!("SWITCHED {} AGO", age(since)))
@@ -557,14 +553,14 @@ pub fn details(list: &mut List, removal: &RemovalView, show: &Show) {
         RemovalStage::Pending {
             switch: Some(at), ..
         } => format(format_args!("IN {}", switch_in(at, now, list))),
-        RemovalStage::Pending { switch: None, .. } => format(format_args!("UNAVAILABLE")),
+        RemovalStage::Pending { switch: None, .. } => line("UNAVAILABLE"),
         RemovalStage::Switched { at, .. } => {
             let since = (now as i64 - at).max(0) as Micros;
             list.changes_at(now + age_due(since));
             format(format_args!("{} AGO", age(since)))
         }
-        RemovalStage::Declined { .. } => format(format_args!("DECLINED HERE")),
-        RemovalStage::Lost => format(format_args!("NONE, IT LOST")),
+        RemovalStage::Declined { .. } => line("DECLINED HERE"),
+        RemovalStage::Lost => line("NONE, IT LOST"),
     };
     parts::figures(
         list,

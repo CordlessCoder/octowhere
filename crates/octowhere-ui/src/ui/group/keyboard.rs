@@ -8,7 +8,7 @@ use embedded_graphics::{prelude::Point, primitives::Rectangle};
 use heapless::Vec;
 
 use super::{
-    layout::{Align, Face, List, Text, Vertical, format, rect},
+    layout::{Align, Face, List, Text, Vertical, format, line, rect},
     view::{NAME_LEN, Name, TEXT_MAX, Text as Message},
 };
 use crate::{
@@ -615,8 +615,8 @@ impl Keyboard {
         );
         let status = match self.note {
             Some(Note::Full) => format(format_args!("{NAME_LEN}/{NAME_LEN} / NAME IS FULL")),
-            Some(Note::Blank) => format(format_args!("A NAME NEEDS A CHARACTER")),
-            Some(Note::Saving) => format(format_args!("SAVING")),
+            Some(Note::Blank) => line("A NAME NEEDS A CHARACTER"),
+            Some(Note::Saving) => line("SAVING"),
             None => format(format_args!(
                 "{:02}/{NAME_LEN} / TAP NAME",
                 self.draft.len()

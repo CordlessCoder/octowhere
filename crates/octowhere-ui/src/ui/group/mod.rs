@@ -14,7 +14,7 @@ use embedded_graphics::{prelude::Point, primitives::Rectangle};
 
 use self::{
     keyboard::{Keyboard, Outcome},
-    layout::{Backdrop, Face, List, Text, Vertical, format, rect},
+    layout::{Backdrop, Face, List, Text, Vertical, format, line, rect},
     view::{
         Answer, At, Done, End, MemberView, MeshView, PairingView, Phase, Position, Reason,
         RecoveryPhase, RecoveryView, Refused, RemovalStage, RemovalView, Request, Role, Thread,
@@ -1555,10 +1555,10 @@ fn gone(list: &mut List) {
 /// How long ago a member was last heard directly, and whether that makes it a neighbour.
 fn direct(member: &MemberView, own: bool, now: Micros, list: &mut List) -> (layout::Line, Color) {
     if own {
-        return (format(format_args!("THIS DEVICE")), chrome::GRAY);
+        return (line("THIS DEVICE"), chrome::GRAY);
     }
     let Some(heard) = member.heard else {
-        return (format(format_args!("DIRECT NEVER HEARD")), chrome::GRAY);
+        return (line("DIRECT NEVER HEARD"), chrome::GRAY);
     };
     let (age, next) = words::age(heard, now);
     list.changes_at(next);
@@ -1574,8 +1574,8 @@ fn direct(member: &MemberView, own: bool, now: Micros, list: &mut List) -> (layo
 
 fn position(member: &MemberView, now: Micros, list: &mut List) -> layout::Line {
     match member.position {
-        Position::Never => format(format_args!("POSITION NEVER RECEIVED")),
-        Position::Unknown => format(format_args!("POSITION AGE UNKNOWN")),
+        Position::Never => line("POSITION NEVER RECEIVED"),
+        Position::Unknown => line("POSITION AGE UNKNOWN"),
         Position::At(at) => {
             let (age, next) = words::age(at, now);
             list.changes_at(next);
@@ -1612,7 +1612,7 @@ fn members(list: &mut List, mesh: &MeshView, gnss: &Gnss, roster: &Roster, now: 
     let (heard, color) = if mesh.radio {
         face::heard_lately(list, group, now)
     } else {
-        (format(format_args!("NO RADIO")), chrome::RED)
+        (line("NO RADIO"), chrome::RED)
     };
     list.centred(&heard, CENTRE, 168, Face::Mono, 13, color);
     list.clip(Some(ROWS));
@@ -1713,7 +1713,7 @@ fn member_detail(
             list.changes_at(next);
             format(format_args!("JOINED {age} AGO"))
         }
-        None => format(format_args!("JOINED TIME UNKNOWN")),
+        None => line("JOINED TIME UNKNOWN"),
     };
     list.centred(&joined, CENTRE, 280, Face::Mono, 13, chrome::GRAY);
     let enabled = |on: bool| if on { chrome::WHITE } else { chrome::DISABLED };
@@ -1905,7 +1905,7 @@ fn pending_member(
             "SWITCH IN {}",
             removals::switch_in(at, now, list)
         )),
-        _ => format(format_args!("SWITCH TIME UNAVAILABLE")),
+        _ => line("SWITCH TIME UNAVAILABLE"),
     };
     list.text(parts::centred(
         &switch,
@@ -2128,7 +2128,7 @@ fn ending(end: End, role: Role, transferred: bool) -> Ending {
 /// The other device by its name once it has sent one, and by its address until then.
 fn other(pairing: &PairingView) -> layout::Line {
     match (pairing.peer_name, pairing.peer) {
-        (Some(name), _) => format(format_args!("{}", name.as_str())),
+        (Some(name), _) => line(name.as_str()),
         (None, Some(mac)) => format(format_args!("{}", words::mac(&mac))),
         (None, None) => layout::Line::new(),
     }
@@ -2304,7 +2304,7 @@ fn pairing(list: &mut List, session: &Session, mesh: &MeshView, now: Micros) {
                 session.slider.draw("SLIDE IF", "CODES MATCH", now, list);
             }
             let left = pairing.deadline.map_or_else(
-                || format(format_args!("--:--")),
+                || line("--:--"),
                 |deadline| {
                     let (left, next) = words::countdown(deadline, now);
                     if let Some(next) = next {
@@ -2384,7 +2384,7 @@ fn discovery(
             }
             format(format_args!("{left}"))
         }
-        None => format(format_args!("--:--")),
+        None => line("--:--"),
     };
     head(list, "PAIRING", caption, cancel, WAIT, chrome::GRAY);
     if deadline.is_some() {
@@ -2740,7 +2740,7 @@ fn recovery_of(mesh: &MeshView, pairing: &PairingView) -> Option<RecoveryView> {
 /// The joining device of a founding's wait, by its name once it has sent one.
 fn recovery_peer(recovery: &RecoveryView) -> layout::Line {
     match recovery.peer_name {
-        Some(name) => format(format_args!("{}", name.as_str())),
+        Some(name) => line(name.as_str()),
         None => format(format_args!("{}", words::mac(&recovery.peer))),
     }
 }
@@ -2805,10 +2805,7 @@ fn pending_hub(list: &mut List, recovery: &RecoveryView, now: Micros) {
             )),
             chrome::RED,
         ),
-        _ => (
-            format(format_args!("HEARD / STORING THE GROUP")),
-            chrome::WHITE,
-        ),
+        _ => (line("HEARD / STORING THE GROUP"), chrome::WHITE),
     };
     list.centred(&line, CENTRE, 310, Face::Mono, 16, color);
     action(list, "PAIR", PENDING_ACTION);
@@ -2829,7 +2826,7 @@ fn recovery_screen(list: &mut List, recovery: &RecoveryView, now: Micros) {
                 chrome::ORANGE,
                 WAIT,
                 [
-                    format(format_args!("NO FINAL REPLY RECEIVED")),
+                    line("NO FINAL REPLY RECEIVED"),
                     listening,
                     format(format_args!(
                         "{} LEFT / GROUP NOT STORED",
@@ -2843,8 +2840,8 @@ fn recovery_screen(list: &mut List, recovery: &RecoveryView, now: Micros) {
                 WAIT,
                 [
                     heard,
-                    format(format_args!("STORING THE GROUP")),
-                    format(format_args!("GROUP NOT STORED YET")),
+                    line("STORING THE GROUP"),
+                    line("GROUP NOT STORED YET"),
                 ],
             ),
             RecoveryPhase::SaveFailed { until } => (
@@ -2853,7 +2850,7 @@ fn recovery_screen(list: &mut List, recovery: &RecoveryView, now: Micros) {
                 FAULT,
                 [
                     heard,
-                    format(format_args!("GROUP NOT STORED")),
+                    line("GROUP NOT STORED"),
                     format(format_args!("TRYING AGAIN / {} LEFT", left(until, list))),
                 ],
             ),
@@ -2861,31 +2858,23 @@ fn recovery_screen(list: &mut List, recovery: &RecoveryView, now: Micros) {
                 "GROUP STORED",
                 chrome::WHITE,
                 DONE,
-                [
-                    heard,
-                    count,
-                    format(format_args!("MEMBERSHIP SAVED ON THIS DEVICE")),
-                ],
+                [heard, count, line("MEMBERSHIP SAVED ON THIS DEVICE")],
             ),
             RecoveryPhase::Expired => (
                 "NO GROUP",
                 chrome::GRAY,
                 GROUP,
                 [
-                    format(format_args!("WAIT ENDED / NOTHING HEARD")),
-                    format(format_args!("NO GROUP WAS STORED")),
-                    format(format_args!("CHECK THE OTHER DEVICE")),
+                    line("WAIT ENDED / NOTHING HEARD"),
+                    line("NO GROUP WAS STORED"),
+                    line("CHECK THE OTHER DEVICE"),
                 ],
             ),
             RecoveryPhase::NotStored => (
                 "SAVE FAILED",
                 chrome::RED,
                 FAULT,
-                [
-                    heard,
-                    format(format_args!("GROUP NOT STORED")),
-                    format(format_args!("THE WAIT HAS ENDED")),
-                ],
+                [heard, line("GROUP NOT STORED"), line("THE WAIT HAS ENDED")],
             ),
         };
     let glyph_color = if color == chrome::WHITE {

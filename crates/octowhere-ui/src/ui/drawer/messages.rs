@@ -100,7 +100,7 @@ impl Mail<'_> {
     #[must_use]
     pub fn name(&self, thread: Thread) -> Line {
         match thread {
-            Thread::Group => format(format_args!("GROUP")),
+            Thread::Group => line("GROUP"),
             Thread::Member(id, device) => match self.device_name(device) {
                 Some(name) => upper(name.as_str()),
                 None => format(format_args!("MEMBER {id:02}")),
@@ -185,8 +185,8 @@ impl Mail<'_> {
 /// What a conversation is labelled with above its name.
 fn label(thread: Thread, mail: &Mail) -> Line {
     match thread {
-        Thread::Group => format(format_args!("ALL MEMBERS")),
-        Thread::Member(..) if mail.ended(thread) => format(format_args!("PRIVATE / REMOVED")),
+        Thread::Group => line("ALL MEMBERS"),
+        Thread::Member(..) if mail.ended(thread) => line("PRIVATE / REMOVED"),
         Thread::Member(id, _) => format(format_args!("PRIVATE / [{id:02}]")),
     }
 }
@@ -194,9 +194,9 @@ fn label(thread: Thread, mail: &Mail) -> Line {
 /// Whom `thread` is with in full: the member's name with its case, or GROUP.
 fn full_name(thread: Thread, mail: &Mail) -> Line {
     match thread {
-        Thread::Group => format(format_args!("GROUP")),
+        Thread::Group => line("GROUP"),
         Thread::Member(id, device) => match mail.device_name(device) {
-            Some(name) => format(format_args!("{}", name.as_str())),
+            Some(name) => line(name.as_str()),
             None => format(format_args!("MEMBER {id:02}")),
         },
     }
@@ -206,7 +206,7 @@ fn full_name(thread: Thread, mail: &Mail) -> Line {
 /// fingerprint, which two members of one name do not share.
 fn identity(thread: Thread, mail: &Mail) -> (Line, Color) {
     match thread {
-        Thread::Group => (format(format_args!("ALL MEMBERS / GROUP")), chrome::VIOLET),
+        Thread::Group => (line("ALL MEMBERS / GROUP"), chrome::VIOLET),
         Thread::Member(_, device) if mail.ended(thread) => (
             format(format_args!("REMOVED / {}", parts::fingerprint(&device))),
             chrome::GRAY,
@@ -407,10 +407,10 @@ fn inbox_row(list: &mut List, conversation: &Conversation, top: i32, mail: &Mail
         } else if thread == Thread::Group {
             match mail.device_name(newest.peer) {
                 Some(name) => format(format_args!("{}: {}", name.as_str(), newest.text())),
-                None => format(format_args!("{}", newest.text())),
+                None => line(newest.text()),
             }
         } else {
-            format(format_args!("{}", newest.text()))
+            line(newest.text())
         };
         let ink = if newest.kind == MessageKind::Help {
             chrome::ORANGE
