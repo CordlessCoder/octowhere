@@ -33,7 +33,7 @@ pub const CALLED_TIMEOUT: Micros = 60_000_000;
 const TAKEN_UP: Micros = 3_000_000;
 
 /// The slide that calls, where the power-off's is.
-pub const TRACK: Rectangle = rect(82, 212, 384, 276);
+pub const SLIDER: Rectangle = rect(82, 212, 384, 276);
 const SLIDE: Track = Track {
     grab: rect(40, 180, 180, 308),
     travel: 242,
@@ -228,7 +228,7 @@ impl Help {
             chrome::ORANGE,
         ));
         let travel = self.slide.travel(context.now, &SLIDE);
-        parts::slide(list, TRACK, travel);
+        parts::slide(list, SLIDER, travel);
         if failed {
             list.text(centred(
                 "Not sent. Slide again.",

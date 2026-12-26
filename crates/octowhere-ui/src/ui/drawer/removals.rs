@@ -27,8 +27,8 @@ const RAIL: Rectangle = rect(118, 348, 348, 352);
 /// The rivals' rows: their tops, and the height down to the rule under each.
 const RIVAL_TOPS: [i32; 2] = [134, 260];
 const RIVAL_ROW: i32 = 103;
-/// The confirmations' slide: its track.
-pub const TRACK: Rectangle = rect(82, 348, 384, 396);
+/// The confirmations' slide: its box, and how it is dragged.
+pub const SLIDER: Rectangle = rect(82, 348, 384, 396);
 pub const SLIDE: Track = Track {
     grab: rect(78, 342, 146, 402),
     travel: 242,
@@ -596,7 +596,7 @@ pub fn confirm(list: &mut List, removal: &RemovalView, slide: &Slide, show: &Sho
 /// The slide's prompt over its track, with the handle carried `travel` along it.
 pub fn slide(list: &mut List, prompt: &str, travel: i32) {
     centred(list, prompt, 320, Face::Heavy, 16, chrome::ORANGE);
-    parts::slide(list, TRACK, travel);
+    parts::slide(list, SLIDER, travel);
 }
 
 /// Two requests that compete, the winner first, with the one selected marked.

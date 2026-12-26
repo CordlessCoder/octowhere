@@ -809,12 +809,15 @@ impl Stage {
     /// while charging.
     #[must_use]
     pub fn is_changing(&self) -> bool {
+        self.pages_move() || self.fading || self.fade.is_some()
+    }
+
+    /// Whether pages follow a finger or settle.
+    fn pages_move(&self) -> bool {
         self.pager.is_moving()
             || self.sheet.pages.is_moving()
             || self.drawer_sheet.pages.is_moving()
             || self.grid.is_moving()
-            || self.fading
-            || self.fade.is_some()
     }
 
     pub fn step(&mut self, input: Input) -> Update {
@@ -1081,11 +1084,7 @@ impl Stage {
         self.track_overlay(now);
         self.step_cut(now);
 
-        let moved = current != previous
-            || self.pager.is_moving()
-            || self.sheet.pages.is_moving()
-            || self.drawer_sheet.pages.is_moving()
-            || self.grid.is_moving();
+        let moved = current != previous || self.pages_move();
         let cover = touch == Some(Touch::Cover);
         // A pairing holds the screen awake until it ends.
         let pairing =

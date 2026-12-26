@@ -308,7 +308,7 @@ impl Stage {
                 effects.mesh = Some(Request::Send { to, text });
                 effects.flood = Some((from, chrome::VIOLET));
             }
-            drawer::Exit::Keep { key } => effects.slid(Request::Keep { key }, removals::TRACK),
+            drawer::Exit::Keep { key } => effects.slid(Request::Keep { key }, removals::SLIDER),
         }
     }
 

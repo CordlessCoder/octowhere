@@ -234,14 +234,14 @@ struct Slider(Slide);
 
 /// The handle at rest, and where a drag must start to take it.
 const HANDLE: Rectangle = rect(98, 304, 200, 402);
-const TRACK: Track = Track {
+const SLIDE: Track = Track {
     grab: rect(94, 300, 200, 406),
     travel: 168,
 };
 
 impl Slider {
     fn handle(&mut self, event: &GestureEvent, now: Micros) -> bool {
-        self.0.handle(event, now, &TRACK)
+        self.0.handle(event, now, &SLIDE)
     }
 
     fn step(&mut self, now: Micros) -> bool {
@@ -249,9 +249,9 @@ impl Slider {
     }
 
     fn draw(&self, prompt: &str, label: &str, now: Micros, list: &mut List) {
-        let travel = self.0.travel(now, &TRACK);
+        let travel = self.0.travel(now, &SLIDE);
         list.outline(ACTION, chrome::ORANGE);
-        if travel * 10 < TRACK.travel * 4 {
+        if travel * 10 < SLIDE.travel * 4 {
             list.centred(prompt, 279, 327, Face::Mono, 13, chrome::ORANGE);
             list.centred(label, 279, 351, Face::Mono, 13, chrome::ORANGE);
         }
@@ -709,7 +709,7 @@ impl Flow {
                 let (id, device) = (*id, *device);
                 let why = cannot_remove(mesh, id, &device);
                 if why.is_none() && slide.handle(event, now, &removals::SLIDE) {
-                    effects.slid(Request::Remove { id, device }, removals::TRACK);
+                    effects.slid(Request::Remove { id, device }, removals::SLIDER);
                     *asked = Some(mesh.answered);
                 }
                 why.map(|why| Screen::RemoveUnavailable {

@@ -333,10 +333,10 @@ impl Stage {
                 return;
             }
             Answer::Call => {
-                effects.slid(Request::Help, help::TRACK);
+                effects.slid(Request::Help, help::SLIDER);
                 self.ring(Cue::HelpCalled, now, update);
             }
-            Answer::CallOff => effects.slid(Request::HelpOver, removals::TRACK),
+            Answer::CallOff => effects.slid(Request::HelpOver, removals::SLIDER),
             Answer::FullBrightness => {
                 self.fade = None;
                 effects.store = Some(Store::Brightness(u8::MAX));
