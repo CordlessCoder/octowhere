@@ -27,29 +27,15 @@ const ACK_POLL_MS: u32 = 100;
 /// The numbers of the PAIR commands the driver sends, as [`PairAck::command`] names them.
 pub mod command {
     pub const SET_FIX_INTERVAL: u16 = 50;
-    pub const QUERY_FIX_INTERVAL: u16 = 51;
-    pub const SET_MINIMUM_SNR: u16 = 58;
-    pub const QUERY_MINIMUM_SNR: u16 = 59;
     pub const SET_NMEA_OUTPUT_RATE: u16 = 62;
     pub const QUERY_NMEA_OUTPUT_RATE: u16 = 63;
-    pub const SET_GNSS_SEARCH_MODE: u16 = 66;
     pub const QUERY_GNSS_SEARCH_MODE: u16 = 67;
-    pub const SET_STATIC_NAVIGATION_THRESHOLD: u16 = 70;
-    pub const QUERY_STATIC_NAVIGATION_THRESHOLD: u16 = 71;
-    pub const SET_ELEVATION_MASK: u16 = 72;
-    pub const QUERY_ELEVATION_MASK: u16 = 73;
-    pub const SET_AIC_MODE: u16 = 74;
-    pub const QUERY_AIC_MODE: u16 = 75;
     pub const SET_NAVIGATION_MODE: u16 = 80;
-    pub const QUERY_NAVIGATION_MODE: u16 = 81;
-    pub const SET_DEBUG_LOG_OUTPUT: u16 = 86;
-    pub const QUERY_DEBUG_LOG_OUTPUT: u16 = 87;
     pub const SET_SBAS: u16 = 410;
     pub const QUERY_SBAS: u16 = 411;
     pub const SAVE_NAVIGATION_DATA: u16 = 511;
     pub const SET_REFERENCE_TIME: u16 = 590;
     pub const SET_REFERENCE_POSITION: u16 = 600;
-    pub const SET_LOW_POWER_MODE: u16 = 732;
 }
 
 const ALP_ENABLE: &[u8] = b"$PAIR732,1*21\r\n";
@@ -70,6 +56,12 @@ pub enum GnssError<E> {
     I2c { operation: GnssOperation, error: E },
     BufferTooSmall { required: usize, available: usize },
     PairCommand(PairCommandError),
+}
+
+impl<E> From<PairCommandError> for GnssError<E> {
+    fn from(error: PairCommandError) -> Self {
+        Self::PairCommand(error)
+    }
 }
 
 /// Error returned while constructing a proprietary PAIR command.
@@ -175,11 +167,6 @@ impl PairCommandBuilder {
         self.field_bytes(field.as_bytes())
     }
 
-    /// Appends a boolean field using the receiver's `0` or `1` encoding.
-    pub fn field_bool(&mut self, value: bool) -> Result<(), PairCommandError> {
-        self.field_u32(value as u32)
-    }
-
     /// Finishes the command by appending its checksum and line ending.
     pub fn finish(mut self) -> Result<PairCommand, PairCommandError> {
         if self.bytes.len() + 5 > PAIR_COMMAND_CAPACITY {
@@ -238,121 +225,6 @@ impl FixIntervalMs {
     }
 }
 
-/// Minimum signal-to-noise ratio accepted for satellites in use.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-#[cfg_attr(feature = "defmt", derive(defmt::Format))]
-pub struct MinimumSnrDb(u8);
-
-impl MinimumSnrDb {
-    /// Creates a threshold in the receiver's supported 9–37 dB range.
-    pub const fn new(decibels: u8) -> Option<Self> {
-        if decibels >= 9 && decibels <= 37 {
-            Some(Self(decibels))
-        } else {
-            None
-        }
-    }
-
-    /// Returns the threshold in decibels.
-    pub const fn decibels(self) -> u8 {
-        self.0
-    }
-}
-
-/// Satellite constellation search configuration.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[cfg_attr(feature = "defmt", derive(defmt::Format))]
-pub struct GnssSearchMode {
-    gps: bool,
-    glonass: bool,
-    galileo: bool,
-    bds: bool,
-    qzss: bool,
-}
-
-impl GnssSearchMode {
-    /// Creates a search mode from the five constellation enable flags.
-    pub const fn new(gps: bool, glonass: bool, galileo: bool, bds: bool, qzss: bool) -> Self {
-        Self {
-            gps,
-            glonass,
-            galileo,
-            bds,
-            qzss,
-        }
-    }
-
-    /// Searches GPS satellites.
-    pub const fn gps(self) -> bool {
-        self.gps
-    }
-
-    /// Searches GLONASS satellites.
-    pub const fn glonass(self) -> bool {
-        self.glonass
-    }
-
-    /// Searches Galileo satellites.
-    pub const fn galileo(self) -> bool {
-        self.galileo
-    }
-
-    /// Searches BeiDou satellites.
-    pub const fn bds(self) -> bool {
-        self.bds
-    }
-
-    /// Searches QZSS satellites.
-    pub const fn qzss(self) -> bool {
-        self.qzss
-    }
-}
-
-/// Static-navigation speed threshold in decimetres per second.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-#[cfg_attr(feature = "defmt", derive(defmt::Format))]
-pub struct StaticNavigationThreshold(u8);
-
-impl StaticNavigationThreshold {
-    /// Disables static navigation.
-    pub const DISABLED: Self = Self(0);
-
-    /// Creates a threshold in the receiver's supported 0–20 dm/s range.
-    pub const fn new(decimetres_per_second: u8) -> Option<Self> {
-        if decimetres_per_second <= 20 {
-            Some(Self(decimetres_per_second))
-        } else {
-            None
-        }
-    }
-
-    /// Returns the threshold in decimetres per second.
-    pub const fn decimetres_per_second(self) -> u8 {
-        self.0
-    }
-}
-
-/// Satellite elevation mask in degrees.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-#[cfg_attr(feature = "defmt", derive(defmt::Format))]
-pub struct ElevationMaskDegrees(i8);
-
-impl ElevationMaskDegrees {
-    /// Creates a mask in the receiver's supported -90–90 degree range.
-    pub const fn new(degrees: i8) -> Option<Self> {
-        if degrees >= -90 && degrees <= 90 {
-            Some(Self(degrees))
-        } else {
-            None
-        }
-    }
-
-    /// Returns the mask in degrees.
-    pub const fn degrees(self) -> i8 {
-        self.0
-    }
-}
-
 /// Navigation model used by the receiver.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
@@ -386,42 +258,6 @@ impl NavigationMode {
             Self::Drone => 5,
             Self::Reserved6 => 6,
             Self::Swimming => 7,
-        }
-    }
-}
-
-/// Active interference cancellation state.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[cfg_attr(feature = "defmt", derive(defmt::Format))]
-pub enum AicMode {
-    Disabled,
-    Enabled,
-}
-
-impl AicMode {
-    const fn wire_value(self) -> u8 {
-        match self {
-            Self::Disabled => 0,
-            Self::Enabled => 1,
-        }
-    }
-}
-
-/// Binary debug-log output mode.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[cfg_attr(feature = "defmt", derive(defmt::Format))]
-pub enum DebugLogOutput {
-    Disabled,
-    Full,
-    Lite,
-}
-
-impl DebugLogOutput {
-    const fn wire_value(self) -> u8 {
-        match self {
-            Self::Disabled => 0,
-            Self::Full => 1,
-            Self::Lite => 2,
         }
     }
 }
@@ -1388,149 +1224,20 @@ where
         }
     }
 
-    /// Requests the module's adaptive low-power mode.
-    pub async fn enable_alp_mode(&mut self) -> Result<(), GnssError<I::Error>> {
-        self.set_low_power_mode(LowPowerMode::Adaptive).await
-    }
-
-    /// Requests normal continuous tracking mode.
-    pub async fn disable_alp_mode(&mut self) -> Result<(), GnssError<I::Error>> {
-        self.set_low_power_mode(LowPowerMode::Disabled).await
-    }
-
     /// Sets the receiver's position-fix interval.
     pub async fn set_fix_interval(
         &mut self,
         interval: FixIntervalMs,
     ) -> Result<(), GnssError<I::Error>> {
-        let mut builder =
-            PairCommandBuilder::new(command::SET_FIX_INTERVAL).map_err(GnssError::PairCommand)?;
-        builder
-            .field_u32(interval.milliseconds() as u32)
-            .map_err(GnssError::PairCommand)?;
-        self.send_pair_builder(builder).await
-    }
-
-    /// Requests the receiver's configured position-fix interval.
-    pub async fn query_fix_interval(&mut self) -> Result<(), GnssError<I::Error>> {
-        self.send_pair_builder(
-            PairCommandBuilder::new(command::QUERY_FIX_INTERVAL).map_err(GnssError::PairCommand)?,
-        )
-        .await
-    }
-
-    /// Sets the minimum signal-to-noise ratio for a satellite to be used.
-    pub async fn set_minimum_snr(
-        &mut self,
-        threshold: MinimumSnrDb,
-    ) -> Result<(), GnssError<I::Error>> {
-        let mut builder =
-            PairCommandBuilder::new(command::SET_MINIMUM_SNR).map_err(GnssError::PairCommand)?;
-        builder
-            .field_u32(threshold.decibels() as u32)
-            .map_err(GnssError::PairCommand)?;
-        self.send_pair_builder(builder).await
-    }
-
-    /// Requests the receiver's configured minimum signal-to-noise ratio.
-    pub async fn query_minimum_snr(&mut self) -> Result<(), GnssError<I::Error>> {
-        self.send_pair_builder(
-            PairCommandBuilder::new(command::QUERY_MINIMUM_SNR).map_err(GnssError::PairCommand)?,
-        )
-        .await
-    }
-
-    /// Selects the satellite constellations used during acquisition.
-    pub async fn set_gnss_search_mode(
-        &mut self,
-        mode: GnssSearchMode,
-    ) -> Result<(), GnssError<I::Error>> {
-        let mut builder = PairCommandBuilder::new(command::SET_GNSS_SEARCH_MODE)
-            .map_err(GnssError::PairCommand)?;
-        for constellation in [
-            mode.gps(),
-            mode.glonass(),
-            mode.galileo(),
-            mode.bds(),
-            mode.qzss(),
-        ] {
-            builder
-                .field_bool(constellation)
-                .map_err(GnssError::PairCommand)?;
-        }
-        builder.field_u32(0).map_err(GnssError::PairCommand)?;
+        let mut builder = PairCommandBuilder::new(command::SET_FIX_INTERVAL)?;
+        builder.field_u32(interval.milliseconds() as u32)?;
         self.send_pair_builder(builder).await
     }
 
     /// Requests the receiver's configured constellation search mode.
     pub async fn query_gnss_search_mode(&mut self) -> Result<(), GnssError<I::Error>> {
-        self.send_pair_builder(
-            PairCommandBuilder::new(command::QUERY_GNSS_SEARCH_MODE)
-                .map_err(GnssError::PairCommand)?,
-        )
-        .await
-    }
-
-    /// Sets the static-navigation speed threshold.
-    pub async fn set_static_navigation_threshold(
-        &mut self,
-        threshold: StaticNavigationThreshold,
-    ) -> Result<(), GnssError<I::Error>> {
-        let mut builder = PairCommandBuilder::new(command::SET_STATIC_NAVIGATION_THRESHOLD)
-            .map_err(GnssError::PairCommand)?;
-        builder
-            .field_u32(threshold.decimetres_per_second() as u32)
-            .map_err(GnssError::PairCommand)?;
-        self.send_pair_builder(builder).await
-    }
-
-    /// Requests the receiver's static-navigation speed threshold.
-    pub async fn query_static_navigation_threshold(&mut self) -> Result<(), GnssError<I::Error>> {
-        self.send_pair_builder(
-            PairCommandBuilder::new(command::QUERY_STATIC_NAVIGATION_THRESHOLD)
-                .map_err(GnssError::PairCommand)?,
-        )
-        .await
-    }
-
-    /// Sets the minimum satellite elevation used during navigation.
-    pub async fn set_elevation_mask(
-        &mut self,
-        mask: ElevationMaskDegrees,
-    ) -> Result<(), GnssError<I::Error>> {
-        let mut builder =
-            PairCommandBuilder::new(command::SET_ELEVATION_MASK).map_err(GnssError::PairCommand)?;
-        builder
-            .field_i32(mask.degrees() as i32)
-            .map_err(GnssError::PairCommand)?;
-        self.send_pair_builder(builder).await
-    }
-
-    /// Requests the receiver's minimum satellite elevation.
-    pub async fn query_elevation_mask(&mut self) -> Result<(), GnssError<I::Error>> {
-        self.send_pair_builder(
-            PairCommandBuilder::new(command::QUERY_ELEVATION_MASK)
-                .map_err(GnssError::PairCommand)?,
-        )
-        .await
-    }
-
-    /// Enables or disables active interference cancellation.
-    pub async fn set_aic_mode(&mut self, mode: AicMode) -> Result<(), GnssError<I::Error>> {
-        let mut builder =
-            PairCommandBuilder::new(command::SET_AIC_MODE).map_err(GnssError::PairCommand)?;
-        builder
-            .field_u32(mode.wire_value() as u32)
-            .map_err(GnssError::PairCommand)?;
-        self.send_pair_builder(builder).await
-    }
-
-    /// Requests the receiver's active interference cancellation state.
-    pub async fn query_aic_mode(&mut self) -> Result<(), GnssError<I::Error>> {
-        self.send_pair_builder(
-            PairCommandBuilder::new(command::QUERY_AIC_MODE).map_err(GnssError::PairCommand)?,
-        )
-        .await
+        self.send_pair_builder(PairCommandBuilder::new(command::QUERY_GNSS_SEARCH_MODE)?)
+            .await
     }
 
     /// Gives the receiver the current UTC time, which shortens the first fix after it has lost its
@@ -1540,8 +1247,7 @@ where
         &mut self,
         time: &GnssDateTime,
     ) -> Result<(), GnssError<I::Error>> {
-        let mut builder =
-            PairCommandBuilder::new(command::SET_REFERENCE_TIME).map_err(GnssError::PairCommand)?;
+        let mut builder = PairCommandBuilder::new(command::SET_REFERENCE_TIME)?;
         for field in [
             u32::from(time.year),
             u32::from(time.month),
@@ -1550,7 +1256,7 @@ where
             u32::from(time.minutes),
             u32::from(time.seconds),
         ] {
-            builder.field_u32(field).map_err(GnssError::PairCommand)?;
+            builder.field_u32(field)?;
         }
         self.send_pair_builder(builder).await
     }
@@ -1562,39 +1268,29 @@ where
         &mut self,
         position: &ReferencePosition,
     ) -> Result<(), GnssError<I::Error>> {
-        self.send_pair_builder(
-            pair_set_reference_position(position).map_err(GnssError::PairCommand)?,
-        )
-        .await
+        self.send_pair_builder(pair_set_reference_position(position)?)
+            .await
     }
 
     /// Saves the receiver's navigation data from its RTC RAM to its flash, so it survives a loss
     /// of power. Above 1 Hz the receiver must be stopped first; at 1 Hz and below it need not.
     pub async fn save_navigation_data(&mut self) -> Result<(), GnssError<I::Error>> {
-        self.send_pair_builder(
-            PairCommandBuilder::new(command::SAVE_NAVIGATION_DATA)
-                .map_err(GnssError::PairCommand)?,
-        )
-        .await
+        self.send_pair_builder(PairCommandBuilder::new(command::SAVE_NAVIGATION_DATA)?)
+            .await
     }
 
     /// Enables or disables searching for SBAS satellites, which the receiver does not support in
     /// the Fitness and Swimming navigation modes.
     pub async fn set_sbas(&mut self, enabled: bool) -> Result<(), GnssError<I::Error>> {
-        let mut builder =
-            PairCommandBuilder::new(command::SET_SBAS).map_err(GnssError::PairCommand)?;
-        builder
-            .field_u32(u32::from(enabled))
-            .map_err(GnssError::PairCommand)?;
+        let mut builder = PairCommandBuilder::new(command::SET_SBAS)?;
+        builder.field_u32(u32::from(enabled))?;
         self.send_pair_builder(builder).await
     }
 
     /// Requests whether the receiver searches for SBAS satellites.
     pub async fn query_sbas(&mut self) -> Result<(), GnssError<I::Error>> {
-        self.send_pair_builder(
-            PairCommandBuilder::new(command::QUERY_SBAS).map_err(GnssError::PairCommand)?,
-        )
-        .await
+        self.send_pair_builder(PairCommandBuilder::new(command::QUERY_SBAS)?)
+            .await
     }
 
     /// Sets the receiver's navigation model.
@@ -1602,43 +1298,9 @@ where
         &mut self,
         mode: NavigationMode,
     ) -> Result<(), GnssError<I::Error>> {
-        let mut builder = PairCommandBuilder::new(command::SET_NAVIGATION_MODE)
-            .map_err(GnssError::PairCommand)?;
-        builder
-            .field_u32(mode.wire_value() as u32)
-            .map_err(GnssError::PairCommand)?;
+        let mut builder = PairCommandBuilder::new(command::SET_NAVIGATION_MODE)?;
+        builder.field_u32(mode.wire_value() as u32)?;
         self.send_pair_builder(builder).await
-    }
-
-    /// Requests the receiver's navigation model.
-    pub async fn query_navigation_mode(&mut self) -> Result<(), GnssError<I::Error>> {
-        self.send_pair_builder(
-            PairCommandBuilder::new(command::QUERY_NAVIGATION_MODE)
-                .map_err(GnssError::PairCommand)?,
-        )
-        .await
-    }
-
-    /// Sets the receiver's binary debug-log output mode.
-    pub async fn set_debug_log_output(
-        &mut self,
-        output: DebugLogOutput,
-    ) -> Result<(), GnssError<I::Error>> {
-        let mut builder = PairCommandBuilder::new(command::SET_DEBUG_LOG_OUTPUT)
-            .map_err(GnssError::PairCommand)?;
-        builder
-            .field_u32(output.wire_value() as u32)
-            .map_err(GnssError::PairCommand)?;
-        self.send_pair_builder(builder).await
-    }
-
-    /// Requests the receiver's binary debug-log output mode.
-    pub async fn query_debug_log_output(&mut self) -> Result<(), GnssError<I::Error>> {
-        self.send_pair_builder(
-            PairCommandBuilder::new(command::QUERY_DEBUG_LOG_OUTPUT)
-                .map_err(GnssError::PairCommand)?,
-        )
-        .await
     }
 
     /// Sets the output rate for one standard NMEA sentence type.
@@ -1647,13 +1309,7 @@ where
         sentence: NmeaSentence,
         rate: NmeaOutputRate,
     ) -> Result<(), GnssError<I::Error>> {
-        let command = pair_set_nmea_output_rate(sentence, rate).map_err(GnssError::PairCommand)?;
-        self.send_pair_command(&command).await
-    }
-
-    /// Restores all standard NMEA output rates to the receiver defaults.
-    pub async fn reset_nmea_output_rates(&mut self) -> Result<(), GnssError<I::Error>> {
-        let command = pair_set_all_nmea_output_rates().map_err(GnssError::PairCommand)?;
+        let command = pair_set_nmea_output_rate(sentence, rate)?;
         self.send_pair_command(&command).await
     }
 
@@ -1665,42 +1321,8 @@ where
         &mut self,
         sentence: NmeaSentence,
     ) -> Result<(), GnssError<I::Error>> {
-        let command = pair_get_nmea_output_rate(Some(sentence)).map_err(GnssError::PairCommand)?;
+        let command = pair_get_nmea_output_rate(Some(sentence))?;
         self.send_pair_command(&command).await
-    }
-
-    /// Requests the configured output rates for every sentence type.
-    ///
-    /// The results arrive asynchronously in the receiver's NMEA stream as
-    /// [`NmeaUpdate::NmeaOutputRate`] events.
-    pub async fn query_all_nmea_output_rates(&mut self) -> Result<(), GnssError<I::Error>> {
-        let command = pair_get_nmea_output_rate(None).map_err(GnssError::PairCommand)?;
-        self.send_pair_command(&command).await
-    }
-
-    /// Reads all currently buffered NMEA data into `buffer`.
-    pub async fn read_nmea<'a>(
-        &mut self,
-        buffer: &'a mut [u8],
-    ) -> Result<&'a [u8], GnssError<I::Error>> {
-        let available = self.read_nmea_length().await?;
-        if available == 0 {
-            return Ok(&buffer[..0]);
-        }
-        if available > buffer.len() {
-            return Err(GnssError::BufferTooSmall {
-                required: available,
-                available: buffer.len(),
-            });
-        }
-
-        self.read_after_config(
-            CONFIG_READ_DATA,
-            &mut buffer[..available],
-            GnssOperation::ReadData,
-        )
-        .await?;
-        Ok(&buffer[..available])
     }
 
     /// How many bytes of NMEA the receiver holds. It is read at the end of the call, one command
@@ -1818,7 +1440,7 @@ where
         &mut self,
         builder: PairCommandBuilder,
     ) -> Result<(), GnssError<I::Error>> {
-        let command = builder.finish().map_err(GnssError::PairCommand)?;
+        let command = builder.finish()?;
         self.send_pair_command(&command).await
     }
 
@@ -1924,12 +1546,6 @@ fn pair_set_reference_position(
         builder.field_fixed(value.into(), 0, 1)?;
     }
     Ok(builder)
-}
-
-fn pair_set_all_nmea_output_rates() -> Result<PairCommand, PairCommandError> {
-    let mut builder = PairCommandBuilder::new(command::SET_NMEA_OUTPUT_RATE)?;
-    builder.field_i32(-1)?;
-    builder.finish()
 }
 
 fn pair_get_nmea_output_rate(
