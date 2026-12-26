@@ -3,7 +3,7 @@
 use crate::civil::{self, SECONDS_PER_DAY};
 
 /// What a zone's clocks read at some instant.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub struct Offset<'a> {
     /// Seconds to add to UTC, east positive.
     pub utc_offset: i32,

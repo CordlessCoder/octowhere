@@ -4,7 +4,7 @@
 use super::gesture::Micros;
 
 /// How long the screen stays lit without use.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
 pub enum Timeout {
     Seconds15,
     Seconds30,
@@ -110,7 +110,7 @@ pub const fn level_of(percent: u8) -> u8 {
 }
 
 /// Whether the screen rests on the always-on face, and how bright it is there.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
 pub enum AlwaysOn {
     #[default]
     Off,

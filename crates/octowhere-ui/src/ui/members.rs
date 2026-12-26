@@ -96,7 +96,7 @@ const DISTANCE_WIDTH: u32 = 100;
 const DISTANCE_SIZES: (u8, u8) = (39, 26);
 
 /// What the face is drawn from.
-#[derive(PartialEq)]
+#[derive(PartialEq, Hash)]
 pub struct Context<'a> {
     pub group: Option<&'a GroupView>,
     pub gnss: &'a Gnss,
@@ -118,7 +118,7 @@ pub struct Context<'a> {
 }
 
 /// Who calls for help, as the face says it at its top.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, Hash)]
 pub struct Caller {
     pub line: Line,
     /// The caller's device, or `None` for this one.
@@ -126,7 +126,7 @@ pub struct Caller {
 }
 
 /// Why the face has no heading to turn by, which the user can often put right.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub enum NoHeading {
     /// The compass's sensors give no readings.
     Fault,

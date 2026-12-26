@@ -18,7 +18,7 @@ pub type Mac = [u8; MAC_LEN];
 pub type At = i64;
 
 /// A member's position, as this device last received it.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub enum Position {
     Never,
     /// Received, but this device has no UTC to age it by.
@@ -27,7 +27,7 @@ pub enum Position {
     At(At),
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub struct MemberView {
     pub name: Name,
     pub mac: Mac,
@@ -42,7 +42,7 @@ pub struct MemberView {
     pub coordinates: Option<(i32, i32)>,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub struct GroupView {
     /// This device's id.
     pub own: u8,

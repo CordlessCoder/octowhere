@@ -54,7 +54,7 @@ use self::{
     cut::Cut,
     damage::{Showing, Shown},
     entry::{ClockSettled, CompassSettled},
-    overlay::{MembersFrom, TOAST_FOR, Toast},
+    overlay::{TOAST_FOR, Toast},
     resting::{Modal, ModalPage},
     routing::Route,
     surface::Surface,
@@ -271,8 +271,6 @@ pub struct Stage {
     /// What lies over the screen after the last step: the toast, and the colour of the unread arc.
     overlay: Option<alloc::boxed::Box<List>>,
     drawn_arc: Option<Color>,
-    /// What the member face's list was built from, kilobytes for the group, while it shows.
-    members_from: Option<alloc::boxed::Box<MembersFrom>>,
     /// The member the face shows selected, by its device.
     member: Option<[u8; 8]>,
     /// What of each message too tall to show whole has been read, line by line, which closing
@@ -391,7 +389,6 @@ impl Stage {
             held_toast: None,
             overlay: None,
             drawn_arc: None,
-            members_from: None,
             member: None,
             coverage: drawer::Coverage::default(),
             declination: None,

@@ -746,6 +746,19 @@ impl List {
         self.damage_backdrop(shown, font, damage);
     }
 
+    /// Puts `backdrop` behind the same items, and marks in `damage` what that changes.
+    pub fn change_backdrop(
+        &mut self,
+        backdrop: Backdrop,
+        font: &FontdueRenderer<'static, Color>,
+        damage: &mut Dirty,
+    ) {
+        self.backdrop = backdrop;
+        let shown = core::mem::replace(&mut self.shown, backdrop);
+        let clears = clears(&self.marks);
+        Backdrop::damage((shown, &clears), (backdrop, &clears), font, damage);
+    }
+
     /// Marks what the backdrop changes. It is on its own to keep its boxes off the stack while
     /// text is laid out.
     #[inline(never)]

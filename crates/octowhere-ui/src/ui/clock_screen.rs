@@ -109,7 +109,7 @@ const NO_ZONE: Glyph = [0b01110, 0b10001, 0b00110, 0b00000, 0b00100];
 /// curve. `bands` is the charging slices' frame in their build or loop, and `exposed` how far they
 /// show through the solid fill, from 0, covered, to 255.
 /// The time and date are centre content, so a page's entry and exit leave them whole.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub struct Accents {
     pub icon_rows: u8,
     pub label: u8,
@@ -446,11 +446,7 @@ pub fn view(
     let time = Reveal::of(accents.time, TIME_CELLS);
     let known = mode != Mode::NoData;
 
-    list.set_backdrop(Backdrop::Scatter(if known {
-        level(in_quad(accents.scatter) * unit(accents.breath))
-    } else {
-        0
-    }));
+    list.set_backdrop(backdrop(view, accents));
     list.push(Shape::Space(HOURS_INK));
     if let Some(hours) = hours {
         list.glyphs(&hours.reveal(time.part(0, 2)), font);
@@ -562,6 +558,15 @@ fn rail(hour: Option<i32>, open: i32, list: &mut List) {
         list.fill(across(RAIL_MARKER, hour), chrome::LIME);
         list.fill(across(RAIL_HOLE, hour), chrome::BLACK);
     }
+}
+
+/// The scatter behind `view`, which alone changes with the breath.
+pub fn backdrop(view: &ClockView, accents: Accents) -> Backdrop {
+    Backdrop::Scatter(if view.clock().utc.is_none() {
+        0
+    } else {
+        level(in_quad(accents.scatter) * unit(accents.breath))
+    })
 }
 
 /// Draws the scatter at `level`, clear of `clear`.

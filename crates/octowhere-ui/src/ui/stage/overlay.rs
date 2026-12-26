@@ -13,12 +13,12 @@ use crate::ui::{
     group::{
         Flow,
         layout::{Face, List, rect},
-        view::{GroupView, Name, Request},
+        view::Request,
     },
-    members::{self, Caller, NoHeading, Tap},
+    members::{self, NoHeading, Tap},
     motion::{self, notice},
     rest::Rest,
-    screens::{Gnss, Screen},
+    screens::Screen,
     second::{Effects, Page},
 };
 
@@ -40,47 +40,6 @@ pub(super) struct Toast {
     pub(super) event: events::Id,
     pub(super) since: Micros,
     pub(super) woke: Option<Prior>,
-}
-
-/// What the member face is built from besides the time, which its list's due time covers.
-#[derive(Default)]
-pub(super) struct MembersFrom {
-    group: Option<GroupView>,
-    gnss: Gnss,
-    heading: Option<u16>,
-    without: Option<NoHeading>,
-    radio: bool,
-    removed_by: Option<Name>,
-    caller: Option<Caller>,
-    selected: Option<[u8; 8]>,
-}
-
-impl MembersFrom {
-    /// Copies `context` in place, since the group is kilobytes.
-    fn keep(&mut self, context: &members::Context) {
-        self.group = context.group.copied();
-        self.gnss = *context.gnss;
-        self.heading = context.heading;
-        self.without = context.without;
-        self.radio = context.radio;
-        self.removed_by = context.removed_by;
-        self.caller = context.caller.cloned();
-        self.selected = context.selected;
-    }
-
-    fn context(&self, now: Micros) -> members::Context<'_> {
-        members::Context {
-            group: self.group.as_ref(),
-            gnss: &self.gnss,
-            heading: self.heading,
-            without: self.without,
-            radio: self.radio,
-            removed_by: self.removed_by,
-            caller: self.caller.as_ref(),
-            selected: self.selected,
-            now,
-        }
-    }
 }
 
 impl Stage {
@@ -397,34 +356,6 @@ impl Stage {
     #[inline(never)]
     pub(super) fn build_members(&mut self, list: &mut List, now: Micros) {
         self.member = members::build(&self.members_context(now), &self.renderer, list);
-        // The member the build chose draws the same face as the one it was asked for.
-        let mut from = self.members_from.take().unwrap_or_default();
-        from.keep(&self.members_context(now));
-        self.members_from = Some(from);
-    }
-
-    /// Whether the member face would be built as it was last time: from the same group, fix,
-    /// heading and selection, before any age it shows moves on.
-    pub(super) fn members_unchanged(&self, list: &List, now: Micros) -> bool {
-        let Some(from) = &self.members_from else {
-            return false;
-        };
-        list.due().is_none_or(|due| now < due) && from.context(now) == self.members_context(now)
-    }
-
-    /// Builds the member face it kept again, and checks it came out the same. The one kept may
-    /// be due sooner: news dated after the step it was built in counted as of that step.
-    #[cfg(debug_assertions)]
-    pub(super) fn check_kept_members(&self, kept: &List, now: Micros) {
-        let mut list = new_list();
-        let member = members::build(&self.members_context(now), &self.renderer, &mut list);
-        if let Some(due) = kept.due() {
-            list.changes_at(due);
-        }
-        debug_assert!(
-            kept.builds_as(&list) && member == self.member,
-            "the member face changed while what it is built from did not"
-        );
     }
 
     /// Puts the member face up with the member with `device` selected.

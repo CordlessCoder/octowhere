@@ -671,7 +671,7 @@ fn attitude(accel: Vec3, field: Vec3) -> Option<Attitude> {
 }
 
 /// What the compass screen draws, in whole units so the UI state keeps `Eq`.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub struct CompassView {
     /// Both sensors produced a sample.
@@ -689,7 +689,7 @@ pub struct CompassView {
 }
 
 /// A sensor the compass is made from.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub enum CompassSensor {
     /// The accelerometer and gyro, which every reading of the compass needs.

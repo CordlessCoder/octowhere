@@ -28,7 +28,7 @@ pub const RECORD_MAX_LEN: usize = RECORD_FIXED_LEN + NAME_LEN;
 const SLOTS: usize = IDS as usize;
 
 /// Up to [`NAME_LEN`] printable ASCII characters, case kept.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Name {
     len: u8,
     bytes: [u8; NAME_LEN],

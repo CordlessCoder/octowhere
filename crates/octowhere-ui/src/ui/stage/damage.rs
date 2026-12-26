@@ -1,6 +1,7 @@
 //! What a step shows, as lists, and the pixels it changed.
 
 use alloc::boxed::Box;
+use core::hash::BuildHasher as _;
 
 use super::{
     Stage,
@@ -15,6 +16,9 @@ use crate::ui::{
 pub(super) struct Shown {
     pub(super) surface: Surface,
     pub(super) list: Box<List>,
+    /// A hash of what the list was built from but the time, which its due time covers. `None` for
+    /// a surface built again every step.
+    from: Option<u64>,
 }
 
 /// What the display showed after a step: a surface, and what a slab or an opening brings over it.
@@ -61,9 +65,6 @@ impl Stage {
         // Lists are kilobytes, so there is a second only while two surfaces show.
         let shown = self.back.take();
         self.back = back.map(|surface| self.build(shown, surface, now));
-        if self.list(Surface::Face(Screen::Members)).is_none() {
-            self.members_from = None;
-        }
 
         let slab = crossing.map(|crossing| crossing.slab);
         match self.showing.replace(Showing { front, back, slab }) {
@@ -76,19 +77,78 @@ impl Stage {
         }
     }
 
-    /// Builds `surface` in the list of `shown`, and marks what differs from what that held.
+    /// Builds `surface` in the list of `shown`, and marks what differs from what that held. A list
+    /// that would come out the same is kept.
     fn build(&mut self, shown: Option<Shown>, surface: Surface, now: Micros) -> Shown {
-        let kept = shown.as_ref().map(|shown| shown.surface) == Some(surface);
-        let mut list = shown.map_or_else(new_list, |shown| shown.list);
-        if surface == Surface::Face(Screen::Members) && kept && self.members_unchanged(&list, now) {
-            #[cfg(debug_assertions)]
-            self.check_kept_members(&list, now);
-        } else {
-            list.clear();
-            self.view(surface, &mut list, now);
-            list.damage(&self.renderer, &mut self.changed);
+        let from = self.built_from(surface);
+        let mut list = match shown {
+            Some(mut shown)
+                if shown.surface == surface
+                    && from.is_some()
+                    && shown.from == from
+                    && shown.list.due().is_none_or(|due| now < due) =>
+            {
+                if surface == Surface::Face(Screen::Clock) {
+                    let backdrop =
+                        clock_screen::backdrop(&self.peripherals.clock, self.clock_accents);
+                    shown
+                        .list
+                        .change_backdrop(backdrop, &self.renderer, &mut self.changed);
+                }
+                #[cfg(debug_assertions)]
+                self.check_kept(&shown, now);
+                return shown;
+            }
+            Some(shown) => shown.list,
+            None => new_list(),
+        };
+        list.clear();
+        self.view(surface, &mut list, now);
+        list.damage(&self.renderer, &mut self.changed);
+        // Building the member face chooses the member it shows.
+        let from = self.built_from(surface);
+        Shown {
+            surface,
+            list,
+            from,
         }
-        Shown { surface, list }
+    }
+
+    /// A hash of all but the time that a surface which often stands still is built from.
+    fn built_from(&self, surface: Surface) -> Option<u64> {
+        let state = &self.peripherals;
+        let hasher = foldhash::fast::FixedState::with_seed(0);
+        match surface {
+            Surface::Face(Screen::Clock) => {
+                // The breath changes the backdrop alone.
+                let accents = clock_screen::Accents {
+                    breath: 0,
+                    ..self.clock_accents
+                };
+                Some(hasher.hash_one((&state.clock, state.battery, accents)))
+            }
+            Surface::Face(Screen::Compass) => Some(hasher.hash_one((&state.compass, self.accents))),
+            Surface::Face(Screen::Members) => Some(hasher.hash_one(self.members_context(0))),
+            Surface::Panel(_) => Some(hasher.hash_one(state)),
+            _ => None,
+        }
+    }
+
+    /// Builds the list it kept again, and checks it came out the same. The one kept may be due
+    /// sooner: news dated after the step it was built in counted as of that step.
+    #[cfg(debug_assertions)]
+    fn check_kept(&mut self, kept: &Shown, now: Micros) {
+        let mut list = new_list();
+        let member = self.member;
+        self.view(kept.surface, &mut list, now);
+        if let Some(due) = kept.list.due() {
+            list.changes_at(due);
+        }
+        debug_assert!(
+            kept.list.builds_as(&list) && member == self.member,
+            "{:?} changed while what it is built from did not",
+            kept.surface
+        );
     }
 
     /// Builds what `surface` shows into `list`, apart from its damage to keep each off the other's

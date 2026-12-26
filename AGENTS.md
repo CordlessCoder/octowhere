@@ -722,7 +722,10 @@ A crash restarts the board (owner, 2026-12-25). `firmware/src/recovery.rs` has t
 - Damage is `chrome::Dirty`, spans of columns per pair of rows at the panel's 2 × 2 write grain
   (`ui/dirty.rs`). `Stage::changed` holds what a step changed: on a settled screen,
   the items of its list that differ from the last step's, where they were and where they are;
-  while a slab crosses, those and the columns it moved over; elsewhere, the whole panel.
+  while a slab crosses, those and the columns it moved over; elsewhere, the whole panel. A face's
+  list, and the settings panel's, is kept until something it is built from changes: a reading a
+  view takes must be in its hash (`Stage::built_from`), which debug builds check by building the
+  list again.
 - Each framebuffer repaints the previous step's damage and its own, since it last held the frame
   before that, drawing through `chrome::Clip`. The flush sends only the step's own damage, since
   the panel already shows the step before. A buffer not yet drawn is drawn in full. The spans are

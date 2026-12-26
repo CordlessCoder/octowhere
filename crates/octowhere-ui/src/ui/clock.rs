@@ -4,7 +4,7 @@ use octowhere_tz::DATABASE;
 pub use octowhere_tz::{DateTime, Offset, ZoneId};
 
 /// The real-time clock's last reading.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
 pub struct ClockState {
     /// Seconds since 1970-01-01 UTC, or `None` when the clock could not be read.
     pub utc: Option<i64>,
@@ -16,7 +16,7 @@ pub struct ClockState {
 }
 
 /// How the zone the clocks show is chosen.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub enum ZoneMode {
     /// The zone GNSS last placed the device in.
@@ -27,7 +27,7 @@ pub enum ZoneMode {
 }
 
 /// The zone the clocks show.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
 pub struct ZoneState {
     pub mode: ZoneMode,
     /// `None` only in automatic mode before any fix has placed the device.
@@ -36,14 +36,14 @@ pub struct ZoneState {
 
 /// A zone's offset as it read the last time the clock was trusted, which the face keeps showing
 /// while the clock is stopped or unreadable.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub struct KnownOffset {
     pub zone: ZoneId,
     pub offset: Offset<'static>,
 }
 
 /// Everything the clock face shows.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
 pub struct ClockView {
     clock: ClockState,
     zone: ZoneState,
@@ -98,7 +98,7 @@ impl ClockView {
 }
 
 /// What the clocks read in a zone.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub struct LocalTime {
     pub time: DateTime,
     pub offset: Offset<'static>,

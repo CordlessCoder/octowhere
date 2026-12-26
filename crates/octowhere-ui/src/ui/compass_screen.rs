@@ -436,7 +436,7 @@ fn texture_place(area: Rectangle) -> bool {
 }
 
 /// What the screen shows, in the order that decides between them.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub enum Mode {
     NoData,
     /// Degrees, 0 to 359.
@@ -511,7 +511,7 @@ pub fn degrees(decidegrees: u16) -> u16 {
 /// How far each of the screen's accents has come in: how many rows of the icon's modules show
 /// (0 to 5), and the caption's reveal and the dial's sweep, each 0 to 255.
 /// The stage animates these, and the change of state running.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub struct Accents {
     pub icon_rows: u8,
     pub caption: u8,
@@ -547,7 +547,7 @@ const LINE_TYPE: u64 = 120_000;
 
 /// The part of a change between states that the slab and the state line show: the slab wiping
 /// to its new colour, and the old line untyping while the new one types in.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub struct Change {
     /// The state left, while the change runs.
     from: Option<Mode>,

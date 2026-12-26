@@ -152,7 +152,7 @@ pub struct Sound {
 }
 
 /// How loud the device's sounds are.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub enum Volume {
     Off,

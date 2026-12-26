@@ -45,7 +45,7 @@ impl Screen {
 pub const DEFAULT_BRIGHTNESS: u8 = 120;
 
 /// What the power controller reports about the battery and the supply.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub struct Battery {
     pub present: bool,
@@ -58,7 +58,7 @@ pub struct Battery {
 }
 
 /// What the GNSS receiver reports.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub struct Gnss {
     pub fix: bool,
@@ -74,7 +74,7 @@ pub struct Gnss {
 
 /// Whether the GNSS receiver answers, as the task that reads it finds: it resets a receiver that
 /// stops answering, at most once a minute, until it answers again.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub struct GnssHealth {
     /// The receiver stopped answering, and the task is resetting it.
@@ -87,7 +87,7 @@ pub struct GnssHealth {
 }
 
 /// What the DEVICE page says of the radio.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
 pub enum Radio {
     /// It did not answer at boot.
     #[default]
@@ -101,7 +101,7 @@ pub enum Radio {
 }
 
 /// The readings the screens show.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub struct PeripheralState {
     pub clock: ClockView,
     pub compass: CompassView,

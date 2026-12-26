@@ -3,7 +3,7 @@
 pub const SECONDS_PER_DAY: i64 = 86_400;
 
 /// A date and time of day, with no zone attached.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Ord, PartialOrd)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub struct DateTime {
     pub year: i32,
     /// 1 to 12.
