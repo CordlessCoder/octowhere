@@ -72,6 +72,8 @@ not start.
 - [ ] Sounds are clear and loud enough, with no click before or after. One starts close enough to
       its movement (about 130 ms after it, by the code).
 - [ ] Powering off shows its last pictures and ends its sound before the board goes off, up to 1.8 s.
+- [ ] Curves and slanted lines are smooth: the rings of the compass and the member face, and the
+      member face's grid as it turns. They now take square roots on the FPU, which no simulator runs.
 - [ ] In the dark, at a high brightness: the full-screen green, violet, orange and white, and waking
       at full level. Are they too bright?
 - [ ] A flood at every tap in the group's screens and messages. Is it too much?
@@ -110,6 +112,8 @@ Go back to `improvements` and flash both again after it.
 - [ ] A day's normal use of both boards with the normal build. Then open each log and look for
       `[CRASH]`: a restart here is the watchdog's false alarm, or a real fault.
 - [ ] The battery's warnings, around 20 % and 10 %.
+- [ ] `fontdue-target-bench` on this build and with fontdue at `1085b4bb`: whether the text's
+      gains in the model hold on a board. The fontdue project wants both logs.
 
 Two boards cannot show hidden nodes, busy channels or a call through a relay. The simulator covers
 those (`crates/octowhere-sim/tests/help.rs`). The signal's bandwidth needs an instrument, and so
