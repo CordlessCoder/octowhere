@@ -14,7 +14,7 @@ pub(crate) fn fei_hz<V: Sx127xVariant>(fei: i32, bandwidth_khz: f32) -> f64 {
 }
 
 pub(crate) fn fei_ppm(hz: f64, frf: u32) -> f64 {
-    hz * (10u32.pow(6) / frf) as f64
+    hz * 1e6 / f64::from(frf)
 }
 
 pub(crate) fn ocp_trim(imax: u8) -> u8 {
@@ -95,6 +95,11 @@ mod tests {
         let fei_hz = fei_hz::<Sx1276>(-4i32, 16f32);
         let fei_ppm = fei_ppm(fei_hz, 32u32);
         assert!((fei_ppm - -2097.152).abs() < 1e-3);
+    }
+
+    #[test]
+    fn fei_ppm_at_a_real_frequency() {
+        assert!((fei_ppm(869.48, 869_480_000) - 1.0).abs() < 1e-9);
     }
 
     #[test]
