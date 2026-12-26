@@ -19,8 +19,7 @@ use super::{
         },
         whereabouts,
     },
-    members,
-    power_off::{self, Prior},
+    members, power_off,
     screens::Gnss,
     second,
     slide::{Slide, Track},
@@ -120,49 +119,24 @@ enum Showing {
     Over,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Help {
     slide: Slide,
     asked: Option<(Asked, Micros)>,
-    /// The last touch, or when the page came fully into view, whichever is later.
-    since: Micros,
     called: bool,
-    prior: Prior,
 }
 
 impl Help {
-    /// Opens over a screen that showed as `prior`, fully in view from `shown`.
-    #[must_use]
-    pub fn new(shown: Micros, prior: Prior) -> Self {
-        Self {
-            slide: Slide::default(),
-            asked: None,
-            since: shown,
-            called: false,
-            prior,
-        }
-    }
-
-    #[must_use]
-    pub fn prior(&self) -> Prior {
-        self.prior
-    }
-
     /// Whether the page shows this device's open call, as of the last step.
     #[must_use]
     pub fn called(&self) -> bool {
         self.called
     }
 
-    /// Restarts the time left before the page closes itself.
-    pub fn touched(&mut self, now: Micros) {
-        self.since = self.since.max(now);
-    }
-
-    /// When the page closes itself.
+    /// How long the page stays untouched before it closes itself.
     #[must_use]
-    pub fn deadline(&self) -> Micros {
-        self.since + if self.called { CALLED_TIMEOUT } else { TIMEOUT }
+    pub fn timeout(&self) -> Micros {
+        if self.called { CALLED_TIMEOUT } else { TIMEOUT }
     }
 
     /// Goes back to the slide that calls, from the word that help is over.

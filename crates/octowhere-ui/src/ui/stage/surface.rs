@@ -75,7 +75,7 @@ impl Stage {
     /// What shows, or what a slab is leaving. A notice opening still shows what it came over
     /// until its colour covers it.
     pub(super) fn surface(&self) -> Surface {
-        if self.help.is_some() {
+        if self.help().is_some() {
             Surface::Help
         } else if self.drawer.is_some() && self.drawer_sheet.was_open() && !self.opens_over() {
             Surface::Drawer
@@ -86,7 +86,7 @@ impl Stage {
 
     /// The slab crossing the panel, if one is.
     pub(super) fn crossing(&self) -> Option<Crossing> {
-        if self.help.is_some() {
+        if self.help().is_some() {
             return None;
         }
         let from = self.surface();

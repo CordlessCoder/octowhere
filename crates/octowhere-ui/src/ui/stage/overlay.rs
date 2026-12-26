@@ -3,7 +3,7 @@
 
 use embedded_graphics::{prelude::Point, primitives::Rectangle};
 
-use super::{Stage, Update, cut::From, lists::Lists, routing::Route};
+use super::{Stage, Update, cut::From, lists::Lists, resting::Prior, routing::Route};
 use crate::chrome::{self, Color};
 use crate::ui::{
     drawer::{self, Child, Drawer},
@@ -16,7 +16,6 @@ use crate::ui::{
     },
     members::{self, Caller, NoHeading, Tap},
     motion::{self, notice},
-    power_off,
     rest::Rest,
     screens::{Gnss, Screen},
     second::{Effects, Page},
@@ -39,7 +38,7 @@ const TOAST_SEEN: Micros = 333_000;
 pub(super) struct Toast {
     pub(super) event: events::Id,
     pub(super) since: Micros,
-    pub(super) woke: Option<power_off::Prior>,
+    pub(super) woke: Option<Prior>,
 }
 
 /// What the member face is built from besides the time, which its list's due time covers.
@@ -103,31 +102,26 @@ impl Stage {
             return;
         }
         let calls = self.events.get(id).is_some_and(|event| event.calls());
-        let asked = match &self.power_off {
+        let asked = match self.power_off() {
             Some(power_off) if power_off.confirmed().is_some() => return,
             Some(_) if !calls => {
                 self.held_toast = Some(id);
                 return;
             }
-            Some(power_off) => Some(power_off.prior()),
+            Some(_) => self.modal.as_ref().map(|modal| modal.prior),
             None => None,
         };
         if self.drawer.is_some() && !self.writing() && !calls {
             return;
         }
-        if self.in_contact() || self.help.as_ref().is_some_and(|help| !help.called()) {
+        if self.in_contact() || self.help().is_some_and(|help| !help.called()) {
             self.held_toast = Some(id);
             return;
         }
         if asked.is_some() {
-            self.power_off = None;
-            self.forget_drawn();
+            self.close_modal();
         }
-        let woke = (self.rest != Rest::Awake).then_some(power_off::Prior {
-            rest: self.rest,
-            level: self.shown_level,
-            at: now,
-        });
+        let woke = (self.rest != Rest::Awake).then(|| self.prior(now));
         // A toast already up keeps the rest it woke the screen from.
         let asked = asked.filter(|prior| prior.rest != Rest::Awake);
         let woke = self.toast.and_then(|toast| toast.woke).or(asked).or(woke);
@@ -139,8 +133,8 @@ impl Stage {
             woke,
         });
         // The page the call came over stays long enough to answer from.
-        if let Some(help) = &mut self.help {
-            help.touched(now);
+        if let Some(modal) = &mut self.modal {
+            modal.touched(now);
         }
     }
 
@@ -245,7 +239,7 @@ impl Stage {
     /// Whether the toast is the compact one, clear of what a hand is busy with: the keys, the
     /// drawer's rows, or this device's own call for help.
     fn compact(&self) -> bool {
-        self.typing() || self.drawer.is_some() || self.help.is_some()
+        self.typing() || self.drawer.is_some() || self.help().is_some()
     }
 
     /// Where the toast shows: lower on the faces, or compact at the top.
@@ -505,12 +499,7 @@ impl Stage {
         match members::tap(&self.members_context(now), point) {
             Some(Tap::Select(device)) => self.member = Some(device),
             Some(Tap::Help) => {
-                let prior = power_off::Prior {
-                    rest: self.rest,
-                    level: self.shown_level,
-                    at: now,
-                };
-                self.open_help(prior, now, now);
+                self.open_help(self.prior(now), now, now);
             }
             Some(Tap::Members) => {
                 self.sheet.set(true);
@@ -535,11 +524,7 @@ impl Stage {
     /// The colour of the arc along the bottom, while there is one: orange while anyone calls for
     /// help or a removal waits for the user's decision, white while anything is unread.
     pub(super) fn arc(&self) -> Option<Color> {
-        if self.startup.is_some()
-            || self.power_off.is_some()
-            || self.help.is_some()
-            || self.drawer_covers()
-        {
+        if self.startup.is_some() || self.modal.is_some() || self.drawer_covers() {
             return None;
         }
         if self.caller.is_some() || self.events.undecided(self.own()) {
@@ -557,8 +542,8 @@ impl Stage {
     /// where that changed.
     pub(super) fn track_overlay(&mut self, now: Micros) {
         let covered = self.startup.is_some()
-            || self.power_off.is_some()
-            || self.help.as_ref().is_some_and(|help| !help.called())
+            || self.power_off().is_some()
+            || self.help().is_some_and(|help| !help.called())
             || (self.drawer_covers()
                 && !self.writing()
                 && !self.toast.is_some_and(|toast| self.stays(&toast)));

@@ -287,8 +287,7 @@ impl Stage {
         if core::mem::replace(&mut self.code_landed, comparing) != comparing
             && self.shows_code()
             && self.rest == Rest::Awake
-            && self.power_off.is_none()
-            && self.help.is_none()
+            && self.modal.is_none()
         {
             self.cut = Some(Cut::new(Kind::Code, now));
         }
@@ -300,11 +299,7 @@ impl Stage {
 
     /// Shows the tick for a pairing that has just ended well, where its result shows.
     pub(super) fn mark_paired(&mut self, now: Micros) {
-        if self.rest == Rest::Awake
-            && self.power_off.is_none()
-            && self.help.is_none()
-            && self.shows_paired()
-        {
+        if self.rest == Rest::Awake && self.modal.is_none() && self.shows_paired() {
             self.cut = Some(Cut::new(Kind::Paired, now));
         }
     }

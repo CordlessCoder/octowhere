@@ -34,7 +34,7 @@ use super::{
     help::Help,
     identity, members,
     pager::Pager,
-    power_off::{self, PowerOff},
+    power_off::PowerOff,
     rest::{self, Fade, Rest},
     scatter,
     screens::{self, Battery, Gnss, PeripheralState, Radio, Screen},
@@ -55,6 +55,7 @@ use self::{
     entry::{ClockSettled, CompassSettled},
     lists::Lists,
     overlay::{MembersFrom, TOAST_FOR, Toast},
+    resting::{Modal, ModalPage},
     routing::Route,
     surface::Crossing,
 };
@@ -276,14 +277,12 @@ pub struct Stage {
     /// The battery the always-on face shows, taken again only when it redraws for a minute, and
     /// the stage's minute when it was, for a face whose time stands still.
     shown_battery: (Option<Battery>, Micros),
-    /// The page the power key's long press opens, over whatever showed then, and what it drew at
-    /// the last step.
-    help: Option<Help>,
+    /// What the power key opened over whatever showed then.
+    modal: Option<Modal>,
+    /// What the help page drew at the last step.
     help_list: Lists,
     /// Who calls for help, while a call is open: the newest caller, or this device.
     caller: Option<members::Caller>,
-    /// The power-off confirmation, over whatever showed when the key opened it.
-    power_off: Option<PowerOff>,
     /// [`Update::power_off`] has gone out.
     powered_off: bool,
     /// Where the pixel shift has the picture, and the stage's minute at the last step and the
@@ -422,10 +421,9 @@ impl Stage {
             drawn_always_on: None,
             roused: None,
             shown_battery: (None, 0),
-            help: None,
+            modal: None,
             help_list: Lists::default(),
             caller: None,
-            power_off: None,
             powered_off: false,
             shift: Shift::default(),
             minute: 0,
@@ -590,13 +588,7 @@ impl Stage {
             Rest::Darkening { since } => Some(since + rest::OFF_FADE),
             _ => None,
         };
-        let power_off = self
-            .power_off
-            .as_ref()
-            .and_then(|power_off| match power_off.confirmed() {
-                Some(confirmed) => (!self.powered_off).then_some(confirmed + power_off::SHUT),
-                None => power_off.deadline(),
-            });
+        let modal = self.modal.as_ref().filter(|_| !self.powered_off);
         let silent_lift = self.raw_touch[0].map(|_| self.touched_at + SILENT_LIFT);
         let page = self.page.as_ref().and_then(|(page, _)| page.next_change());
         let radio = self.radio_due.filter(|_| self.page.is_some());
@@ -605,7 +597,6 @@ impl Stage {
             .toast
             .filter(|toast| !self.stays(toast))
             .map(|toast| toast.since + TOAST_FOR);
-        let help = self.help.as_ref().map(Help::deadline);
         let help_shows = self.help_list.due();
         let drawer = self
             .drawer_list
@@ -619,8 +610,7 @@ impl Stage {
             self.breathing.then_some(self.breath_due),
             self.startup_due,
             rest,
-            power_off,
-            help,
+            modal.map(Modal::due),
             help_shows,
             self.gesture.lift_due(),
             silent_lift,
@@ -640,7 +630,10 @@ impl Stage {
     /// The page the power key's long press opens, while it shows.
     #[must_use]
     pub fn help(&self) -> Option<&Help> {
-        self.help.as_ref()
+        match &self.modal.as_ref()?.page {
+            ModalPage::Help(help) => Some(help),
+            ModalPage::PowerOff(_) => None,
+        }
     }
 
     /// The text that page showed at the last step, for tests and tools to read.
@@ -651,7 +644,10 @@ impl Stage {
     /// The power-off confirmation, while it shows.
     #[must_use]
     pub fn power_off(&self) -> Option<&PowerOff> {
-        self.power_off.as_ref()
+        match &self.modal.as_ref()?.page {
+            ModalPage::PowerOff(power_off) => Some(power_off),
+            ModalPage::Help(_) => None,
+        }
     }
 
     /// Where the screen is on its way to rest.
@@ -990,13 +986,8 @@ impl Stage {
         if let Some(key) = boot_key {
             self.press_boot(key);
         }
-        if self.power_off.is_some() {
-            self.step_power_off(now, touch, &mut update);
-            self.drawer.iter_mut().for_each(Drawer::pause_reading);
-            return update;
-        }
-        if self.help.is_some() {
-            self.step_help(now, touch, &mut update);
+        if self.modal.is_some() {
+            self.step_modal(now, touch, &mut update);
             self.drawer.iter_mut().for_each(Drawer::pause_reading);
             return update;
         }
@@ -1068,7 +1059,7 @@ impl Stage {
             }
             let foreground = self.rest == Rest::Awake
                 && self.drawer_sheet.is_open()
-                && self.power_off.is_none()
+                && self.modal.is_none()
                 && self.startup.is_none();
             if let Some(id) = drawer.read(&mail, &mut self.coverage, foreground, now) {
                 if update.mesh.is_none() {
@@ -1231,7 +1222,7 @@ impl Stage {
                 .expect("drawing the start-up failed");
             return;
         }
-        if let Some(power_off) = &self.power_off {
+        if let Some(power_off) = self.power_off() {
             screens::clear(target).expect("clearing the panel failed");
             power_off
                 .draw(&self.renderer, target)

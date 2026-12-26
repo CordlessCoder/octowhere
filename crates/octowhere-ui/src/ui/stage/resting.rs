@@ -19,7 +19,57 @@ use crate::ui::{
 /// Covering again after lifting took about 350 ms.
 pub(super) const COVER_REARM: Micros = 260_000;
 
+/// How the screen showed before the power key or a notice woke it, to go back to.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Prior {
+    pub(super) rest: Rest,
+    /// The display's level then.
+    level: u8,
+    /// When that was, so that a dim or darkening resumes with the time it had left.
+    at: Micros,
+}
+
+/// What the power key opens over everything else. It takes every touch until it closes.
+pub(super) struct Modal {
+    pub(super) page: ModalPage,
+    /// The last touch, or when it came fully into view, whichever is later.
+    since: Micros,
+    pub(super) prior: Prior,
+}
+
+pub(super) enum ModalPage {
+    Help(Help),
+    PowerOff(PowerOff),
+}
+
+impl Modal {
+    /// Restarts the time left before it closes itself.
+    pub(super) fn touched(&mut self, now: Micros) {
+        self.since = self.since.max(now);
+    }
+
+    /// When it closes itself, or the board powers off once that is confirmed.
+    pub(super) fn due(&self) -> Micros {
+        match &self.page {
+            ModalPage::Help(help) => self.since + help.timeout(),
+            ModalPage::PowerOff(power_off) => match power_off.confirmed() {
+                Some(confirmed) => confirmed + power_off::SHUT,
+                None => self.since + power_off::TIMEOUT,
+            },
+        }
+    }
+}
+
 impl Stage {
+    /// How the screen shows now.
+    pub(super) fn prior(&self, now: Micros) -> Prior {
+        Prior {
+            rest: self.rest,
+            level: self.shown_level,
+            at: now,
+        }
+    }
+
     /// Whether `touch` is a hand newly covering the screen, rather than one still held there.
     pub(super) fn new_cover(&mut self, touch: Touch, now: Micros) -> bool {
         let fresh = self
@@ -41,8 +91,7 @@ impl Stage {
     /// page and the power-off confirmation; a long one wakes the screen onto the help page.
     pub(super) fn press(&mut self, key: Key, now: Micros, update: &mut Update) {
         if self
-            .power_off
-            .as_ref()
+            .power_off()
             .is_some_and(|power_off| power_off.confirmed().is_some())
         {
             return;
@@ -51,32 +100,24 @@ impl Stage {
         if let Some((Page::Group(flow), _)) = &mut self.page {
             flow.interrupt(&self.mesh, &mut update.mesh);
         }
-        let (prior, prior_level) = (self.rest, self.shown_level);
-        let resting = prior != Rest::Awake;
+        let prior = self.prior(now);
+        let resting = prior.rest != Rest::Awake;
         if resting {
             self.wake(now, update);
         }
         match key {
             Key::Short => {
-                let help = self.help.take().is_some();
-                let covered = self.power_off.take().is_some() || help;
+                let covered = self.modal.is_some();
                 if covered {
-                    self.help_list = Lists::default();
-                    self.cut = None;
-                    self.forget_drawn();
+                    self.close_modal();
                 }
                 if !resting {
                     let showed = (!covered).then(|| self.surface());
                     self.sleep(showed, now, update);
                 }
             }
-            Key::Long if self.power_off.is_none() && self.help.is_none() => {
+            Key::Long if self.modal.is_none() => {
                 self.drop_drag(now);
-                let prior = power_off::Prior {
-                    rest: prior,
-                    level: prior_level,
-                    at: now,
-                };
                 let shown = match prior.rest {
                     Rest::AlwaysOn | Rest::Off => self.entry_from,
                     Rest::Dimmed { .. } | Rest::Darkening { .. } => now + rest::UNDIM_FADE,
@@ -85,7 +126,11 @@ impl Stage {
                 self.open_help(prior, shown, now);
             }
             Key::Long => {
-                if let Some(help) = &mut self.help {
+                if let Some(Modal {
+                    page: ModalPage::Help(help),
+                    ..
+                }) = &mut self.modal
+                {
                     help.again();
                 }
             }
@@ -200,44 +245,61 @@ impl Stage {
     }
 
     /// Opens the help page over a screen that showed as `prior`, in view from `shown`.
-    pub(super) fn open_help(&mut self, prior: power_off::Prior, shown: Micros, now: Micros) {
+    pub(super) fn open_help(&mut self, prior: Prior, shown: Micros, now: Micros) {
         self.cut = None;
         self.hold_toast();
-        self.help = Some(Help::new(shown, prior));
+        self.modal = Some(Modal {
+            page: ModalPage::Help(Help::default()),
+            since: shown,
+            prior,
+        });
         self.build_help(now);
         self.changed.make_full();
     }
 
     /// Builds what the help page shows, and damages what of it changed.
     fn build_help(&mut self, now: Micros) {
-        let Some(help) = &self.help else {
+        let mut list = self.help_list.blank();
+        let Some(help) = self.help() else {
             return;
         };
-        let mut list = self.help_list.blank();
         help.view(&mut list, &self.help_context(now));
         self.help_list.show(Some(list));
         self.help_list.damage(&self.renderer, &mut self.changed);
     }
 
-    /// Steps the help page, which takes every touch while it shows and holds the timeout.
-    pub(super) fn step_help(&mut self, now: Micros, touch: Option<Touch>, update: &mut Update) {
+    /// Steps what the power key opened, which holds the timeout.
+    pub(super) fn step_modal(&mut self, now: Micros, touch: Option<Touch>, update: &mut Update) {
         self.restart(now);
         if self.raw_touch[0].is_none() {
             self.swallowed = false;
         }
         let event = self.gesture(touch, now);
         let cover = touch.is_some_and(|touch| self.new_cover(touch, now));
+        if self.raw_touch[0].is_some()
+            && let Some(modal) = &mut self.modal
+        {
+            modal.touched(now);
+        }
+        if self.help().is_some() {
+            self.step_help(event, cover, now, update);
+        } else {
+            self.step_power_off(event, cover, now, update);
+        }
+    }
+
+    fn step_help(&mut self, event: GestureEvent, cover: bool, now: Micros, update: &mut Update) {
         if matches!(event, GestureEvent::Down(_)) {
             self.end_cut();
         }
-        if self.help.as_ref().is_some_and(Help::called) {
+        if self.help().is_some_and(Help::called) {
             self.step_toast(&event, now, update);
         } else if matches!(event, GestureEvent::Down(_)) {
             self.on_toast = false;
         }
         if self.toast_tapped(&event, now) {
-            // The drawer opens at the event in place of the page.
-            self.help = None;
+            // The drawer opens at the event in place of the page, by a cut of its own.
+            self.modal = None;
             self.help_list = Lists::default();
             self.forget_drawn();
             self.build_drawer(now);
@@ -251,27 +313,24 @@ impl Stage {
         } else {
             event
         };
-        let Some(mut help) = self.help.take() else {
+        let Some(mut modal) = self.modal.take() else {
             return;
         };
-        if self.raw_touch[0].is_some() {
-            help.touched(now);
-        }
+        let ModalPage::Help(help) = &mut modal.page else {
+            return;
+        };
         let context = self.help_context(now);
         let slides = help.step(&context);
-        let answer = if cover || now >= help.deadline() {
+        let answer = if cover || now >= modal.since + help.timeout() {
             Answer::Cancel
         } else {
             help.handle(&event, &context)
         };
         self.fading |= slides;
-        let prior = help.prior();
         let mut effects = Effects::default();
         match answer {
             Answer::Cancel => {
-                self.close_help();
-                self.rest_again(prior, now, update);
-                self.step_always_on(now);
+                self.cancel_modal(modal.prior, now, update);
                 // What happened while the page showed, which wakes the screen again.
                 if let Some(id) = self.held_toast.take() {
                     self.announce(id, now, update);
@@ -282,8 +341,12 @@ impl Stage {
             }
             Answer::PowerOff => {
                 self.hold_toast();
-                self.close_help();
-                self.power_off = Some(PowerOff::new(now, prior));
+                self.close_modal();
+                self.modal = Some(Modal {
+                    page: ModalPage::PowerOff(PowerOff::default()),
+                    since: now,
+                    prior: modal.prior,
+                });
                 self.step_fade(now, update);
                 return;
             }
@@ -298,7 +361,7 @@ impl Stage {
             }
             Answer::Stay => {}
         }
-        self.help = Some(help);
+        self.modal = Some(modal);
         self.breathing = true;
         self.flood_from(&effects, now);
         self.apply(effects, update);
@@ -308,25 +371,30 @@ impl Stage {
         self.step_fade(now, update);
     }
 
-    /// Takes the help page away from over whatever it showed over.
-    pub(super) fn close_help(&mut self) {
-        self.help = None;
+    /// Takes what the power key opened away from over whatever it showed over.
+    pub(super) fn close_modal(&mut self) {
+        self.modal = None;
         self.help_list = Lists::default();
         self.cut = None;
         self.forget_drawn();
     }
 
-    /// Steps the power-off confirmation, which takes every touch while it shows and holds the
-    /// timeout.
-    pub(super) fn step_power_off(
+    /// Closes what the power key opened, and rests the screen again as it was.
+    fn cancel_modal(&mut self, prior: Prior, now: Micros, update: &mut Update) {
+        self.close_modal();
+        self.rest_again(prior, now, update);
+        self.step_always_on(now);
+    }
+
+    fn step_power_off(
         &mut self,
+        event: GestureEvent,
+        cover: bool,
         now: Micros,
-        touch: Option<Touch>,
         update: &mut Update,
     ) {
-        self.restart(now);
         // After the answer, so that a cancel turns a fade back before it moves on.
-        self.answer_power_off(now, touch, update);
+        self.answer_power_off(event, cover, now, update);
         if !self.in_contact()
             && let Some(id) = self.held_toast.take()
         {
@@ -337,21 +405,25 @@ impl Stage {
         self.step_fade(now, update);
     }
 
-    fn answer_power_off(&mut self, now: Micros, touch: Option<Touch>, update: &mut Update) {
-        if self.raw_touch[0].is_none() {
-            self.swallowed = false;
-        }
-        let event = self.gesture(touch, now);
-        let cover = touch.is_some_and(|touch| self.new_cover(touch, now));
-        let powered_off = self.powered_off;
-        let Some(power_off) = &mut self.power_off else {
+    fn answer_power_off(
+        &mut self,
+        event: GestureEvent,
+        cover: bool,
+        now: Micros,
+        update: &mut Update,
+    ) {
+        let Some(modal) = &mut self.modal else {
             return;
         };
-        if let Some(confirmed) = power_off.confirmed() {
-            if powered_off {
+        let (prior, due) = (modal.prior, now >= modal.due());
+        let ModalPage::PowerOff(power_off) = &mut modal.page else {
+            return;
+        };
+        if power_off.confirmed().is_some() {
+            if self.powered_off {
                 return;
             }
-            if now >= confirmed + power_off::SHUT {
+            if due {
                 self.powered_off = true;
                 update.power_off = true;
                 update.brightness = Some(0);
@@ -364,25 +436,18 @@ impl Stage {
             }
             return;
         }
-        if self.raw_touch[0].is_some() {
-            power_off.touched(now);
-        }
         let before = power_off.clone();
-        let answer = if cover || power_off.deadline().is_some_and(|deadline| now >= deadline) {
+        let answer = if cover || due {
             power_off::Answer::Cancel
         } else {
             power_off.handle(&event, now)
         };
         let changed = *power_off != before;
-        let prior = power_off.prior();
         match answer {
             power_off::Answer::Stay if changed => self.changed.add(power_off::SLIDER),
             power_off::Answer::Stay => {}
             power_off::Answer::Cancel => {
-                self.power_off = None;
-                self.forget_drawn();
-                self.rest_again(prior, now, update);
-                self.step_always_on(now);
+                self.cancel_modal(prior, now, update);
             }
             power_off::Answer::Confirm => {
                 self.fade = None;
@@ -395,7 +460,7 @@ impl Stage {
 
     /// Puts the screen back the way it showed before the power key woke it. A dim or darkening
     /// comes back at the level it had reached and carries on with the time it had left.
-    pub(super) fn rest_again(&mut self, prior: power_off::Prior, now: Micros, update: &mut Update) {
+    pub(super) fn rest_again(&mut self, prior: Prior, now: Micros, update: &mut Update) {
         let to = match prior.rest {
             Rest::Awake => return,
             Rest::AlwaysOn | Rest::Off => return self.sleep(None, now, update),

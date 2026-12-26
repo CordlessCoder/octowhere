@@ -41,7 +41,7 @@ impl Stage {
         // A call for help ends a power-off not yet confirmed, and nothing else rings over one.
         let calls = self.events.get(id).is_some_and(|event| event.calls());
         let off = |power_off: &PowerOff| !calls || power_off.confirmed().is_some();
-        if self.startup.is_some() || self.power_off.as_ref().is_some_and(off) {
+        if self.startup.is_some() || self.power_off().is_some_and(off) {
             return;
         }
         let cue = match self.events.get(id).map(|event| event.kind) {

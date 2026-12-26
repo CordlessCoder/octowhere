@@ -12,7 +12,6 @@ use super::{
     group::layout::{Align, Face, Text},
     icon::Glyph,
     motion::{self, shut},
-    rest::Rest,
     second::{self, Rail, Slide},
     smooth,
 };
@@ -53,16 +52,6 @@ const CLEAR: [Rectangle; 9] = [
     Rectangle::new(Point::new(155, 395), Size::new(156, 20)),
 ];
 
-/// How the screen showed when the key opened the confirmation, to go back to on a cancel.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Prior {
-    pub rest: Rest,
-    /// The display's level then.
-    pub level: u8,
-    /// When the key opened it, so that a dim or darkening resumes with the time it had left.
-    pub at: Micros,
-}
-
 /// What a step of the confirmation decided.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Answer {
@@ -71,28 +60,14 @@ pub enum Answer {
     Confirm,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct PowerOff {
     slide: Slide,
-    /// The last touch, or when the confirmation came fully into view, whichever is later.
-    since: Micros,
     /// When the slide confirmed it, and the step of its shutting drawn.
     confirmed: Option<(Micros, u32)>,
-    prior: Prior,
 }
 
 impl PowerOff {
-    /// Opens over a screen that showed as `prior`, fully in view from `shown`.
-    #[must_use]
-    pub fn new(shown: Micros, prior: Prior) -> Self {
-        Self {
-            slide: Slide::default(),
-            since: shown,
-            confirmed: None,
-            prior,
-        }
-    }
-
     /// Handles a gesture. Once confirmed, nothing more is taken.
     pub fn handle(&mut self, event: &GestureEvent, now: Micros) -> Answer {
         if self.confirmed.is_some() {
@@ -109,17 +84,6 @@ impl PowerOff {
         }
     }
 
-    /// Restarts the time left before the confirmation cancels itself.
-    pub fn touched(&mut self, now: Micros) {
-        self.since = self.since.max(now);
-    }
-
-    /// When the confirmation cancels itself, while it has not been confirmed.
-    #[must_use]
-    pub fn deadline(&self) -> Option<Micros> {
-        self.confirmed.is_none().then_some(self.since + TIMEOUT)
-    }
-
     /// When the slide confirmed it.
     #[must_use]
     pub fn confirmed(&self) -> Option<Micros> {
@@ -133,11 +97,6 @@ impl PowerOff {
         };
         let is = motion::steps(*at, now);
         core::mem::replace(step, is) != is
-    }
-
-    #[must_use]
-    pub fn prior(&self) -> Prior {
-        self.prior
     }
 
     pub fn draw<D: CoverageTarget<Color = Color>>(
@@ -226,14 +185,7 @@ mod tests {
 
     #[test]
     fn the_backdrop_keeps_clear_of_all_but_the_rules() {
-        let page = PowerOff::new(
-            0,
-            Prior {
-                rest: Rest::Awake,
-                level: u8::MAX,
-                at: 0,
-            },
-        );
+        let page = PowerOff::default();
         let font = FontdueRenderer::new(FontdueRendererCtx::new_rc(), 20, chrome::WHITE, FONTS);
         let mut fb = FB::boxed();
         page.draw_page(&font, &mut *fb).unwrap();
