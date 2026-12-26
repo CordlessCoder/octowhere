@@ -66,7 +66,15 @@ pub(super) fn new_list() -> alloc::boxed::Box<List> {
 }
 
 impl Stage {
-    /// Tells the user of event `id`: a toast over whatever shows, which wakes a resting screen.
+    /// Tells the user of the event a reading made, if it made one, by ear and by a toast.
+    pub(super) fn tell(&mut self, event: Option<events::Id>, now: Micros, update: &mut Update) {
+        if let Some(id) = event {
+            self.ring_event(id, now, update);
+            self.announce(id, now, update);
+        }
+    }
+
+    /// Shows event `id`: a toast over whatever shows, which wakes a resting screen.
     /// A finger already down keeps the screen as it is until it lifts, and the slide that calls
     /// for help and the page that powers off keep it until they close. Nothing shows during the
     /// start-up or the power-off, or over the drawer, whose list shows the event itself, unless a message is

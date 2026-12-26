@@ -953,22 +953,17 @@ impl Stage {
             self.peripherals.gnss = sensors.gnss;
             self.declination = members::declination(&sensors.gnss, &self.peripherals.clock.clock());
             full |= self.screen == Screen::Clock;
-            if let Some(id) = self.events.battery(sensors.battery, now) {
-                self.ring_event(id, now, &mut update);
-                self.announce(id, now, &mut update);
-            }
-            if let Some(id) = self.events.gnss(&sensors.gnss.health, now) {
-                self.ring_event(id, now, &mut update);
-                self.announce(id, now, &mut update);
-            }
+            let battery = self.events.battery(sensors.battery, now);
+            self.tell(battery, now, &mut update);
+            let gnss = self.events.gnss(&sensors.gnss.health, now);
+            self.tell(gnss, now, &mut update);
         }
         if self.startup.is_none()
             && self.cut.is_none()
             && let Some(crash) = self.crash.take()
-            && let Some(id) = self.events.restarted(crash, now)
         {
-            self.ring_event(id, now, &mut update);
-            self.announce(id, now, &mut update);
+            let restarted = self.events.restarted(crash, now);
+            self.tell(restarted, now, &mut update);
         }
         let messages_changed = core::mem::take(&mut self.messages_changed);
         if messages_changed && let Some(messages) = self.messages.as_deref() {
@@ -985,29 +980,16 @@ impl Stage {
                 }
             });
         }
-        if messages_changed
-            && let Some(messages) = self.messages.as_deref()
-            && let Some(id) = self.events.messages(
-                messages,
-                self.mesh.group.as_ref().map(|group| group.own),
-                now,
-            )
-        {
-            self.ring_event(id, now, &mut update);
-            self.announce(id, now, &mut update);
+        if messages_changed && let Some(messages) = self.messages.as_deref() {
+            let own = self.mesh.group.as_ref().map(|group| group.own);
+            let message = self.events.messages(messages, own, now);
+            self.tell(message, now, &mut update);
         }
-        if let Some(id) = self.events.removals(
-            &self.mesh.removals,
-            self.mesh.group.as_ref().map(|group| group.own),
-            now,
-        ) {
-            self.ring_event(id, now, &mut update);
-            self.announce(id, now, &mut update);
-        }
-        if let Some(id) = self.events.members(&self.mesh, now) {
-            self.ring_event(id, now, &mut update);
-            self.announce(id, now, &mut update);
-        }
+        let own = self.mesh.group.as_ref().map(|group| group.own);
+        let removal = self.events.removals(&self.mesh.removals, own, now);
+        self.tell(removal, now, &mut update);
+        let member = self.events.members(&self.mesh, now);
+        self.tell(member, now, &mut update);
         self.ring_pairing(now, &mut update);
 
         // A finger that has gone quiet stands in for the lift report the controller never sent.
