@@ -160,7 +160,7 @@ impl PowerOff {
     ) -> Result<(), D::Error> {
         second::draw_heading("POWER OFF", "SYSTEM / POWER", font, target)?;
         second::ICON.draw(&POWER, chrome::ORANGE, 5, target)?;
-        second::draw_button("CANCEL", second::BUTTON, false, font, target)?;
+        second::draw_button("CANCEL", second::BUTTON, font, target)?;
         Text::new("SLIDE TO POWER OFF", Face::Mono, 14, chrome::ORANGE)
             .at(91, 164)
             .align(Align::Left)

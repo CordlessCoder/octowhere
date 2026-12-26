@@ -578,7 +578,10 @@ impl Picker {
                     .draw(font, target)?;
             }
         }
-        second::draw_button("AUTO", AUTO, true, font, target)?;
+        target.fill_solid(&AUTO, chrome::WHITE)?;
+        second::button_label("AUTO", AUTO, chrome::BLACK)
+            .on(chrome::WHITE)
+            .draw(font, target)?;
         second::draw_footer("DRAG OFFSET / TAP FOR ZONES", accents, font, target)
     }
 

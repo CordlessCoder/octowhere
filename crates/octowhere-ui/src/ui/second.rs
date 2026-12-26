@@ -240,7 +240,7 @@ pub fn draw_cap_around_icon<D: CoverageTarget<Color = Color>>(
     target: &mut D,
 ) -> Result<(), D::Error> {
     draw_heading("SETTINGS", section, font, target)?;
-    draw_button(button, BUTTON, false, font, target)
+    draw_button(button, BUTTON, font, target)
 }
 
 /// The title, the section under it and the cap's rules.
@@ -284,27 +284,20 @@ pub fn draw_footer<D: CoverageTarget<Color = Color>>(
     )
 }
 
-/// A box with a label: outlined for navigation, filled for AUTO.
+/// The outlined box that leads somewhere else.
 pub fn draw_button<D: CoverageTarget<Color = Color>>(
     label: &str,
     bounds: Rectangle,
-    filled: bool,
     font: &FontdueRenderer<'static, Color>,
     target: &mut D,
 ) -> Result<(), D::Error> {
-    target.fill_solid(&bounds, if filled { chrome::WHITE } else { chrome::GRAY })?;
-    let (inside, color) = if filled {
-        (chrome::WHITE, chrome::BLACK)
-    } else {
-        target.fill_solid(&bounds.offset(-2), chrome::BLACK)?;
-        (chrome::BLACK, chrome::WHITE)
-    };
-    button_label(label, bounds, color)
-        .on(inside)
-        .draw(font, target)
+    target.fill_solid(&bounds, chrome::GRAY)?;
+    target.fill_solid(&bounds.offset(-2), chrome::BLACK)?;
+    button_label(label, bounds, chrome::WHITE).draw(font, target)
 }
 
-fn button_label(label: &str, bounds: Rectangle, color: Color) -> Text {
+/// A button's word, in the middle of its box.
+pub fn button_label(label: &str, bounds: Rectangle, color: Color) -> Text {
     let middle = bounds.top_left + bounds.size / 2;
     Text::new(label, Face::Bold, 16, color)
         .at(middle.x, middle.y)
@@ -323,8 +316,8 @@ fn draw_action_button<D: CoverageTarget<Color = Color>>(
     button_label(label, bounds, color).draw(font, target)
 }
 
-/// The former editor field, retained for the orange clear confirmation.
-pub fn draw_field<D: CoverageTarget<Color = Color>>(target: &mut D) -> Result<(), D::Error> {
+/// The rules above and below CLEAR's slide, and the brackets at its corners.
+fn draw_field<D: CoverageTarget<Color = Color>>(target: &mut D) -> Result<(), D::Error> {
     let field = &mut OnBackground::new(&mut *target, chrome::BLACK);
     for rows in [198..202, 314..318] {
         let reach = 233.0 + super::shift::REACH as f32;
