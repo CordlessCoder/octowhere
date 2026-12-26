@@ -118,6 +118,7 @@ impl Sim {
             radio: Radio {
                 channel: (0, 0),
                 mode: Mode::Sleep,
+                fail_starts: 0,
                 received: None,
                 waker: None,
             },
@@ -289,6 +290,7 @@ impl Sim {
         state.radio = Radio {
             channel: (0, 0),
             mode: Mode::Sleep,
+            fail_starts: 0,
             received: None,
             waker: None,
         };
@@ -315,6 +317,11 @@ impl Sim {
                 self.link(from, to, Some(link));
             }
         }
+    }
+
+    /// Makes `node`'s radio fail its next `count` receive starts.
+    pub fn fail_starts(&self, node: usize, count: u32) {
+        self.world.nodes.borrow_mut()[node].radio.fail_starts = count;
     }
 
     /// Makes `node`'s writes fail, or succeed again.

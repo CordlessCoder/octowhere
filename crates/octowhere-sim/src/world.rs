@@ -57,6 +57,8 @@ pub enum Mode {
 }
 
 pub struct Radio {
+    /// How many more receive starts fail.
+    pub fail_starts: u32,
     /// The frequency and sync word: only a packet sent with both is heard.
     pub channel: (u32, u8),
     pub mode: Mode,

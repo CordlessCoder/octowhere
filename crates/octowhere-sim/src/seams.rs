@@ -114,6 +114,10 @@ impl Radio for SimRadio {
         let mut nodes = self.world.nodes.borrow_mut();
         let radio = &mut nodes[self.node].radio;
         if !matches!(radio.mode, Mode::Receiving(_)) {
+            if radio.fail_starts > 0 {
+                radio.fail_starts -= 1;
+                return false;
+            }
             radio.mode = Mode::Receiving(now);
         }
         true

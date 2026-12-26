@@ -295,6 +295,22 @@ fn a_restart_during_a_removal_still_switches() {
 
 /// A device in no group joins one of two through pairing, and the member that did not pair
 /// learns of it over the mesh.
+/// A device adding another sends nothing while it searches, so only its next pass can start a
+/// receiver that failed to.
+#[test]
+fn a_device_is_found_after_a_receive_start_fails() {
+    let mut sim = Sim::new(3);
+    for node in 0..2 {
+        sim.add(alone(node), Config::default());
+    }
+    sim.link_all(Link::default());
+    sim.run_for(5);
+    sim.command(0, Command::Add);
+    sim.fail_starts(0, 1);
+    sim.command(1, Command::Join);
+    assert!(sim.run_while_not(20, |sim| sim.count(0, "[PAIR] found 0") >= 1));
+}
+
 #[test]
 fn a_device_joins_through_pairing() {
     let mut sim = pair(9);

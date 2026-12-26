@@ -1868,7 +1868,6 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
         };
         let mut frame = [0u8; MAX_FRAME];
         let mut shown = None;
-        let mut listening = false;
         let mut saving: Option<(i64, u32)> = None;
         loop {
             let now = self.time.now();
@@ -1880,7 +1879,6 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
                     len,
                     sent.is_some_and(|done| done)
                 );
-                listening = false;
                 continue;
             }
             let phase = pairing.phase();
@@ -1939,11 +1937,8 @@ impl<R: Radio, T: Time, G: Random, D: Device, S: GroupStore, A: Allocator + Clon
                 pairing.stored(false, now);
                 continue;
             }
-            if !listening {
-                if !self.radio.start_receiving().await {
-                    warn!("[PAIR] receive start failed");
-                }
-                listening = true;
+            if !self.radio.start_receiving().await {
+                warn!("[PAIR] receive start failed");
             }
             let wake = pairing.wake_at().min(now + PAIR_LISTEN_US);
             let store = &self.store;
