@@ -1060,7 +1060,7 @@ impl NmeaParser {
 
     /// Feeds one byte from the receiver's NMEA stream into the parser.
     pub fn push(&mut self, byte: u8) -> Result<Option<NmeaUpdate>, &'static str> {
-        let raw = self.raw.push(byte).map(NmeaUpdate::Raw);
+        let raw = self.raw.push(byte);
         let pair_update = self.pair_ack.push(byte).map(|update| match update {
             PairUpdate::Ack(ack) => NmeaUpdate::PairAck(ack),
             PairUpdate::Message(message) => NmeaUpdate::Pair(message),
@@ -1072,9 +1072,16 @@ impl NmeaParser {
             return Ok(pair_update);
         };
         let result = match result {
+            Err("Source is not supported!") => match self.parse_beidou(raw.as_ref()) {
+                Some(result) => result,
+                None => return Ok(pair_update.or(raw.map(NmeaUpdate::Raw))),
+            },
+            result => result,
+        };
+        let result = match result {
             Ok(result) => result,
-            Err("Source is not supported!" | "Unsupported sentence type.") => {
-                return Ok(pair_update.or(raw));
+            Err("Unsupported sentence type.") => {
+                return Ok(pair_update.or(raw.map(NmeaUpdate::Raw)));
             }
             Err(error) => return Err(error),
         };
@@ -1112,6 +1119,33 @@ impl NmeaParser {
             ParseResult::GSV(None) => Ok(Some(NmeaUpdate::Sentence(ParseResult::GSV(None)))),
             result => Ok(Some(NmeaUpdate::Sentence(result))),
         }
+    }
+
+    /// Parses a sentence from BeiDou, which the module names `GB` as NMEA 4.11 does and
+    /// `nmea0183` knows only by its older name, `BD`.
+    fn parse_beidou(
+        &mut self,
+        sentence: Option<&RawNmeaSentence>,
+    ) -> Option<Result<ParseResult, &'static str>> {
+        let body = sentence?.as_bytes().strip_prefix(b"$GB")?;
+        let end = body.iter().position(|&byte| byte == b'*')?;
+        let checksum = b"BD"
+            .iter()
+            .chain(&body[..end])
+            .fold(0, |checksum, byte| checksum ^ byte);
+        let digit = |value: u8| b"0123456789ABCDEF"[usize::from(value)];
+        let tail = [
+            b'*',
+            digit(checksum >> 4),
+            digit(checksum & 0xf),
+            b'\r',
+            b'\n',
+        ];
+        b"$BD"
+            .iter()
+            .chain(&body[..end])
+            .chain(&tail)
+            .find_map(|&byte| self.parser.parse_from_byte(byte))
     }
 
     fn update_rmc(&mut self, rmc: &RMC) {
@@ -2231,7 +2265,7 @@ mod tests {
             "$GPGSV,1,1,04,06,67,286,,04,66,087,,03,31,082,29,31,15,035,24,1*66\r\n",
             "$GLGSV,1,1,00,1*78\r\n",
             "$GAGSV,1,1,00,7*73\r\n",
-            "$GBGSV,1,1,00,1*76\r\n",
+            "$GBGSV,1,1,03,46,81,194,38,07,68,349,31,10,59,321,,1*41\r\n",
         ] {
             for byte in sentence.as_bytes() {
                 parser.push(*byte).unwrap();
@@ -2239,9 +2273,13 @@ mod tests {
         }
 
         let signal = parser.state().signal;
-        assert_eq!(signal.satellites_in_view.get(), 4);
-        assert_eq!(signal.satellites_with_signal.get(), 2);
-        assert_eq!(signal.strongest_snr.map(|value| value.get()), Some(29));
+        assert_eq!(signal.satellites_in_view.get(), 7);
+        assert_eq!(signal.satellites_with_signal.get(), 4);
+        assert_eq!(signal.strongest_snr.map(|value| value.get()), Some(38));
+
+        for byte in b"$GBGSV,1,1,00,1*76\r\n" {
+            parser.push(*byte).unwrap();
+        }
 
         for byte in b"$GPGSV,1,1,00,1*64\r\n" {
             parser.push(*byte).unwrap();
