@@ -14,7 +14,7 @@ use octowhere_ui::{
         members,
         rest::{AlwaysOn, Rest, Timeout},
         screens::{Gnss, GnssHealth, PeripheralState, Screen},
-        second::Page,
+        settings::Page,
         stage::{Input, Key, Motion, Sensors, Stage},
     },
 };

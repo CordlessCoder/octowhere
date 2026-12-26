@@ -19,7 +19,7 @@ use octowhere_ui::ui::{
     rest::{AlwaysOn, Timeout},
     screens::PeripheralState,
     screens::{Battery, Gnss, Screen},
-    second::Store,
+    settings::Store,
     stage::Stage,
     stage::{Key, Motion, Sensors},
     startup::{Outcome, Part, Report},

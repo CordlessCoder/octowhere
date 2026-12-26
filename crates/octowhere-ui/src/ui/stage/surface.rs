@@ -13,7 +13,7 @@ use crate::{
     ui::{
         always_on,
         drawer::Root,
-        group::layout::List,
+        list::List,
         motion::wipe::{self, Slab},
         rest::Rest,
         screens::{self, Screen},

@@ -6,7 +6,7 @@ use embedded_graphics::{
     primitives::Rectangle,
 };
 
-use super::group::layout::List;
+use super::list::List;
 
 /// Draws a button over an area, with its label, as it looks while it can be used or cannot.
 pub type Look = fn(&mut List, Rectangle, &str, bool);
@@ -80,8 +80,8 @@ pub fn hit<A>(controls: impl IntoIterator<Item = Control<A>>, point: Point) -> O
 mod tests {
     use super::*;
     use crate::ui::{
-        drawer::parts::{self, FOOTER},
-        group::layout::rect,
+        list::rect,
+        parts::{self, FOOTER},
     };
 
     #[test]

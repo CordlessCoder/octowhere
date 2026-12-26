@@ -2,12 +2,12 @@
 //! one conversation, the choice of whom to write to, and a draft read through before it is sent.
 //! A message's body is never cut short: rows grow with it, and the screens scroll.
 
+use crate::ui::parts::{self, CENTRE, TITLE_SMALLEST, TITLE_WIDTH};
 use embedded_graphics::{prelude::Point, primitives::Rectangle};
 use heapless::Vec;
 
 use super::{
     VIEWPORT, WIDTH, empty,
-    parts::{self, CENTRE, TITLE_SMALLEST, TITLE_WIDTH},
     rows::{Scaled, aged},
     scroll::{self, Row},
 };
@@ -16,13 +16,11 @@ use crate::{
     ui::{
         events::CONVERSATIONS,
         gesture::Micros,
-        group::{
-            layout::{Face, Line, List, format, line, rect, upper},
-            view::{
-                Carriage, GroupView, MemberView, MessageKind, MessageView, MessagesView, Name,
-                TEXT_MAX, Thread,
-            },
+        group::view::{
+            Carriage, GroupView, MemberView, MessageKind, MessageView, MessagesView, Name,
+            TEXT_MAX, Thread,
         },
+        list::{Face, Line, List, format, line, rect, upper},
         members,
         text::{self, style, wrap},
     },

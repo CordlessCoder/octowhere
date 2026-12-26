@@ -3,8 +3,8 @@
 
 use embedded_graphics::{prelude::Point, primitives::Rectangle};
 
-use super::parts;
-use crate::ui::{gesture::Drag, group::layout::List};
+use crate::ui::parts;
+use crate::ui::{gesture::Drag, list::List};
 
 /// How far under its viewport's top a list's first row starts, unscrolled.
 const FIRST: i32 = 4;

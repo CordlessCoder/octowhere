@@ -22,14 +22,13 @@ use super::{
     clock::ClockState,
     compass::CompassView,
     control::{self, Control},
-    drawer::{age, age_due, aged, parts},
+    drawer::{age, age_due, aged},
     gesture::Micros,
-    group::{
-        layout::{
-            Align, Arc, Face, Line, List, Shape, Text, Turned, Vertical, format, line, rect, upper,
-        },
-        view::{At, GroupView, IDS, MemberView, Name, Position},
+    group::view::{At, GroupView, IDS, MemberView, Name, Position},
+    list::{
+        Align, Arc, Face, Line, List, Shape, Text, Turned, Vertical, format, line, rect, upper,
     },
+    parts,
     screens::Gnss,
     stroke,
     text::{largest_fitting, style},

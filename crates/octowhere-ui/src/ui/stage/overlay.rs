@@ -5,21 +5,19 @@ use embedded_graphics::{prelude::Point, primitives::Rectangle};
 
 use super::{Stage, Update, cut::From, damage::new_list, resting::Prior, routing::Route};
 use crate::chrome::{self, Color};
+use crate::ui::parts;
 use crate::ui::{
     backdrop::Backdrop,
     drawer::{self, Child, Drawer, removals},
     events,
     gesture::{GestureEvent, Micros},
-    group::{
-        Flow,
-        layout::{Face, List, rect},
-        view::Request,
-    },
+    group::{Flow, view::Request},
+    list::{Face, List, rect},
     members::{self, NoHeading, Tap},
     motion::{self, notice},
     rest::Rest,
     screens::Screen,
-    second::{Effects, Page},
+    settings::{Effects, Page},
 };
 
 /// The top of the word over the arc while anyone calls for help, and the black behind it.
@@ -466,9 +464,9 @@ impl Stage {
         let face = self.faces_show() && self.screen != Screen::Members;
         if named && (self.rest == Rest::AlwaysOn || face) {
             list.fill(HELP_GROUND, chrome::BLACK);
-            list.text(drawer::parts::centred(
+            list.text(parts::centred(
                 "HELP",
-                drawer::parts::CENTRE,
+                parts::CENTRE,
                 HELP_TOP,
                 Face::Heavy,
                 14,

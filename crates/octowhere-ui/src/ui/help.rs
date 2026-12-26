@@ -7,23 +7,21 @@ use embedded_graphics::primitives::Rectangle;
 use super::{
     backdrop::Backdrop,
     control::{self, Control},
-    drawer::{
-        self,
-        parts::{self, PAIR},
-        removals,
-    },
+    drawer::{self, removals},
     gesture::{GestureEvent, Micros},
     group::{
-        layout::{Align, Face, Line, List, format, line, rect, upper},
         view::{
             At, Carriage, GroupView, MemberView, MeshView, MessageKind, MessageView, MessagesView,
             Position,
         },
         whereabouts,
     },
-    members, power_off,
+    list::{Align, Face, Line, List, format, line, rect, upper},
+    members,
+    parts::{self, PAIR},
+    power_off,
     screens::Gnss,
-    second,
+    settings,
     slide::{Slide, Track},
 };
 use crate::chrome::{self, Color, FontdueRenderer};
@@ -348,7 +346,7 @@ fn controls(showing: Showing, context: &Context) -> [Control<Answer>; 3] {
         _ => ("FULL BRIGHTNESS", PAIR),
     };
     [
-        parts::back(Answer::Cancel).touched(second::TOP_CAP),
+        parts::back(Answer::Cancel).touched(settings::TOP_CAP),
         parts::button(label, bright, Answer::FullBrightness).when(context.brightness < FULL),
         parts::button("POWER OFF", off, Answer::PowerOff),
     ]
@@ -452,12 +450,6 @@ fn nearest<'a>(context: &'a Context, reached: u32) -> heapless::Vec<Near<'a>, NE
     near.into_iter().map(|(near, _)| near).collect()
 }
 
-fn centred(
-    content: &str,
-    top: i32,
-    face: Face,
-    size: u8,
-    color: Color,
-) -> super::group::layout::Text {
+fn centred(content: &str, top: i32, face: Face, size: u8, color: Color) -> super::list::Text {
     parts::centred(content, parts::CENTRE, top, face, size, color)
 }

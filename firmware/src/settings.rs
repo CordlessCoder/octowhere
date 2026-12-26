@@ -31,7 +31,7 @@ use octowhere_ui::{
     ui::{
         clock::{ZoneId, ZoneMode},
         rest::{AlwaysOn, Timeout},
-        second::choice_label,
+        settings::choice_label,
     },
 };
 

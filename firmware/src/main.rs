@@ -48,7 +48,7 @@ use octowhere::{
     tz::DATABASE,
     ui::{
         screens::{DEFAULT_BRIGHTNESS, PeripheralState},
-        second::choice_label,
+        settings::choice_label,
         stage::{Motion, Stage},
         startup::{self, Outcome, Part, Report},
     },

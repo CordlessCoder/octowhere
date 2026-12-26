@@ -6,15 +6,14 @@
 //! nothing reports an outcome the mesh has not.
 
 pub mod keyboard;
-pub mod layout;
 pub use octowhere_node::view;
 pub mod words;
 
+use crate::ui::list::{self, Face, List, Text, Vertical, format, line, rect};
 use embedded_graphics::{prelude::Point, primitives::Rectangle};
 
 use self::{
     keyboard::{Keyboard, Outcome},
-    layout::{Face, List, Text, Vertical, format, line, rect},
     view::{
         Answer, At, Done, End, MemberView, MeshView, PairingView, Phase, Position, Reason,
         RecoveryPhase, RecoveryView, Refused, RemovalStage, RemovalView, Request, Role, Thread,
@@ -24,16 +23,14 @@ use self::{
 use super::{
     backdrop::{Backdrop, Pattern},
     control::{self, Control, Controls, Look},
-    drawer::{
-        parts::{self, FOOTER},
-        removals::{self, Show},
-    },
+    drawer::removals::{self, Show},
     ease::Ease,
     gesture::{GestureEvent, Micros},
     icon::Glyph,
     members as face, motion,
+    parts::{self, FOOTER},
     screens::Gnss,
-    second::Effects,
+    settings::Effects,
     slide::{Slide, Track},
 };
 use crate::chrome::{self, Color, FontdueRenderer};
@@ -1138,7 +1135,7 @@ impl Flow {
                 Some(group) => {
                     head(l, "GROUP", "GROUP / LOCAL", GROUP, chrome::GRAY);
                     let removed = mesh.removals.removed_by.map(|(_, name, _)| {
-                        format(format_args!("BY {}", layout::upper(name.as_str())))
+                        format(format_args!("BY {}", list::upper(name.as_str())))
                     });
                     if let Some(by) = &removed {
                         l.centred("REMOVED", CENTRE, 146, Face::Heavy, 29, chrome::ORANGE);
@@ -1485,7 +1482,7 @@ fn name(list: &mut List, text: &str, x: i32, top: i32, centred: bool, size: u8) 
     list.text(if centred {
         text
     } else {
-        text.align(layout::Align::Left)
+        text.align(list::Align::Left)
     });
 }
 
@@ -1547,7 +1544,7 @@ fn gone(list: &mut List) {
 }
 
 /// How long ago a member was last heard directly, and whether that makes it a neighbour.
-fn direct(member: &MemberView, own: bool, now: Micros, list: &mut List) -> (layout::Line, Color) {
+fn direct(member: &MemberView, own: bool, now: Micros, list: &mut List) -> (list::Line, Color) {
     if own {
         return (line("THIS DEVICE"), chrome::GRAY);
     }
@@ -1566,7 +1563,7 @@ fn direct(member: &MemberView, own: bool, now: Micros, list: &mut List) -> (layo
     )
 }
 
-fn position(member: &MemberView, now: Micros, list: &mut List) -> layout::Line {
+fn position(member: &MemberView, now: Micros, list: &mut List) -> list::Line {
     match member.position {
         Position::Never => line("POSITION NEVER RECEIVED"),
         Position::Unknown => line("POSITION AGE UNKNOWN"),
@@ -1579,7 +1576,7 @@ fn position(member: &MemberView, now: Micros, list: &mut List) -> layout::Line {
 }
 
 /// How far and which way `member` is from the fix `gnss`, by its last coordinates.
-pub(super) fn whereabouts(member: &MemberView, gnss: &Gnss) -> Option<layout::Line> {
+pub(super) fn whereabouts(member: &MemberView, gnss: &Gnss) -> Option<list::Line> {
     const WINDS: [&str; 8] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
     let own = gnss.position.filter(|_| gnss.fix)?;
     let (bearing, metres) = face::bearing_distance(own, member.coordinates?);
@@ -1630,7 +1627,7 @@ fn members(list: &mut List, mesh: &MeshView, gnss: &Gnss, roster: &Roster, now: 
         list.text(
             Text::new(member.name.as_str(), Face::Mono, 18, chrome::WHITE)
                 .at(138, top + 16)
-                .align(layout::Align::Left)
+                .align(list::Align::Left)
                 .vertical(Vertical::Cap),
         );
         let (contact, color) = direct(member, id == group.own, now, list);
@@ -1643,7 +1640,7 @@ fn members(list: &mut List, mesh: &MeshView, gnss: &Gnss, roster: &Roster, now: 
             list.text(
                 Text::new(&place, Face::Heavy, 15, chrome::WHITE)
                     .at(364, top + 77)
-                    .align(layout::Align::Right)
+                    .align(list::Align::Right)
                     .vertical(Vertical::Cap),
             );
         }
@@ -1863,7 +1860,7 @@ fn pending_member(
     removals::target(
         list,
         &member.name,
-        &layout::upper(&format(format_args!("{seen} / {contact}"))),
+        &list::upper(&format(format_args!("{seen} / {contact}"))),
         font,
     );
     list.text(parts::centred(
@@ -2097,17 +2094,17 @@ fn ended(list: &mut List, session: &Session, pairing: &PairingView, end: End) {
 }
 
 /// The other device by its name once it has sent one, and by its address until then.
-fn other(pairing: &PairingView) -> layout::Line {
+fn other(pairing: &PairingView) -> list::Line {
     match (pairing.peer_name, pairing.peer) {
         (Some(name), _) => line(name.as_str()),
         (None, Some(mac)) => format(format_args!("{}", words::mac(&mac))),
-        (None, None) => layout::Line::new(),
+        (None, None) => list::Line::new(),
     }
 }
 
 /// The other device as the code screens name it: its name once it has sent one, and its
 /// address.
-fn peer(pairing: &PairingView) -> layout::Line {
+fn peer(pairing: &PairingView) -> list::Line {
     let mac = pairing.peer.map(|mac| words::mac(&mac)).unwrap_or_default();
     match pairing.peer_name {
         Some(name) => format(format_args!("{} / {mac}", name.as_str())),
@@ -2568,7 +2565,7 @@ fn member_done(list: &mut List, caption: &str, word: &str, who: &str, id: u8, co
 }
 
 /// The time left before `until`, as minutes and seconds, changing as it ticks.
-fn time_left(until: At, now: Micros, list: &mut List) -> layout::Line {
+fn time_left(until: At, now: Micros, list: &mut List) -> list::Line {
     let (left, next) = words::countdown(until, now);
     if let Some(next) = next {
         list.changes_at(next);
@@ -2577,7 +2574,7 @@ fn time_left(until: At, now: Micros, list: &mut List) -> layout::Line {
 }
 
 /// The time a pairing has left, once the mesh has given its deadline.
-fn pairing_left(deadline: Option<At>, now: Micros, list: &mut List) -> layout::Line {
+fn pairing_left(deadline: Option<At>, now: Micros, list: &mut List) -> list::Line {
     deadline.map_or_else(|| line("--:--"), |deadline| time_left(deadline, now, list))
 }
 
@@ -2600,7 +2597,7 @@ fn recovery_of(mesh: &MeshView, pairing: &PairingView) -> Option<RecoveryView> {
 }
 
 /// The joining device of a founding's wait, by its name once it has sent one.
-fn recovery_peer(recovery: &RecoveryView) -> layout::Line {
+fn recovery_peer(recovery: &RecoveryView) -> list::Line {
     match recovery.peer_name {
         Some(name) => line(name.as_str()),
         None => format(format_args!("{}", words::mac(&recovery.peer))),
@@ -2673,64 +2670,64 @@ fn recovery_screen(list: &mut List, recovery: &RecoveryView, now: Micros) {
     let listening = format(format_args!("LISTENING FOR {who}"));
     let count = format(format_args!("{:02} MEMBERS", recovery.count));
     let left = |until: At, list: &mut List| time_left(until, now, list);
-    let (heading, color, glyph, lines): (&str, Color, Glyph, [layout::Line; 3]) =
-        match recovery.phase {
-            RecoveryPhase::Listening { until } => (
-                "CHECK MEMBER",
-                chrome::ORANGE,
-                WAIT,
-                [
-                    line("NO FINAL REPLY RECEIVED"),
-                    listening,
-                    format(format_args!(
-                        "{} LEFT / GROUP NOT STORED",
-                        left(until, list)
-                    )),
-                ],
-            ),
-            RecoveryPhase::Storing => (
-                "CHECK MEMBER",
-                chrome::ORANGE,
-                WAIT,
-                [
-                    heard,
-                    line("STORING THE GROUP"),
-                    line("GROUP NOT STORED YET"),
-                ],
-            ),
-            RecoveryPhase::SaveFailed { until } => (
-                "SAVE FAILED",
-                chrome::RED,
-                FAULT,
-                [
-                    heard,
-                    line("GROUP NOT STORED"),
-                    format(format_args!("TRYING AGAIN / {} LEFT", left(until, list))),
-                ],
-            ),
-            RecoveryPhase::Stored => (
-                "GROUP STORED",
-                chrome::WHITE,
-                DONE,
-                [heard, count, line("MEMBERSHIP SAVED ON THIS DEVICE")],
-            ),
-            RecoveryPhase::Expired => (
-                "NO GROUP",
-                chrome::GRAY,
-                GROUP,
-                [
-                    line("WAIT ENDED / NOTHING HEARD"),
-                    line("NO GROUP WAS STORED"),
-                    line("CHECK THE OTHER DEVICE"),
-                ],
-            ),
-            RecoveryPhase::NotStored => (
-                "SAVE FAILED",
-                chrome::RED,
-                FAULT,
-                [heard, line("GROUP NOT STORED"), line("THE WAIT HAS ENDED")],
-            ),
-        };
+    let (heading, color, glyph, lines): (&str, Color, Glyph, [list::Line; 3]) = match recovery.phase
+    {
+        RecoveryPhase::Listening { until } => (
+            "CHECK MEMBER",
+            chrome::ORANGE,
+            WAIT,
+            [
+                line("NO FINAL REPLY RECEIVED"),
+                listening,
+                format(format_args!(
+                    "{} LEFT / GROUP NOT STORED",
+                    left(until, list)
+                )),
+            ],
+        ),
+        RecoveryPhase::Storing => (
+            "CHECK MEMBER",
+            chrome::ORANGE,
+            WAIT,
+            [
+                heard,
+                line("STORING THE GROUP"),
+                line("GROUP NOT STORED YET"),
+            ],
+        ),
+        RecoveryPhase::SaveFailed { until } => (
+            "SAVE FAILED",
+            chrome::RED,
+            FAULT,
+            [
+                heard,
+                line("GROUP NOT STORED"),
+                format(format_args!("TRYING AGAIN / {} LEFT", left(until, list))),
+            ],
+        ),
+        RecoveryPhase::Stored => (
+            "GROUP STORED",
+            chrome::WHITE,
+            DONE,
+            [heard, count, line("MEMBERSHIP SAVED ON THIS DEVICE")],
+        ),
+        RecoveryPhase::Expired => (
+            "NO GROUP",
+            chrome::GRAY,
+            GROUP,
+            [
+                line("WAIT ENDED / NOTHING HEARD"),
+                line("NO GROUP WAS STORED"),
+                line("CHECK THE OTHER DEVICE"),
+            ],
+        ),
+        RecoveryPhase::NotStored => (
+            "SAVE FAILED",
+            chrome::RED,
+            FAULT,
+            [heard, line("GROUP NOT STORED"), line("THE WAIT HAS ENDED")],
+        ),
+    };
     Card {
         title: "GROUP",
         caption: "GROUP / RECOVERY",

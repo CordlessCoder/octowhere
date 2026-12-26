@@ -4,13 +4,11 @@
 //! the pairing hand-off's `KEYBOARD-VIEWS.json`, and a message's field and buttons the 2026-10-04
 //! hand-off's.
 
+use crate::ui::list::{Align, Face, List, Text, Vertical, format, line, rect};
 use embedded_graphics::{prelude::Point, primitives::Rectangle};
 use heapless::Vec;
 
-use super::{
-    layout::{Align, Face, List, Text, Vertical, format, line, rect},
-    view::{NAME_LEN, Name, TEXT_MAX, Text as Message},
-};
+use super::view::{NAME_LEN, Name, TEXT_MAX, Text as Message};
 use crate::{
     chrome::{self, Color, FontdueRenderer},
     ui::{

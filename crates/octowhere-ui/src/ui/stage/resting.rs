@@ -12,7 +12,7 @@ use crate::ui::{
     power_off::{self, PowerOff},
     rest::{self, Fade, Rest},
     screens::Screen,
-    second::{Effects, Page, Store},
+    settings::{Effects, Page, Store},
 };
 
 /// How long without a cover report before another cover is a new hand. The controller does not

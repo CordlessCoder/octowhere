@@ -1029,7 +1029,7 @@ fn the_time_types_in_again_when_a_fix_or_zone_replaces_it_and_not_on_a_tick() {
 use octowhere_ui::ui::{
     panel,
     screens::{Battery, Gnss, PeripheralState},
-    second::{Choices, Page},
+    settings::{Choices, Page},
     stage::{Store, Update},
 };
 
@@ -1375,7 +1375,7 @@ fn a_stored_level_under_the_floor_comes_up_to_it() {
     });
     assert_eq!(
         stage.peripherals().brightness,
-        octowhere_ui::ui::second::FLOOR_LEVEL
+        octowhere_ui::ui::settings::FLOOR_LEVEL
     );
 }
 

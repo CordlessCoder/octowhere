@@ -28,7 +28,7 @@ use octowhere_ui::{
         group::view::{Carriage, GroupView, MessagesView, Name, Phase, Position, Request, Text},
         rest::{Rest, Timeout},
         screens::{PeripheralState, Screen},
-        second::{Choices, Page},
+        settings::{Choices, Page},
         shift,
         stage::Stage,
         startup::Part,

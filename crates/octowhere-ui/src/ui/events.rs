@@ -18,7 +18,7 @@ use super::{
         RemovalStage, RemovalView, RemovalsView, Role, Thread,
     },
     screens::{Battery, GnssHealth},
-    second::BATTERY_LOW,
+    settings::BATTERY_LOW,
 };
 
 /// The most settled events kept as history. A new one takes the place of the oldest, a read one

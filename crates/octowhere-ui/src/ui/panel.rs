@@ -11,11 +11,9 @@ use heapless::String;
 use super::{
     backdrop::Backdrop,
     clock_screen,
-    group::{
-        layout::{Align, Face, List, Text, format, rect},
-        view::MeshView,
-    },
+    group::view::MeshView,
     icon::{self, Glyph, Tile},
+    list::{Align, Face, List, Text, format, rect},
     screens::PeripheralState,
 };
 use crate::chrome::{self, CENTER, Color};
@@ -170,7 +168,7 @@ fn content(cell: Cell, peripherals: &PeripheralState, mesh: &MeshView) -> Conten
             } else {
                 value_color = chrome::GRAY;
             }
-            _ = value.push_str(&super::second::choice_label(peripherals.always_on));
+            _ = value.push_str(&super::settings::choice_label(peripherals.always_on));
             &ALWAYS_ON
         }
         Cell::Compass => {

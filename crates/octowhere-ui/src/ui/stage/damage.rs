@@ -8,8 +8,8 @@ use super::{
     surface::{Crossing, Surface},
 };
 use crate::ui::{
-    clock_screen, compass_screen, gesture::Micros, group::layout::List, motion::wipe::Slab, panel,
-    screens::Screen, second::Page,
+    clock_screen, compass_screen, gesture::Micros, list::List, motion::wipe::Slab, panel,
+    screens::Screen, settings::Page,
 };
 
 /// A surface and its list.

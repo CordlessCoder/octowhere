@@ -9,10 +9,10 @@ use embedded_graphics::{
 use super::{
     backdrop::Backdrop,
     gesture::{GestureEvent, Micros},
-    group::layout::{Face, List, rect},
     icon::Glyph,
+    list::{Face, List, rect},
     motion::{self, shut},
-    second::{self, Rail, Slide},
+    settings::{self, Rail, Slide},
 };
 use crate::chrome::{self, CENTER};
 
@@ -77,7 +77,7 @@ impl PowerOff {
             return Answer::Confirm;
         }
         match *event {
-            GestureEvent::Tap(point) if second::in_top_cap(point) => Answer::Cancel,
+            GestureEvent::Tap(point) if settings::in_top_cap(point) => Answer::Cancel,
             _ => Answer::Stay,
         }
     }
@@ -106,9 +106,9 @@ impl PowerOff {
     /// Builds the confirmation, which shows until it is confirmed.
     pub fn view(&self, list: &mut List) {
         list.set_backdrop(Backdrop::PowerOff);
-        second::view_heading("POWER OFF", "SYSTEM / POWER", list);
-        list.tile(second::ICON, &POWER, chrome::ORANGE, 5);
-        second::view_button("CANCEL", list);
+        settings::view_heading("POWER OFF", "SYSTEM / POWER", list);
+        list.tile(settings::ICON, &POWER, chrome::ORANGE, 5);
+        settings::view_button("CANCEL", list);
         list.left(
             "SLIDE TO POWER OFF",
             91,
@@ -121,7 +121,7 @@ impl PowerOff {
         for (line, top) in HELP {
             list.centred(line, CENTER.x, top, Face::Mono, 13, chrome::GRAY);
         }
-        second::view_footer("AUTO CANCEL / 10 S", second::Accents::FULL, list);
+        settings::view_footer("AUTO CANCEL / 10 S", settings::Accents::FULL, list);
     }
 
     /// The guide, the target, and the orange track to the handle with its arrow.

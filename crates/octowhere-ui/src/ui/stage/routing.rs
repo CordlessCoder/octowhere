@@ -15,7 +15,7 @@ use crate::ui::{
     picker::Picker,
     rest::{AlwaysOn, Timeout},
     screens::{DEFAULT_BRIGHTNESS, Screen},
-    second::{self, Chooser, Effects, Next, Page, Store},
+    settings::{self, Chooser, Effects, Next, Page, Store},
 };
 
 /// Where the drag in progress goes, decided when it leaves the tap slop.
@@ -234,13 +234,13 @@ impl Stage {
         let page = match cell {
             Cell::Zone => Page::Picker(Picker::new(&self.peripherals)),
             Cell::Brightness => {
-                Page::Brightness(second::Brightness::new(self.peripherals.brightness))
+                Page::Brightness(settings::Brightness::new(self.peripherals.brightness))
             }
             Cell::Timeout => Page::Choose(Chooser::timeout(self.peripherals.timeout)),
             Cell::AlwaysOn => Page::Choose(Chooser::always_on(self.peripherals.always_on)),
             Cell::Group => Page::Group(Flow::group()),
             Cell::Name => Page::Group(Flow::name(&self.mesh)),
-            Cell::Device => Page::Device(second::Device::default()),
+            Cell::Device => Page::Device(settings::Device::default()),
             Cell::Compass if self.peripherals.compass.calibration_percent >= 100 => {
                 Page::Group(Flow::recalibrate())
             }

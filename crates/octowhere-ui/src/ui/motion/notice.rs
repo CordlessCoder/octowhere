@@ -12,7 +12,7 @@ use embedded_graphics::{
 use crate::{
     board,
     chrome::{self, Color, CoverageTarget},
-    ui::group::layout::List,
+    ui::list::List,
 };
 
 const WIDTH: i32 = board::LCD_WIDTH as i32;

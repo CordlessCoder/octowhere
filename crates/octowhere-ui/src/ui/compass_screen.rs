@@ -12,8 +12,8 @@ use super::{
     always_on,
     backdrop::Backdrop,
     compass::{CompassSensor, CompassView},
-    group::layout::{Align, Face, List, Text, Vertical, format},
     icon::{self, Glyph, Tile},
+    list::{Align, Face, List, Text, Vertical, format},
     motion::{
         ring::{self, Close},
         rouse,
@@ -1012,7 +1012,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::group::layout::Shape;
+    use crate::ui::list::Shape;
 
     fn view(live: bool, percent: u8, heading: Option<u16>, disturbed: bool) -> CompassView {
         CompassView {

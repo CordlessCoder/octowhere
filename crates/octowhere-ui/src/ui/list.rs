@@ -14,7 +14,7 @@ use embedded_graphics::{
 use heapless::{String, Vec};
 use octowhere_motion::trig;
 
-use super::super::{
+use super::{
     backdrop::{self, Backdrop},
     gesture::Micros,
     icon::{Glyph, Tile},

@@ -27,7 +27,7 @@ use crate::{
         },
         rest::Rest,
         screens::{self, Screen},
-        second::Page,
+        settings::Page,
     },
 };
 

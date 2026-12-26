@@ -97,7 +97,7 @@ impl Slide {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::{gesture::Drag, group::layout::rect};
+    use crate::ui::{gesture::Drag, list::rect};
     use embedded_graphics::prelude::Point;
 
     const TRACK: Track = Track {

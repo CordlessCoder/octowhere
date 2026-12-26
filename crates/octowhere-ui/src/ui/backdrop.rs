@@ -16,7 +16,7 @@ use octowhere_motion::trig;
 use super::{
     clock_screen,
     compass_screen::{Texture, Turn},
-    group::layout::Shape,
+    list::Shape,
     members, power_off,
     scatter::{self, Changes, Field, Law, Look, Scatter, Tones},
     stroke,

@@ -13,11 +13,9 @@ use super::{
     backdrop::{Backdrop, Pattern},
     compass::{CompassSensor, CompassView},
     gesture::{GestureEvent, Micros},
-    group::{
-        layout::{Align, Face, Line, List, Shape, Text, Vertical, format, line, rect},
-        view::MeshView,
-    },
+    group::view::MeshView,
     icon::{Glyph, Tile},
+    list::{Align, Face, Line, List, Shape, Text, Vertical, format, line, rect},
     panel,
     picker::Picker,
     rest::{AlwaysOn, Timeout, level_of},

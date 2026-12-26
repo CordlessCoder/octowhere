@@ -8,7 +8,7 @@ use octowhere_ui::ui::{
     panel,
     rest::{Rest, Timeout},
     screens::{Gnss, GnssHealth, PeripheralState, Screen},
-    second::{Choices, Page},
+    settings::{Choices, Page},
     stage::{Input, Key, Sensors, Stage, Store, Update},
     startup::{Outcome, Part},
 };

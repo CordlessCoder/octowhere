@@ -15,10 +15,10 @@ use super::{
     clock::{DateTime, ZoneId},
     clock_screen,
     gesture::{GestureEvent, Micros},
-    group::layout::{Align, Face, List, Text, Vertical, format, rect, upper},
+    list::{Align, Face, List, Text, Vertical, format, rect, upper},
     panel,
     screens::PeripheralState,
-    second::{self, Accents, Effects, ICON, Next, Store, TEXT_LEFT},
+    settings::{self, Accents, Effects, ICON, Next, Store, TEXT_LEFT},
 };
 use crate::{
     chrome::{self, Color, FontdueRenderer},
@@ -305,7 +305,7 @@ impl Picker {
     }
 
     fn stepped(&self, from: usize, travel: i32) -> usize {
-        second::stepped(from, travel, second::STEP_TRAVEL, self.len(), false)
+        settings::stepped(from, travel, settings::STEP_TRAVEL, self.len(), false)
     }
 
     pub fn handle(
@@ -347,12 +347,12 @@ impl Picker {
     fn tap(&mut self, point: Point, peripherals: &PeripheralState, effects: &mut Effects) -> Next {
         let unix = time_of(peripherals);
         match &self.step {
-            Step::Offset { .. } if second::in_top_cap(point) => Next::Panel,
+            Step::Offset { .. } if settings::in_top_cap(point) => Next::Panel,
             Step::Offset { .. } if AUTO.contains(point) => {
                 effects.store = Some(Store::AutomaticZone);
                 Next::Panel
             }
-            Step::Offset { offsets, at } if second::in_field(point) => {
+            Step::Offset { offsets, at } if settings::in_field(point) => {
                 let offset = offsets[self.index];
                 let position = peripherals.gnss.position;
                 let zones = zones_at(offset, *at, position);
@@ -369,7 +369,7 @@ impl Picker {
                 self.fling = None;
                 Next::Stay
             }
-            Step::Zone { offset, .. } if second::in_top_cap(point) => {
+            Step::Zone { offset, .. } if settings::in_top_cap(point) => {
                 let offset = *offset;
                 let offsets = offsets_at(unix);
                 self.index = offsets.iter().position(|&each| each == offset).unwrap_or(0);
@@ -377,7 +377,7 @@ impl Picker {
                 self.fling = None;
                 Next::Stay
             }
-            Step::Zone { zones, .. } if second::in_field(point) => {
+            Step::Zone { zones, .. } if settings::in_field(point) => {
                 effects.store = Some(Store::ManualZone(zones[self.index]));
                 Next::Panel
             }
@@ -467,7 +467,7 @@ impl Picker {
         accents: Accents,
         list: &mut List,
     ) {
-        second::view_cap("OFFSET / 01", "CANCEL", list);
+        settings::view_cap("OFFSET / 01", "CANCEL", list);
         list.tile(ICON, &panel::ZONE, chrome::VIOLET, accents.icon_rows);
         list.fill(rect(83, 189, 383, 278), chrome::VIOLET);
         let unix = time_of(peripherals);
@@ -509,8 +509,8 @@ impl Picker {
             }
         }
         list.fill(AUTO, chrome::WHITE);
-        list.text(second::button_label("AUTO", AUTO, chrome::BLACK).on(chrome::WHITE));
-        second::view_footer("DRAG OFFSET / TAP FOR ZONES", accents, list);
+        list.text(settings::button_label("AUTO", AUTO, chrome::BLACK).on(chrome::WHITE));
+        settings::view_footer("DRAG OFFSET / TAP FOR ZONES", accents, list);
     }
 
     /// The selected zone's name, centred on row 220 by its ink, and its identifier with the
@@ -545,7 +545,7 @@ impl Picker {
         accents: Accents,
         list: &mut List,
     ) {
-        second::view_cap("ZONE / 02", "BACK", list);
+        settings::view_cap("ZONE / 02", "BACK", list);
         list.tile(ICON, &panel::ZONE, chrome::VIOLET, accents.icon_rows);
         list.fill(rect(83, 188, 383, 278), chrome::VIOLET);
         let run = self.scroll.map_or([0, 0], |scroll| scroll.run);
@@ -574,8 +574,8 @@ impl Picker {
             self.index + 1,
             zones.len()
         ));
-        list.text(second::hint(&position).at(370, 326).align(Align::Right));
-        second::view_footer("DRAG TO CHOOSE / TAP TO SELECT", accents, list);
+        list.text(settings::hint(&position).at(370, 326).align(Align::Right));
+        settings::view_footer("DRAG TO CHOOSE / TAP TO SELECT", accents, list);
     }
 }
 

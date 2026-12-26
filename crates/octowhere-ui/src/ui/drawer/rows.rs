@@ -2,22 +2,17 @@
 //! state and age, a status square, its title, two lines of explanation and where a tap leads;
 //! near the list's edges the whole row shrinks a little about its centre.
 
+use crate::ui::parts::{self, Symbol};
 use embedded_graphics::primitives::Rectangle;
 
-use super::{
-    Context,
-    parts::{self, Symbol},
-    removals,
-};
+use super::{Context, removals};
 use crate::{
     chrome::{self, Color},
     ui::{
         events::{CallState, Cause, Event, FAULT_RESETS, Gnss, Kind, Stopped},
         gesture::Micros,
-        group::{
-            layout::{Align, Face, Line, List, format, line, rect, upper},
-            view::{At, MemberView, Position, Thread},
-        },
+        group::view::{At, MemberView, Position, Thread},
+        list::{Align, Face, Line, List, format, line, rect, upper},
         members,
     },
 };

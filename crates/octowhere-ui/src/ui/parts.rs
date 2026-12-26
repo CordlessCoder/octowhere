@@ -7,9 +7,9 @@ use embedded_graphics::{
     primitives::Rectangle,
 };
 
-use super::super::{
+use super::{
     control::Control,
-    group::layout::{Align, Arc, Face, Line, List, Text, Vertical, format, line, rect},
+    list::{Align, Arc, Face, Line, List, Text, Vertical, format, line, rect},
     text::{largest_fitting, style},
 };
 use crate::chrome::{self, Color, FontdueRenderer};

@@ -27,24 +27,25 @@ use super::{
     gesture::{GestureEvent, GestureTracker, Micros, SILENT_LIFT},
     group::{
         self,
-        layout::{List, format, line, upper},
         view::{MeshView, MessagesView, Request},
     },
     help::Help,
-    identity, members,
+    identity,
+    list::{List, format, line, upper},
+    members,
     motion::shut,
     pager::Pager,
     power_off::{self, PowerOff},
     rest::{self, Fade, Rest},
     scatter,
     screens::{Battery, Gnss, PeripheralState, Screen},
-    second::{self, Effects, Page},
+    settings::{self, Effects, Page},
     sheet::Sheet,
     shift::Shift,
     startup::{self, Report, Startup},
 };
 
-pub use super::second::Store;
+pub use super::settings::Store;
 use crate::{
     board,
     chrome::{self, Color, CoverageTarget, Dirty, FontdueRenderer, FontdueRendererCtx},
@@ -198,7 +199,7 @@ pub struct Stage {
     code_landed: Option<u32>,
     /// What the firmware last published of the mesh, which the group screens show.
     mesh: alloc::boxed::Box<MeshView>,
-    page_accents: second::Accents,
+    page_accents: settings::Accents,
     /// The start-up sequence, until it hands over to the clock face.
     startup: Option<Startup>,
     /// What the sequence showed after the last step.
@@ -310,7 +311,7 @@ impl Stage {
     pub fn new(peripherals: PeripheralState) -> Self {
         // A level read back from the flash keeps the floor the editor keeps.
         let peripherals = PeripheralState {
-            brightness: peripherals.brightness.max(second::FLOOR_LEVEL),
+            brightness: peripherals.brightness.max(settings::FLOOR_LEVEL),
             ..peripherals
         };
         Self {
@@ -348,7 +349,7 @@ impl Stage {
             opened_row: None,
             code_landed: None,
             mesh: alloc::boxed::Box::default(),
-            page_accents: second::Accents::FULL,
+            page_accents: settings::Accents::FULL,
             startup: None,
             startup_view: None,
             group_memory: group::Memory::default(),
@@ -1055,11 +1056,11 @@ impl Stage {
         self.clock_accents = self.advance_clock_accents(now);
         // A page still opening shows its icon's first row.
         let opened = self.page.as_ref().map(|&(_, opened)| opened.min(now));
-        self.page_accents = second::Accents {
+        self.page_accents = settings::Accents {
             icon_rows: entry::rows_built(now, opened),
             hint: entry::progress(now, opened, entry::HINT_REVEAL),
         };
-        self.fading |= self.page_accents != second::Accents::FULL;
+        self.fading |= self.page_accents != settings::Accents::FULL;
 
         let current = (
             self.pager,

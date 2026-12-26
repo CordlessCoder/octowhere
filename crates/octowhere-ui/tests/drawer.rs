@@ -12,7 +12,7 @@ use octowhere_ui::{
         events::{Cause, Crash, Gnss, Kind},
         rest::{self, AlwaysOn, Rest, Timeout},
         screens::{Gnss as Reading, GnssHealth, PeripheralState, Screen},
-        second::Page,
+        settings::Page,
         stage::{Input, Sensors, Stage, Update},
         startup::{Outcome, Part},
     },

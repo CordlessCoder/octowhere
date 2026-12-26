@@ -18,8 +18,8 @@ use super::{
     backdrop::Backdrop,
     charging,
     clock::{ClockState, ClockView, DateTime, ZoneMode, ZoneState},
-    group::layout::{Align, Face, List, Shape, Text, Tokens, Vertical, draw_across, format},
     icon::{self, Glyph, Tile},
+    list::{Align, Face, List, Shape, Text, Tokens, Vertical, draw_across, format},
     motion::{build, rouse},
     reveal::Reveal,
     scatter::{Changes, Field, Law, Look, Scatter, Tones},
@@ -753,7 +753,7 @@ mod tests {
     use super::*;
     use crate::ui::{
         clock::{ClockState, ZoneState},
-        group::layout::Item,
+        list::Item,
     };
 
     /// The view after reading a clock in `zone`, from `before`.

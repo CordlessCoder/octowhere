@@ -70,44 +70,44 @@ initialization or peripheral mappings.
   bounded log, links changed live, and nodes powered off and on. Needs nightly, as the node
   does.
 - `crates/octowhere-ui/` owns screen state, drawing and touch handling. It has no board dependency,
-  so it also builds for the host. `src/ui/` there owns dirty tracking,
-  gestures and paging, the clock and compass screens with
-  the icon and cell reveal they share, the settings panel (`panel`, the grid; `sheet`, its
-  way over the faces and back, two pages of an upright `pager`; `second`, the screens it opens;
-  `picker`, the zone picker; `text`,
-  placing text by its ink), `startup`, the self-test, identity, logo card and fault screen that
-  open the firmware, `scatter`, the halftone scatter of the clock, the identity, help and power off,
-  `backdrop`, the pattern behind each other place's screens, `rest`, the screen timeout, the dim and the fades between levels, `shift`, the pixel
-  shift's positions against burn-in and the column split the flush shares, `always_on`, the
-  face the screen rests on, `help`, what holding the power key opens, to call the group for help,
-  `power_off`, the confirmation its POWER OFF opens, `group`, the group,
-  name and pairing screens, and the list of what it shows that every settled screen is drawn from
-  (`layout`), with the mesh's
-  published state and the requests they make of it in `view`, from `octowhere-node`, `events`,
-  what happened at run time (GNSS incidents,
-  messages and removals), each one entry through its life, `drawer`, the Events and Messages
-  drawer an upward drag opens, its details, the conversations, drafts and their review
-  (`messages`), a removal's request, its decline and two that compete (`removals`), the lists
-  that scroll, drawn, measured and tapped from the iterator that places their rows (`scroll`), the
-  toasts that tell of an event and the unread arc, `slide`, the deliberate slide that confirms
-  leaving, removing and declining, built
-  from the shared parts of the 2026-10-04 hand-off's consistency rules (`parts`), `control`, a
-  screen's buttons in one table, which it draws and looks a tap up in, `members`, the member face: the members' bearings round a ring
-  turned to the true heading over a grid that keeps to true north, `stroke`, antialiased paths,
-  arcs and polygons, `motion`, the sequences of 33 ms cuts (the slab from one
-  screen to the next, the faces building in, from
-  dark and from the always-on face, and the way back to it, a notice, a flood, a pairing's code and its end, the
-  calibration's ring and power off), each picture worked out from its step
-  alone, and `stage`, which holds the screen state and turns touch and readings
-  into redraws and settings to store, with a module
-  each for touch routing, resting and what the power key opens (`resting`, its `Modal`), the drawer
-  and toasts, the faces' entries, what fills the panel and the slab from one to the next
-  (`surface`), the cuts that take the whole panel (`cut`), the lists of what
-  shows and what a step changes of them (`damage`), and the start-up. `src/chrome.rs` is the font and draw-target
-  layer, and
+  so it also builds for the host. `src/chrome.rs` is the font and draw-target layer, and
   `src/framebuffer.rs` holds the pixels. The firmware re-exports its `chrome`, `framebuffer`,
-  `motion` and `ui` modules. The UI keeps re-exporting the motion modules under `ui::` for
-  existing screen and test paths.
+  `motion` and `ui` modules, and the UI keeps re-exporting the motion modules under `ui::` for
+  existing screen and test paths. `src/ui/mod.rs` says how to add a screen. In `src/ui/`:
+  - What screens are made of: `list`, the items a settled screen shows, which draw it and give its
+    damage; `control`, a screen's buttons in one table, which it draws and looks a tap up in;
+    `parts`, the titles, buttons and figures of the 2026-10-04 hand-off's consistency rules;
+    `backdrop`, the pattern behind a place's screens; `slide`, the deliberate slide that confirms
+    leaving, removing and declining; `icon`; `text`, placing text by its ink; `stroke`,
+    antialiased paths, arcs and polygons; `scatter`, the halftone of the clock, the identity,
+    help and power off; and `reveal`, the icons and cells coming in.
+  - `stage` holds the screen state and turns touch and readings into redraws and settings to
+    store. Its modules: `routing`, where a touch goes; `resting`, resting and what the power key
+    opens (its `Modal`); `overlay`, the drawer and toasts; `entry`, the faces' entries; `surface`,
+    what fills the panel and the slab from one to the next; `cut`, the cuts that take the whole
+    panel; `damage`, the lists of what shows and what a step changes of them; `opening`, the
+    start-up; and `sound`.
+  - The faces: `clock_screen`, `compass_screen`, and `members`, the others' bearings round a ring
+    turned to the true heading, over a grid that keeps to true north. `always_on` is the face the
+    screen rests on, and `screens` the ring of faces and the readings they show.
+  - The settings: `panel`, the grid; `sheet`, its way over the faces and back, two pages of an
+    upright `pager`; `settings`, the pages it opens; and `picker`, the zone picker.
+  - `group`, the group, name and pairing screens. Its `view` is what the mesh publishes and the
+    requests they make of it, from `octowhere-node`.
+  - `events`, what happened at run time (GNSS incidents, messages, calls for help and removals),
+    each one entry through its life, and `drawer`, the Events and Messages drawer an upward drag
+    opens: its details, the conversations, drafts and their review (`messages`), a removal's
+    request, its decline and two that compete (`removals`), the lists that scroll, drawn, measured
+    and tapped from the iterator that places their rows (`scroll`), the toasts and the unread arc.
+  - `help`, what holding the power key opens, to call the group, and `power_off`, the confirmation
+    its POWER OFF opens.
+  - `startup`, the self-test, identity, logo card and fault screen that open the firmware.
+  - `motion`, the sequences of 33 ms cuts, each picture worked out from its step alone: the slab
+    from one screen to the next, the faces building in and the way back to dark or the always-on
+    face, a notice, a flood, a pairing's code and its end, the calibration's ring and power off.
+  - `dirty`, the damage; `gesture` and `pager`; `rest`, the screen timeout, the dim and the fades
+    between levels; and `shift`, the pixel shift's positions against burn-in and the column split
+    the flush shares.
 - `crates/octowhere-ui-script/` steps a stage on a simulated clock for tests, renders and the
   simulators (`Driver`), and links one to a mesh node outside it (`MeshLink`). Its `sim` is a
   mesh for the host, which answers the group screens' requests with a scripted device on the

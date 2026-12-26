@@ -4,7 +4,6 @@
 //! its state and the events each step; the stage draws it.
 
 pub mod messages;
-pub mod parts;
 pub mod removals;
 mod rows;
 mod scroll;
@@ -12,16 +11,14 @@ mod scroll;
 pub use messages::{Coverage, Mail};
 pub use rows::{TOAST, TOAST_COMPACT, age, age_due, aged, toast, toast_color};
 
+use crate::ui::parts::{self, FOOTER, FOOTER_HIGH, PAIR, TOP_HIT};
 use embedded_graphics::{
     prelude::{Point, Size},
     primitives::Rectangle,
 };
 use heapless::Vec;
 
-use self::{
-    parts::{FOOTER, FOOTER_HIGH, PAIR, TOP_HIT},
-    scroll::{Row, Scroll},
-};
+use self::scroll::{Row, Scroll};
 use super::{
     backdrop::{Backdrop, Pattern},
     control::{self, Control, Controls},
@@ -29,9 +26,9 @@ use super::{
     gesture::{Drag, GestureEvent, Micros},
     group::{
         keyboard::{Keyboard, Outcome},
-        layout::{Arc, Face, List, format, rect},
         view::{MeshView, MessagesView, RemovalStage, RemovalView, Text, Thread},
     },
+    list::{Arc, Face, List, format, rect},
     motion::wipe::Slab,
     pager::Pager,
     screens::Gnss,

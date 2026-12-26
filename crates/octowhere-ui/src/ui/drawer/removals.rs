@@ -3,20 +3,16 @@
 //! two requests that compete, and the notice that this device was removed. Every screen names
 //! its request by its new key, since a removed member's id can be taken again.
 
+use crate::ui::parts::{self, Symbol};
 use embedded_graphics::{prelude::Size, primitives::Rectangle};
 
-use super::{
-    parts::{self, Symbol},
-    rows::{Look, aged},
-};
+use super::rows::{Look, aged};
 use crate::{
     chrome::{self, Color, FontdueRenderer},
     ui::{
         gesture::Micros,
-        group::{
-            layout::{Face, Line, List, format, line, rect, upper},
-            view::{Decline, Name, RemovalStage, RemovalView},
-        },
+        group::view::{Decline, Name, RemovalStage, RemovalView},
+        list::{Face, Line, List, format, line, rect, upper},
         slide::{Slide, Track},
         text::style,
     },

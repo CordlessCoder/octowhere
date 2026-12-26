@@ -13,7 +13,7 @@ use crate::{
     chrome::{self, CENTER, Color},
     ui::{
         gesture::Micros,
-        group::layout::{Arc, List},
+        list::{Arc, List},
     },
 };
 
