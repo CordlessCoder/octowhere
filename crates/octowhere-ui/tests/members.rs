@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{Buffers, differing};
+use common::{Buffers, differing, sleeps_between_changes};
 use embedded_graphics::prelude::Point;
 use octowhere_ui::{
     chrome::FB,
@@ -810,14 +810,6 @@ fn a_hidden_face_asks_for_no_step() {
         driver.wait(2 * SECOND);
         hide(&mut driver);
         driver.settle();
-        for _ in 0..180 {
-            driver.step(Input::default());
-            let due = driver.stage.next_change();
-            assert!(
-                driver.stage.is_changing() || due.is_none_or(|due| due + 2 * FRAME > driver.now()),
-                "under {over}, due {due:?} at {}",
-                driver.now()
-            );
-        }
+        sleeps_between_changes(&mut driver, 3 * SECOND, over);
     }
 }

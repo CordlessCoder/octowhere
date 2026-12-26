@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{Buffers, differing};
+use common::{Buffers, differing, sleeps_between_changes};
 use embedded_graphics::prelude::Point;
 use octowhere_sound::Cue;
 use octowhere_ui::{
@@ -14,7 +14,7 @@ use octowhere_ui::{
         group::view::{Carriage, GroupView, MessageKind, MessagesView, Request, Thread},
         help,
         rest::{Rest, Timeout},
-        screens::{Gnss, PeripheralState, Screen},
+        screens::{Gnss, GnssHealth, PeripheralState, Screen},
         stage::{Input, Key, Sensors, Stage, Update},
     },
 };
@@ -63,6 +63,22 @@ fn slide_to_call(driver: &mut Driver) -> Vec<Update> {
 
 fn slide_to_call_off(driver: &mut Driver) -> Vec<Update> {
     driver.swipe(Point::new(110, 372), Point::new(370, 372), 300_000)
+}
+
+/// The GNSS receiver stops answering for good, which a toast tells of with its age.
+fn lose_gnss(driver: &mut Driver) {
+    driver.sensors(Sensors {
+        gnss: Gnss {
+            health: GnssHealth {
+                recovering: true,
+                failed_resets: 3,
+                ..GnssHealth::default()
+            },
+            ..Gnss::default()
+        },
+        ..Sensors::default()
+    });
+    driver.wait(50_000);
 }
 
 /// Every request the updates carried, but reading a message.
@@ -533,6 +549,27 @@ fn a_call_shows_over_the_drawer() {
     driver.wait(SECOND);
     let child = driver.stage.drawer().and_then(|drawer| drawer.child());
     assert_eq!(child, Some(Child::Event(event)));
+}
+
+/// A toast's age counts on, but not once the screen has gone dark over it.
+#[test]
+fn a_dark_screen_sleeps_after_a_toast_nobody_touched() {
+    let mut driver = grouped();
+    let now = driver.now();
+    mesh(&mut driver).call(2, true, 0, now);
+    driver.wait(40 * SECOND);
+    assert_eq!(driver.stage.rest(), Rest::Off);
+    sleeps_between_changes(&mut driver, 5 * SECOND, "timed out");
+
+    driver.key(Key::Short);
+    driver.wait(SECOND);
+    assert_eq!(driver.stage.rest(), Rest::Awake);
+    lose_gnss(&mut driver);
+    assert!(driver.stage.toast().is_some());
+    driver.key(Key::Short);
+    driver.wait(SECOND);
+    assert_eq!(driver.stage.rest(), Rest::Off);
+    sleeps_between_changes(&mut driver, 5 * SECOND, "rested by the key");
 }
 
 /// A member's call takes the place of the page that asks whether to power off, though not from

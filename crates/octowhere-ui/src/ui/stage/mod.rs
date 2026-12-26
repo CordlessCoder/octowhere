@@ -533,7 +533,7 @@ impl Stage {
         let silent_lift = self.raw_touch[0].map(|_| self.touched_at + SILENT_LIFT);
         let page = self.page.as_ref().and_then(|(page, _)| page.next_change());
         let reading = self.drawer.as_ref().and_then(Drawer::read_due);
-        // Nothing of these steps while the screen rests or a modal lies over it, so a time of
+        // Nothing of these steps while the screen rests, nor what a modal lies over, so a time of
         // theirs that passes then would never move on.
         let resting = self.watches_for_wake();
         let under = [page, reading]
@@ -551,7 +551,11 @@ impl Stage {
             .filter(|_| !resting)
             .filter_map(|shown| shown.list.due())
             .min();
-        let overlay = self.overlay.as_ref().and_then(|list| list.due());
+        let overlay = self
+            .overlay
+            .as_ref()
+            .filter(|_| !resting)
+            .and_then(|list| list.due());
         [
             self.breathing.then_some(self.breath_due),
             self.startup_due,
