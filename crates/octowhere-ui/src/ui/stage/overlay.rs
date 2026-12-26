@@ -7,7 +7,7 @@ use super::{Stage, Update, cut::From, damage::new_list, resting::Prior, routing:
 use crate::chrome::{self, Color};
 use crate::ui::{
     backdrop::Backdrop,
-    drawer::{self, Child, Drawer},
+    drawer::{self, Child, Drawer, removals},
     events,
     gesture::{GestureEvent, Micros},
     group::{
@@ -311,8 +311,11 @@ impl Stage {
             }
             drawer::Exit::Members => self.open_group(Flow::members(), now, effects),
             drawer::Exit::Leave => self.open_group(Flow::leave(), now, effects),
-            drawer::Exit::Send { to, text } => effects.mesh = Some(Request::Send { to, text }),
-            drawer::Exit::Keep { key } => effects.mesh = Some(Request::Keep { key }),
+            drawer::Exit::Send { to, text, from } => {
+                effects.mesh = Some(Request::Send { to, text });
+                effects.flood = Some((from, chrome::VIOLET));
+            }
+            drawer::Exit::Keep { key } => effects.slid(Request::Keep { key }, removals::TRACK),
         }
     }
 

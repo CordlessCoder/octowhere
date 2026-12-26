@@ -16,12 +16,9 @@ use crate::{
     ui::{
         always_on,
         clock_screen::{self, Mode},
-        compass_screen,
-        drawer::{self, parts, removals},
-        events,
+        compass_screen, drawer, events,
         gesture::Micros,
-        group::{self, view::Request},
-        help,
+        group,
         motion::{
             self, build,
             notice::{self, Inverted},
@@ -30,7 +27,7 @@ use crate::{
         },
         rest::Rest,
         screens::{self, Screen},
-        second::{self, Effects, Page, Store},
+        second::Page,
     },
 };
 
@@ -202,26 +199,9 @@ impl Stage {
         self.cut = Some(Cut::new(Kind::Scan, from));
     }
 
-    /// Floods the panel from a slide that gave something up for good, or from SEND, before it
-    /// shows what came of it.
-    pub(super) fn flood_from(&mut self, effects: &Effects, now: Micros) {
-        let (area, color) = match (&effects.mesh, effects.store) {
-            (Some(Request::Send { .. }), _) => (parts::PAIR[1], chrome::VIOLET),
-            (Some(Request::Remove { .. } | Request::Keep { .. }), _) => {
-                (removals::TRACK, chrome::ORANGE)
-            }
-            (Some(Request::Leave), _) => (group::ACTION, chrome::ORANGE),
-            (Some(Request::Help), _) => (help::TRACK, chrome::ORANGE),
-            (Some(Request::HelpOver), _) => (removals::TRACK, chrome::ORANGE),
-            (_, Some(Store::Clear)) => (second::CLEAR_ROWS, chrome::ORANGE),
-            _ => return,
-        };
-        self.flood_over(area, color, now);
-    }
-
     /// Floods the panel from `area`, whose screen has given way already to the one that shows
     /// after.
-    fn flood_over(&mut self, area: Rectangle, color: Color, now: Micros) {
+    pub(super) fn flood_over(&mut self, area: Rectangle, color: Color, now: Micros) {
         let from = From::Done(area);
         // What was touched is gone, so its colour is about it from the first.
         let since = now.saturating_sub(motion::STEP);

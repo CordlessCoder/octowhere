@@ -33,6 +33,7 @@ use super::{
     icon::Glyph,
     members as face, motion,
     screens::Gnss,
+    second::Effects,
     slide::{Slide, Track},
 };
 use crate::chrome::{self, Color, FontdueRenderer};
@@ -52,7 +53,7 @@ const CENTRE: i32 = 233;
 const NAV: Rectangle = rect(82, 96, 182, 134);
 const NAV_HIT: Rectangle = rect(82, 86, 188, 192);
 /// The single action at the foot of a screen, and the two side by side.
-pub(crate) const ACTION: Rectangle = rect(94, 300, 372, 406);
+const ACTION: Rectangle = rect(94, 300, 372, 406);
 const ACTIONS: [Rectangle; 2] = [rect(88, 300, 224, 406), rect(242, 300, 378, 406)];
 /// ADD ANOTHER over VIEW GROUP, once a member is added.
 const ADDED_ACTIONS: [Rectangle; 2] = [rect(94, 300, 372, 356), rect(133, 366, 333, 406)];
@@ -686,7 +687,7 @@ impl Flow {
         memory: &mut Memory,
         now: Micros,
         font: &FontdueRenderer<'static, Color>,
-        request: &mut Option<Request>,
+        effects: &mut Effects,
     ) -> Exit {
         let next = match &mut self.screen {
             Screen::Members(roster) => {
@@ -710,7 +711,7 @@ impl Flow {
                 let (id, device) = (*id, *device);
                 let why = cannot_remove(mesh, id, &device);
                 if why.is_none() && slide.handle(event, now, &removals::SLIDE) {
-                    *request = Some(Request::Remove { id, device });
+                    effects.slid(Request::Remove { id, device }, removals::TRACK);
                     *asked = Some(mesh.answered);
                 }
                 why.map(|why| Screen::RemoveUnavailable {
@@ -721,7 +722,7 @@ impl Flow {
             }
             Screen::LeaveSlide { slider, asked, .. } => {
                 if asked.is_none() && slider.handle(event, now) {
-                    *request = Some(Request::Leave);
+                    effects.slid(Request::Leave, ACTION);
                     *asked = Some(mesh.answered);
                 }
                 None
@@ -730,7 +731,7 @@ impl Flow {
                 if asked.is_none() && slider.handle(event, now) {
                     // Leaving cannot be undone, so it waits for a radio to join with.
                     if mesh.radio {
-                        *request = Some(Request::Leave);
+                        effects.slid(Request::Leave, ACTION);
                         *asked = Some(mesh.answered);
                         None
                     } else {
@@ -752,14 +753,14 @@ impl Flow {
                     Some(from) => Some(Screen::own(mesh, from)),
                 },
                 Outcome::Save(name) => {
-                    *request = Some(Request::Rename(name));
+                    effects.mesh = Some(Request::Rename(name));
                     *asked = Some(mesh.answered);
                     keyboard.saving();
                     None
                 }
             },
             Screen::Pairing(session) => {
-                session.follow(event, mesh, now, request);
+                session.follow(event, mesh, now, &mut effects.mesh);
                 None
             }
             _ => None,
@@ -769,7 +770,7 @@ impl Flow {
         } else if let GestureEvent::Tap(point) = *event
             && let Some(act) = control::hit(self.controls(mesh, memory), point)
         {
-            return self.act(act, mesh, memory, request);
+            return self.act(act, mesh, memory, &mut effects.mesh);
         }
         Exit::Stay
     }

@@ -5,6 +5,7 @@ use octowhere_sound::Cue;
 
 use crate::ui::{
     always_on,
+    drawer::removals,
     gesture::{GestureEvent, Micros},
     group::view::Request,
     help::{self, Answer, Help},
@@ -332,10 +333,10 @@ impl Stage {
                 return;
             }
             Answer::Call => {
-                effects.mesh = Some(Request::Help);
+                effects.slid(Request::Help, help::TRACK);
                 self.ring(Cue::HelpCalled, now, update);
             }
-            Answer::CallOff => effects.mesh = Some(Request::HelpOver),
+            Answer::CallOff => effects.slid(Request::HelpOver, removals::TRACK),
             Answer::FullBrightness => {
                 self.fade = None;
                 effects.store = Some(Store::Brightness(u8::MAX));
@@ -344,7 +345,9 @@ impl Stage {
         }
         self.modal = Some(modal);
         self.breathing = true;
-        self.flood_from(&effects, now);
+        if let Some((area, color)) = effects.flood {
+            self.flood_over(area, color, now);
+        }
         self.apply(effects, update);
         self.show_surfaces(now);
         self.track_overlay(now);

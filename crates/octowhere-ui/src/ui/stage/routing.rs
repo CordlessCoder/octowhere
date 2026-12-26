@@ -117,7 +117,7 @@ impl Stage {
                 &mut self.group_memory,
                 now,
                 &self.renderer,
-                &mut effects.mesh,
+                effects,
             );
             if let (GestureEvent::Tap(point), true) = (*event, flow.level() > level) {
                 self.flood_tap(point, wipe::SETTINGS, now);

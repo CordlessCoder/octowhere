@@ -978,7 +978,9 @@ impl Stage {
         } else {
             self.route_event(&event, now, &mut effects);
         }
-        self.flood_from(&effects, now);
+        if let Some((area, color)) = effects.flood {
+            self.flood_over(area, color, now);
+        }
         if let Some((Page::Group(flow), _)) = &mut self.page {
             let (exit, moving) = flow.step(&self.mesh, now, &mut effects.mesh);
             self.fading |= moving;

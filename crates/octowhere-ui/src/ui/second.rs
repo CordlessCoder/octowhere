@@ -87,6 +87,16 @@ pub struct Effects {
     pub mesh: Option<super::group::view::Request>,
     /// Forget the compass's calibration and start it again.
     pub recalibrate: bool,
+    /// Flood the panel from here, in this colour, before it shows what came of the touch.
+    pub flood: Option<(Rectangle, Color)>,
+}
+
+impl Effects {
+    /// Asks for what a slide let go at the end of `track` gives up for good.
+    pub fn slid(&mut self, request: super::group::view::Request, track: Rectangle) {
+        self.mesh = Some(request);
+        self.flood = Some((track, chrome::ORANGE));
+    }
 }
 
 /// Where a second-level screen goes after a step.
@@ -905,7 +915,7 @@ const HANDLE: i32 = 64;
 const RAIL_LEFT: i32 = 62;
 const RAIL_RIGHT: i32 = 404;
 /// The rows CLEAR's slide takes.
-pub const CLEAR_ROWS: Rectangle = Rectangle::new(
+const CLEAR_ROWS: Rectangle = Rectangle::new(
     Point::new(RAIL_LEFT, 226),
     Size::new((RAIL_RIGHT - RAIL_LEFT) as u32, HANDLE as u32),
 );
@@ -969,6 +979,7 @@ impl Clear {
     fn handle(&mut self, event: &GestureEvent, effects: &mut Effects) -> Next {
         if self.slide.handle(&CLEAR_RAIL, event) {
             effects.store = Some(Store::Clear);
+            effects.flood = Some((CLEAR_ROWS, chrome::ORANGE));
             return Next::Panel;
         }
         match *event {

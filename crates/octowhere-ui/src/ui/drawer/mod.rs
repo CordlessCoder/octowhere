@@ -154,8 +154,8 @@ enum Act {
     Write(Thread),
     /// Drops the ready message under review, for the others.
     Unpick,
-    /// Sends the message under review.
-    Send,
+    /// Sends the message under review, from the button here.
+    Send(Rectangle),
     MarkAllRead,
     ClearRead,
     Dismiss(Id),
@@ -177,6 +177,8 @@ pub enum Exit {
     Send {
         to: Thread,
         text: Text,
+        /// Where SEND is.
+        from: Rectangle,
     },
     /// A decline confirmed: of the removal with this new key.
     Keep {
@@ -519,7 +521,7 @@ impl Drawer {
             Child::Review => [
                 back,
                 parts::button("EDIT", PAIR[0], Act::Show(Child::Draft)),
-                parts::action("SEND", PAIR[1], Act::Send).when(
+                parts::action("SEND", PAIR[1], Act::Send(PAIR[1])).when(
                     self.draft
                         .as_ref()
                         .is_some_and(|draft| mail.writable(draft.to)),
@@ -548,14 +550,14 @@ impl Drawer {
                     self.open_child(Child::Phrases(draft.to));
                 }
             }
-            Act::Send => {
+            Act::Send(from) => {
                 if let (Some(text), Some(draft)) = (self.reviewing.take(), self.draft.take()) {
                     // Sent once: the draft and the review go with it.
                     let to = draft.to;
                     self.open_child(Child::Thread(to));
                     // It shows at the top.
                     self.seeks_unread = false;
-                    return Exit::Send { to, text };
+                    return Exit::Send { to, text, from };
                 }
             }
             Act::MarkAllRead => {
