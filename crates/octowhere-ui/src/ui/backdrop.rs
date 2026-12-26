@@ -119,8 +119,18 @@ impl Backdrop {
         }
     }
 
+    /// Whether nothing drawn over `was` stays as it was over this one.
+    pub(super) fn replaces(self, was: Self) -> bool {
+        match (was, self) {
+            (Self::Chevrons(_), Self::Chevrons(_)) | (Self::Scatter(_), Self::Scatter(_)) => false,
+            (Self::Compass(was, _), Self::Compass(is, _)) => was != is,
+            (was, is) => was != is,
+        }
+    }
+
     /// Marks what differs between two backdrops, each with the boxes it keeps clear of, but for
-    /// what a pattern [uncovers](Self::uncovers).
+    /// what a pattern [uncovers](Self::uncovers), and for one that [replaces](Self::replaces) the
+    /// other.
     pub(super) fn damage(
         (was, old): (Self, &[Rectangle]),
         (is, new): (Self, &[Rectangle]),
@@ -135,13 +145,12 @@ impl Backdrop {
             (Self::Scatter(was), Self::Scatter(is)) => {
                 clock_screen::changes().damage((was, old), (is, new), damage);
             }
-            _ if was == is => {}
-            (Self::Compass(was, old), Self::Compass(is, new)) if was == is => {
+            (Self::Compass(_, old), Self::Compass(_, new)) => {
                 for turn in [old, new].into_iter().flatten() {
                     turn.mark(font, damage);
                 }
             }
-            _ => damage.make_full(),
+            _ => {}
         }
     }
 }

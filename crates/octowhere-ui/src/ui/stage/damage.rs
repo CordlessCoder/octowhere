@@ -60,12 +60,7 @@ impl Stage {
         {
             core::mem::swap(&mut self.front, &mut self.back);
         }
-        let shown = self.front.take();
-        self.front = Some(self.build(shown, front, now));
-        // Lists are kilobytes, so there is a second only while two surfaces show.
-        let shown = self.back.take();
-        self.back = back.map(|surface| self.build(shown, surface, now));
-
+        // Before the lists', which cost nothing to add to damage that is full.
         let slab = crossing.map(|crossing| crossing.slab);
         match self.showing.replace(Showing { front, back, slab }) {
             Some(was) if (was.front, was.back) == (front, back) => match (was.slab, slab) {
@@ -75,6 +70,12 @@ impl Stage {
             },
             _ => self.changed.make_full(),
         }
+
+        let shown = self.front.take();
+        self.front = Some(self.build(shown, front, now));
+        // Lists are kilobytes, so there is a second only while two surfaces show.
+        let shown = self.back.take();
+        self.back = back.map(|surface| self.build(shown, surface, now));
     }
 
     /// Builds `surface` in the list of `shown`, and marks what differs from what that held. A list

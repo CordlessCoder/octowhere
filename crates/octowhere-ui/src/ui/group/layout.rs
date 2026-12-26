@@ -717,7 +717,8 @@ impl List {
         core::mem::swap(&mut self.marks, &mut self.before);
         self.marks.clear();
         let backdrop = self.backdrop;
-        let shown = core::mem::replace(&mut self.shown, backdrop);
+        // First, since a box costs nothing to add to damage that is full.
+        let shown = self.show_backdrop(damage);
         let gap = backdrop.uncovers();
         let mut add = |mark: Mark| {
             damage.add(mark.area().offset(if mark.avoided() { gap } else { 0 }));
@@ -754,9 +755,19 @@ impl List {
         damage: &mut Dirty,
     ) {
         self.backdrop = backdrop;
-        let shown = core::mem::replace(&mut self.shown, backdrop);
+        let shown = self.show_backdrop(damage);
         let clears = clears(&self.marks);
         Backdrop::damage((shown, &clears), (backdrop, &clears), font, damage);
+    }
+
+    /// Takes the backdrop as shown, and returns the one that was, all the panel marked if the new
+    /// one replaces it.
+    fn show_backdrop(&mut self, damage: &mut Dirty) -> Backdrop {
+        let shown = core::mem::replace(&mut self.shown, self.backdrop);
+        if self.backdrop.replaces(shown) {
+            damage.make_full();
+        }
+        shown
     }
 
     /// Marks what the backdrop changes. It is on its own to keep its boxes off the stack while
