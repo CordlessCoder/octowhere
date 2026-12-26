@@ -21,7 +21,7 @@ use super::{
     reveal::{Reveal, draw_revealed, revealed_bounds},
     scatter::{Changes, Field, Law, Look, Scatter, Tones},
     screens::Battery,
-    text,
+    text::{self, style},
 };
 use crate::chrome::{
     self, Color, CoverageTarget, DISPLAY, FontdueRenderer, MONO, MONO_BOLD, MONO_HEAVY,
@@ -743,19 +743,6 @@ fn looks(bloom: u8) -> [Look; 2] {
             ..LOWER_LOOK
         },
     ]
-}
-
-pub(crate) fn style(
-    font: &FontdueRenderer<'static, Color>,
-    color: Color,
-    size: u32,
-    index: usize,
-) -> FontdueRenderer<'static, Color> {
-    let mut style = font.clone();
-    style.text_color = color;
-    style.font_size = size;
-    style.font_index = index;
-    style
 }
 
 fn withheld(digits: &str) -> bool {

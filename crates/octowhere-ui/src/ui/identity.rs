@@ -24,7 +24,7 @@ use super::{
     scatter::{Field, Law, Look, Scatter, Shown, Tones},
     screens, smooth,
     startup::{self, CENTER, Context},
-    text,
+    text::{self, style},
 };
 use crate::chrome::{
     self, Color, CoverageTarget, Dirty, FontdueRenderer, MARATYPE, MONO, MONO_HEAVY, OnBackground,
@@ -284,15 +284,6 @@ impl IdentityMarks {
         scatter.changed(&earlier, &later, changed);
         self.scatter = Some((after, later));
     }
-}
-
-fn style(
-    font: &FontdueRenderer<'static, Color>,
-    color: Color,
-    size: u32,
-    index: usize,
-) -> FontdueRenderer<'static, Color> {
-    text::style(font, color, size, index)
 }
 
 pub fn draw_identity<D: CoverageTarget<Color = Color>>(

@@ -13,8 +13,9 @@ use heapless::String;
 
 use super::{
     clock::ClockView,
-    clock_screen::{self, MONTHS, Mode, WEEKDAYS},
+    clock_screen::{MONTHS, Mode, WEEKDAYS},
     screens::{self, Battery},
+    text::style,
 };
 use crate::chrome::{
     self, Color, CoverageTarget, DISPLAY, FontdueRenderer, MONO, MONO_BOLD, MONO_HEAVY, SANS,
@@ -227,7 +228,7 @@ fn each_digit<E>(
     } else {
         MONO_BOLD
     };
-    let digits = clock_screen::style(font, color, DIGITS_PX, face);
+    let digits = style(font, color, DIGITS_PX, face);
     for (text, baseline) in view.time.iter().zip([HOURS_BASELINE, MINUTES_BASELINE]) {
         for (i, pen) in DIGIT_PENS.into_iter().enumerate() {
             draw(&digits, &text[i..=i], Point::new(pen, baseline))?;
@@ -268,12 +269,12 @@ pub fn draw<D: CoverageTarget<Color = Color>>(
         for dash in NO_DATA_DASHES {
             target.fill_solid(&dash, chrome::RED)?;
         }
-        let word = clock_screen::style(font, chrome::RED, 28, DISPLAY);
+        let word = style(font, chrome::RED, 28, DISPLAY);
         let ink = word.baseline_bounds("NO DATA", Point::zero());
         let top = libm::roundf(NO_DATA_MIDDLE - ink.size.height as f32 / 2.0) as i32;
         centred(&word, "NO DATA", top, target)?;
         return centred(
-            &clock_screen::style(font, chrome::GRAY, 14, MONO_HEAVY),
+            &style(font, chrome::GRAY, 14, MONO_HEAVY),
             "CLOCK",
             NO_DATA_CAPTION_TOP,
             target,
@@ -321,7 +322,7 @@ pub fn draw<D: CoverageTarget<Color = Color>>(
         State::Stopped | State::NoData => ("STOPPED", chrome::ORANGE, MONO_HEAVY),
     };
     centred(
-        &clock_screen::style(font, color, SMALL_PX, face),
+        &style(font, color, SMALL_PX, face),
         line,
         LINE_INK_TOP,
         target,
@@ -384,8 +385,8 @@ fn draw_battery<D: CoverageTarget<Color = Color>>(
         }
     };
     // `BAT` in Mono ExtraBold, then its value in Sans a Mono space on, the pair ending on the right edge.
-    let label = clock_screen::style(font, color, 14, MONO_HEAVY);
-    let figures = clock_screen::style(font, color, 14, SANS);
+    let label = style(font, color, 14, MONO_HEAVY);
+    let figures = style(font, color, 14, SANS);
     let step = libm::roundf(label.advance("BAT ")) as i32;
     let ink = figures.baseline_bounds(&value, Point::zero());
     let baseline = BATTERY_TOP - label.baseline_bounds("BAT", Point::zero()).top_left.y;
