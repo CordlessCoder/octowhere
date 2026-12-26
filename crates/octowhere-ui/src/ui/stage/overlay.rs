@@ -287,13 +287,7 @@ impl Stage {
         self.toast = None;
         self.events.read(toast.event);
         let compact = self.compact();
-        let mut drawer = Drawer::at_event(toast.event, &self.events);
-        let draft = match &mut self.drawer {
-            Some(open) => open.take_draft(),
-            None => self.kept_draft.take(),
-        };
-        drawer.keep_draft(draft);
-        self.drawer = Some(drawer);
+        self.open_drawer(Drawer::at_event(toast.event, &self.events));
         let color = self
             .events
             .get(toast.event)
@@ -387,10 +381,26 @@ impl Stage {
         }
     }
 
+    /// Puts `drawer` in place of any open, with the draft kept.
+    pub(super) fn open_drawer(&mut self, drawer: Drawer) -> &mut Drawer {
+        self.drop_drawer();
+        let drawer = self.drawer.insert(drawer);
+        drawer.keep_draft(self.kept_draft.take());
+        drawer
+    }
+
+    /// Takes the drawer away, keeping its draft. Returns whether there was one.
+    pub(super) fn drop_drawer(&mut self) -> bool {
+        let Some(mut drawer) = self.drawer.take() else {
+            return false;
+        };
+        self.kept_draft = drawer.take_draft();
+        true
+    }
+
     /// Shuts the drawer at once.
     pub(super) fn close_drawer(&mut self) {
-        if let Some(mut drawer) = self.drawer.take() {
-            self.kept_draft = drawer.take_draft();
+        if self.drop_drawer() {
             self.drawer_list = None;
             self.drawer_sheet.set(false);
             self.changed.make_full();

@@ -79,10 +79,7 @@ impl Stage {
             group::Exit::Write(to) => {
                 self.page = None;
                 self.sheet.set(false);
-                let mut drawer = Drawer::new();
-                drawer.keep_draft(self.kept_draft.take());
-                drawer.write_to(to);
-                self.drawer = Some(drawer);
+                self.open_drawer(Drawer::new()).write_to(to);
                 self.drawer_sheet.go(true, now);
             }
             group::Exit::Find(device) => {
@@ -105,9 +102,7 @@ impl Stage {
                 self.events.read(id);
                 self.page = None;
                 self.sheet.set(false);
-                let mut drawer = Drawer::at_event(id, &self.events);
-                drawer.keep_draft(self.kept_draft.take());
-                self.drawer = Some(drawer);
+                self.open_drawer(Drawer::at_event(id, &self.events));
                 self.drawer_sheet.go(true, now);
             }
         }
@@ -173,9 +168,7 @@ impl Stage {
                 match route {
                     Route::Pager => self.pager.handle(event, now),
                     Route::Drawer => {
-                        let mut drawer = Drawer::new();
-                        drawer.keep_draft(self.kept_draft.take());
-                        self.drawer = Some(drawer);
+                        self.open_drawer(Drawer::new());
                         self.drawer_sheet.grab(&mirrored(&drag));
                     }
                     Route::Sheet => self.sheet.grab(&drag),

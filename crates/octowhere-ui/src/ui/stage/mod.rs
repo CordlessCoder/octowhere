@@ -1096,9 +1096,7 @@ impl Stage {
                 }
             }
             if self.drawer_sheet.is_closed() {
-                self.kept_draft = drawer.take_draft();
-                self.drawer = None;
-                self.drawer_list = None;
+                self.drop_drawer();
             }
         }
         let (was_open, was_closed) = (self.sheet.is_open(), self.sheet.is_closed());
