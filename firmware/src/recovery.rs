@@ -150,12 +150,13 @@ pub fn start() -> Option<Box<Record, &'static esp_alloc::EspHeap>> {
         Some(SocResetReason::CoreSw) => crash::Ended::Restart,
         _ => crash::Ended::Outside,
     };
-    let (record, streak) = MEMORY.0.start(ended, build());
+    let (record, streak) = MEMORY.0.start(ended);
     let hold = crash::hold_seconds(streak);
     if hold > 0 {
         warn!("[CRASH] {} crashes in a row; starting in {}s", streak, hold);
         esp_hal::delay::Delay::new().delay_millis(hold * 1000);
     }
+    MEMORY.0.run(build());
     record.map(|record| Box::new_in(record, &PSRAM_HEAP))
 }
 

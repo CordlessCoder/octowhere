@@ -116,9 +116,10 @@ impl Memory {
         self.record[word].store(value, Ordering::Relaxed);
     }
 
-    /// Starts a run of the firmware `build` names. Returns the crash that ended the last one, if
-    /// one did, and how many there have been in a row.
-    pub fn start(&self, ended: Ended, build: u32) -> (Option<Record>, u32) {
+    /// Finds the crash that ended the last run, if one did, and how many there have been in a
+    /// row. The crash stays until [`run`](Self::run), so that a reset before it leaves it for the
+    /// next start.
+    pub fn start(&self, ended: Ended) -> (Option<Record>, u32) {
         let known = self.mark.load(Ordering::Relaxed) == MARK;
         let crash = known.then(|| self.crash(ended)).flatten();
         let streak = match &crash {
@@ -128,20 +129,29 @@ impl Memory {
             Some(crash) if crash.uptime_ms() >= SETTLED_MS => 1,
             Some(_) => self.streak.load(Ordering::Relaxed).saturating_add(1),
         };
+        self.streak.store(streak, Ordering::Relaxed);
+        if let Some(Record { words }) = &crash {
+            // A hang is known by the watchdog's reset, which the next start may not follow.
+            self.set(UPTIME, words[UPTIME]);
+            self.set(KIND, words[KIND]);
+        }
+        (crash, streak)
+    }
+
+    /// Starts a run of the firmware `build` names, forgetting the last one.
+    pub fn run(&self, build: u32) {
         for word in &self.record {
             word.store(0, Ordering::Relaxed);
         }
-        self.streak.store(streak, Ordering::Relaxed);
         self.set(BUILD, build);
         self.set(KIND, RUNNING);
         self.mark.store(MARK, Ordering::Release);
-        (crash, streak)
     }
 
     fn crash(&self, ended: Ended) -> Option<Record> {
         let mut words = core::array::from_fn(|word| self.record[word].load(Ordering::Relaxed));
         match (words[KIND], ended) {
-            (PANIC, _) => {}
+            (PANIC | HANG, _) => {}
             (RUNNING, Ended::Watchdog) => {
                 words[KIND] = HANG;
                 words[UPTIME] = words[HEARD..=RADIO].iter().copied().max().unwrap_or(0);

@@ -9,6 +9,13 @@ fn panicked(memory: &Memory, uptime_ms: u32) {
     memory.panicked(1, uptime_ms, [0x4200_1234].into_iter(), format_args!("why"));
 }
 
+/// Starts a run with no wait before it.
+fn start(memory: &Memory, ended: Ended, build: u32) -> (Option<Record>, u32) {
+    let found = memory.start(ended);
+    memory.run(build);
+    found
+}
+
 fn message(record: &Record) -> String {
     record.message(&mut [0; MESSAGE]).to_owned()
 }
@@ -16,7 +23,7 @@ fn message(record: &Record) -> String {
 #[test]
 fn a_panic_is_found_at_the_next_start_and_only_there() {
     let memory = Memory::new();
-    assert_eq!(memory.start(Ended::Outside, BUILD), (None, 0));
+    assert_eq!(start(&memory, Ended::Outside, BUILD), (None, 0));
     memory.utc(1_800_000_000);
     memory.panicked(
         1,
@@ -25,7 +32,7 @@ fn a_panic_is_found_at_the_next_start_and_only_there() {
         format_args!("\n\nindex {} of {}", 7, 3),
     );
 
-    let (record, streak) = memory.start(Ended::Restart, 1);
+    let (record, streak) = start(&memory, Ended::Restart, 1);
     let record = record.unwrap();
     assert_eq!(streak, 1);
     assert_eq!(record.cause(), Cause::Panic(1));
@@ -35,25 +42,25 @@ fn a_panic_is_found_at_the_next_start_and_only_there() {
     assert_eq!(record.trace(), [0x4200_1234, 0x4200_5678]);
     assert_eq!(message(&record), "index 7 of 3");
 
-    assert_eq!(memory.start(Ended::Restart, 1), (None, 0));
+    assert_eq!(start(&memory, Ended::Restart, 1), (None, 0));
 }
 
 #[test]
 fn a_panic_before_the_start_is_kept() {
     let memory = Memory::new();
     panicked(&memory, 3);
-    let (record, _) = memory.start(Ended::Restart, BUILD);
+    let (record, _) = start(&memory, Ended::Restart, BUILD);
     assert_eq!(message(&record.unwrap()), "why");
 }
 
 #[test]
 fn a_long_message_and_trace_are_cut_short() {
     let memory = Memory::new();
-    memory.start(Ended::Outside, BUILD);
+    start(&memory, Ended::Outside, BUILD);
     // The cut falls inside a two-byte character.
     let text = format!("a{}", "é".repeat(MESSAGE));
     memory.panicked(0, 1, 0..100, format_args!("{text}"));
-    let record = memory.start(Ended::Restart, BUILD).0.unwrap();
+    let record = start(&memory, Ended::Restart, BUILD).0.unwrap();
     assert_eq!(record.trace().len(), TRACE);
     let message = message(&record);
     assert_eq!(message.len(), MESSAGE - 1);
@@ -69,12 +76,12 @@ fn a_message_that_panics_leaves_what_came_before_it() {
         }
     }
     let memory = Memory::new();
-    memory.start(Ended::Outside, BUILD);
+    start(&memory, Ended::Outside, BUILD);
     let formatted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         memory.panicked(0, 1, [1].into_iter(), format_args!("before {Panics}"));
     }));
     assert!(formatted.is_err());
-    let record = memory.start(Ended::Restart, BUILD).0.unwrap();
+    let record = start(&memory, Ended::Restart, BUILD).0.unwrap();
     assert_eq!(message(&record), "before ");
     assert_eq!(record.trace(), [1]);
 }
@@ -82,11 +89,11 @@ fn a_message_that_panics_leaves_what_came_before_it() {
 #[test]
 fn the_watchdog_leaves_when_each_part_was_last_heard() {
     let memory = Memory::new();
-    memory.start(Ended::Outside, BUILD);
+    start(&memory, Ended::Outside, BUILD);
     memory.heard(Part::Frames, 1_000);
     memory.heard(Part::Sensors, 9_000);
     memory.radio(Some(2_000));
-    let (record, streak) = memory.start(Ended::Watchdog, BUILD);
+    let (record, streak) = start(&memory, Ended::Watchdog, BUILD);
     let record = record.unwrap();
     assert_eq!(streak, 1);
     assert_eq!(record.cause(), Cause::Hang);
@@ -100,12 +107,12 @@ fn the_watchdog_leaves_when_each_part_was_last_heard() {
 /// What stopped, when the frames, the display and the sensors were last heard at `parts`.
 fn stopped(parts: [u32; 3], radio: Option<u32>) -> Option<Stopped> {
     let memory = Memory::new();
-    memory.start(Ended::Outside, BUILD);
+    start(&memory, Ended::Outside, BUILD);
     for (part, at) in Part::ALL.into_iter().zip(parts) {
         memory.heard(part, at);
     }
     memory.radio(radio);
-    let (record, _) = memory.start(Ended::Watchdog, BUILD);
+    let (record, _) = start(&memory, Ended::Watchdog, BUILD);
     record.unwrap().stopped()
 }
 
@@ -142,33 +149,50 @@ fn a_hang_before_every_part_ran_was_in_the_start_up() {
 }
 
 #[test]
+fn a_crash_outlives_a_reset_during_the_wait_after_it() {
+    let memory = Memory::new();
+    start(&memory, Ended::Outside, BUILD);
+    panicked(&memory, 1_000);
+    let (crash, streak) = memory.start(Ended::Restart);
+    assert_eq!(streak, 1);
+    // The button, before the run began.
+    assert_eq!(start(&memory, Ended::Outside, BUILD), (crash, 0));
+    assert_eq!(start(&memory, Ended::Outside, BUILD), (None, 0));
+
+    memory.heard(Part::Frames, 2_000);
+    let (hang, _) = memory.start(Ended::Watchdog);
+    assert!(hang.is_some());
+    assert_eq!(start(&memory, Ended::Outside, BUILD), (hang, 0));
+}
+
+#[test]
 fn a_restart_without_a_crash_is_none() {
     let memory = Memory::new();
-    memory.start(Ended::Outside, BUILD);
+    start(&memory, Ended::Outside, BUILD);
     memory.heard(Part::Frames, 1_000);
     for ended in [Ended::Restart, Ended::Outside] {
-        assert_eq!(memory.start(ended, BUILD), (None, 0));
+        assert_eq!(start(&memory, ended, BUILD), (None, 0));
     }
     // Nor is one that never got as far as starting: the memory holds nothing of its own.
-    assert_eq!(Memory::new().start(Ended::Watchdog, BUILD), (None, 0));
+    assert_eq!(start(&Memory::new(), Ended::Watchdog, BUILD), (None, 0));
 }
 
 #[test]
 fn crashes_in_a_row_count_until_a_long_run_or_a_reset() {
     let memory = Memory::new();
-    memory.start(Ended::Outside, BUILD);
+    start(&memory, Ended::Outside, BUILD);
     for streak in 1..=4 {
         panicked(&memory, MINUTE);
-        assert_eq!(memory.start(Ended::Restart, BUILD).1, streak);
+        assert_eq!(start(&memory, Ended::Restart, BUILD).1, streak);
     }
     memory.heard(Part::Frames, MINUTE);
-    assert_eq!(memory.start(Ended::Watchdog, BUILD).1, 5);
+    assert_eq!(start(&memory, Ended::Watchdog, BUILD).1, 5);
 
     panicked(&memory, 5 * MINUTE);
-    assert_eq!(memory.start(Ended::Restart, BUILD).1, 1);
+    assert_eq!(start(&memory, Ended::Restart, BUILD).1, 1);
 
     panicked(&memory, MINUTE);
-    let (record, streak) = memory.start(Ended::Outside, BUILD);
+    let (record, streak) = start(&memory, Ended::Outside, BUILD);
     assert!(record.is_some());
     assert_eq!(streak, 0);
 }
@@ -182,9 +206,9 @@ fn the_first_crashes_restart_at_once_and_later_ones_wait() {
 #[test]
 fn a_stored_record_reads_back() {
     let memory = Memory::new();
-    memory.start(Ended::Outside, BUILD);
+    start(&memory, Ended::Outside, BUILD);
     panicked(&memory, MINUTE);
-    let record = memory.start(Ended::Restart, BUILD).0.unwrap();
+    let record = start(&memory, Ended::Restart, BUILD).0.unwrap();
     let mut stored = record.encode(7);
     assert_eq!(Record::decode(&stored), Some((record, 7)));
     assert_eq!(Record::decode(&stored[1..]), None);
