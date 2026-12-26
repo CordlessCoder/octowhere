@@ -341,7 +341,7 @@ impl Picker {
     }
 
     fn stepped(&self, from: usize, travel: f32) -> usize {
-        second::stepped(from, travel, second::STEP_TRAVEL, self.len())
+        second::stepped(from, travel, second::STEP_TRAVEL, self.len(), false)
     }
 
     pub fn handle(

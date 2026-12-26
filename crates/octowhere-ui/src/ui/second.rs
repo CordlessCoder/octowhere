@@ -825,10 +825,16 @@ pub const STEP_TRAVEL: f32 = 40.0;
 /// Travel per step of the always-on levels, finer for their number.
 const LEVEL_TRAVEL: f32 = 20.0;
 
-/// The choice of `len` that `travel` down the screen steps to from `from`.
-pub fn stepped(from: usize, travel: f32, per_step: f32, len: usize) -> usize {
-    let steps = libm::truncf(-travel / per_step) as isize;
-    (from as isize + steps).clamp(0, len as isize - 1) as usize
+/// The choice of `len` that `travel` down the screen steps to from `from`, which `ring` takes on
+/// past either end to the other.
+pub fn stepped(from: usize, travel: f32, per_step: f32, len: usize, ring: bool) -> usize {
+    let to = from as isize + libm::truncf(-travel / per_step) as isize;
+    let len = len as isize;
+    (if ring {
+        to.rem_euclid(len)
+    } else {
+        to.clamp(0, len - 1)
+    }) as usize
 }
 
 /// A list stepped by a vertical drag, whose choice is taken by a tap below the top cap.
@@ -866,7 +872,9 @@ impl Chooser {
                 Choices::AlwaysOn => LEVEL_TRAVEL,
                 _ => STEP_TRAVEL,
             };
-            self.index = stepped(from, (travel - before) as f32, per_step, self.of.len());
+            let ring = self.of == Choices::Replay;
+            let travel = (travel - before) as f32;
+            self.index = stepped(from, travel, per_step, self.of.len(), ring);
         }
     }
 

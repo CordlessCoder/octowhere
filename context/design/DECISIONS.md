@@ -339,3 +339,5 @@ Recorded 2026-09-26. These override the hand-off where they differ.
 53. **The choices in entries 38 to 52 are approved** (owner, 2026-12-26, from the simulator). It covers
     the ones those entries mark as the agent's own and not reviewed. None of it has run on a board, so
     the motion's timing, the sounds' loudness and the colours' brightness are still to be judged there.
+54. **The replay list goes round** (owner, 2026-12-26). It shows the last choice above the first and
+    the first below the last, so a drag past either end now goes on to the other.

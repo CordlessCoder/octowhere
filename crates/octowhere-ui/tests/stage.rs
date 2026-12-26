@@ -15,7 +15,7 @@ use octowhere_ui::{
         motion::{STEP, build, ring},
         screens::Screen,
         stage::{Input, Motion, Sensors, Stage, Touch, TouchGesture},
-        startup::{Outcome, Part},
+        startup::{Outcome, Part, Replay},
     },
 };
 use octowhere_ui_script::{self as script, Driver};
@@ -1839,6 +1839,25 @@ fn open_replay_chooser(steps: i32) -> Driver<'static> {
         );
     }
     driver
+}
+
+/// It shows the last choice above the first and the first below the last.
+#[test]
+fn the_replay_chooser_goes_round_at_both_ends() {
+    let mut driver = open_replay_chooser(0);
+    let first = render(&driver.stage);
+    driver.swipe(Point::new(233, 200), Point::new(233, 250), 300_000);
+    driver.settle();
+    assert!(differing(&first, &render(&driver.stage)) > 0);
+    driver.swipe(Point::new(233, 250), Point::new(233, 200), 300_000);
+    driver.settle();
+    assert_eq!(differing(&first, &render(&driver.stage)), 0);
+    // On past the last, down the list, to the first again.
+    for _ in 0..Replay::ALL.len() {
+        driver.swipe(Point::new(233, 250), Point::new(233, 200), 300_000);
+        driver.settle();
+    }
+    assert_eq!(differing(&first, &render(&driver.stage)), 0);
 }
 
 #[test]
