@@ -1,6 +1,10 @@
 //! The screen timeout and the levels it steps through, the power key, waking, and powering off.
 
-use super::{Key, MINUTE, Stage, Touch, TouchGesture, Update, lists::new_list, surface::Surface};
+use super::{
+    Key, MINUTE, Stage, Touch, TouchGesture, Update,
+    lists::{Lists, new_list},
+    surface::Surface,
+};
 use octowhere_sound::Cue;
 
 use crate::ui::{
@@ -113,14 +117,14 @@ impl Stage {
     /// none: from the help page and the power-off confirmation, which lay over something else.
     fn enter_always_on(&mut self, showed: Option<Surface>, now: Micros, update: &mut Update) {
         // The drawer closes, but its list is still to leave.
-        let drawer = self
-            .drawer_list
-            .take_if(|_| showed == Some(Surface::Drawer));
+        let drawer = core::mem::take(&mut self.drawer_list);
         self.enter(Rest::AlwaysOn, now, update);
         let Some(done) = showed.and_then(|from| self.settle_to_rest(from, now)) else {
             return;
         };
-        self.drawer_left = drawer;
+        if showed == Some(Surface::Drawer) {
+            self.drawer_left = drawer;
+        }
         if let Some(level) = update.brightness
             && level < self.shown_level
         {
@@ -145,7 +149,7 @@ impl Stage {
         match to {
             Rest::Awake if from == Rest::Awake => {}
             Rest::Awake => {
-                self.drawer_left = None;
+                self.drawer_left = Lists::default();
                 self.restart(now);
                 self.swallowed = self.raw_touch[0].is_some();
                 if !matches!(from, Rest::AlwaysOn | Rest::Off) {

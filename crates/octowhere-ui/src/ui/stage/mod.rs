@@ -297,15 +297,12 @@ pub struct Stage {
     /// The drawer an upward drag on a face opens, and its travel up over them.
     drawer: Option<Drawer>,
     drawer_sheet: Sheet,
-    /// What the drawer drew at the last step, while it shows.
-    drawer_list: Option<alloc::boxed::Box<List>>,
-    /// A list to build the drawer into next. Lists are kilobytes, so they are swapped rather than
-    /// copied.
-    drawer_spare: Option<alloc::boxed::Box<List>>,
+    /// What the drawer draws, while it shows.
+    drawer_list: Lists,
     /// What the drawer showed as the screen went to rest, while it leaves.
-    drawer_left: Option<alloc::boxed::Box<List>>,
+    drawer_left: Lists,
     /// The root a slab is bringing, while one is.
-    drawer_next: Option<alloc::boxed::Box<List>>,
+    drawer_next: Lists,
     /// A slab was crossing to or from a page of the panel at the last step.
     crossed_page: bool,
     /// A sequence of cuts taking the whole panel, while one runs.
@@ -320,14 +317,10 @@ pub struct Stage {
     /// What lies over the screen after the last step: the toast, and the colour of the unread arc.
     overlay: Option<(alloc::boxed::Box<List>, Option<Color>)>,
     overlay_spare: Option<alloc::boxed::Box<List>>,
-    /// What the member face drew at the last step, while it shows, and a list to build it into
-    /// next.
-    members_list: Option<alloc::boxed::Box<List>>,
-    members_spare: Option<alloc::boxed::Box<List>>,
-    /// What `members_list` was built from, kilobytes for the group, and whether the last step
-    /// kept it rather than building it again.
+    /// What the member face draws, while it shows, and what it was built from, kilobytes for the
+    /// group.
+    members_list: Lists,
     members_from: Option<alloc::boxed::Box<MembersFrom>>,
-    members_kept: bool,
     /// The member the face shows selected, by its device.
     member: Option<[u8; 8]>,
     /// What of each message too tall to show whole has been read, line by line, which closing
@@ -441,10 +434,9 @@ impl Stage {
             events: Events::default(),
             drawer: None,
             drawer_sheet: Sheet::new(board::LCD_HEIGHT as i32),
-            drawer_list: None,
-            drawer_spare: None,
-            drawer_left: None,
-            drawer_next: None,
+            drawer_list: Lists::default(),
+            drawer_left: Lists::default(),
+            drawer_next: Lists::default(),
             crossed_page: false,
             cut: None,
             toast: None,
@@ -453,10 +445,8 @@ impl Stage {
             held_toast: None,
             overlay: None,
             overlay_spare: None,
-            members_list: None,
-            members_spare: None,
+            members_list: Lists::default(),
             members_from: None,
-            members_kept: false,
             member: None,
             coverage: drawer::Coverage::default(),
             declination: None,
@@ -620,13 +610,12 @@ impl Stage {
         let help_shows = self.help_list.as_ref().and_then(|list| list.due());
         let drawer = self
             .drawer_list
-            .as_ref()
-            .and_then(|list| list.due())
+            .due()
             .into_iter()
             .chain(self.drawer.as_ref().and_then(Drawer::read_due))
             .min();
         let overlay = self.overlay.as_ref().and_then(|(list, _)| list.due());
-        let members = self.members_list.as_ref().and_then(|list| list.due());
+        let members = self.members_list.due();
         [
             self.breathing.then_some(self.breath_due),
             self.startup_due,
@@ -730,7 +719,7 @@ impl Stage {
 
     /// The text the drawer showed at the last step, for tests and tools to read.
     pub fn drawer_text(&self) -> impl Iterator<Item = &str> {
-        texts(self.drawer_list.as_deref())
+        texts(self.drawer_list.list())
     }
 
     /// The text of the toast at the last step, for tests and tools to read.
@@ -741,7 +730,7 @@ impl Stage {
     /// The text the member face showed at the last step, its rim labels among it, for tests
     /// and tools to read.
     pub fn members_text(&self) -> impl Iterator<Item = &str> {
-        texts(self.members_list.as_deref())
+        texts(self.members_list.list())
     }
 
     /// The id of the member the member face shows selected.
@@ -1170,15 +1159,9 @@ impl Stage {
             _ => None,
         };
         self.group_list.show(group_list);
-        let next_before = self.drawer_next.take();
-        let drawer_before = (self.build_drawer(now), next_before);
-        let members_before = self.build_members(now);
-        self.track_damage(full, drawer_before, members_before);
-        if self.members_list.is_none() {
-            // Lists are kilobytes; a hidden face keeps none.
-            self.members_spare = None;
-            self.members_from = None;
-        }
+        self.build_drawer(now);
+        self.build_members(now);
+        self.track_damage(full);
         self.track_overlay(now);
         self.step_cut(now);
 

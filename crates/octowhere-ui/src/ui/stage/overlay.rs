@@ -6,7 +6,7 @@ use embedded_graphics::{prelude::Point, primitives::Rectangle};
 use super::{
     Stage, Update,
     cut::From,
-    lists::new_list,
+    lists::{Lists, new_list},
     routing::{Route, mirrored},
 };
 use crate::chrome::{self, Color};
@@ -396,7 +396,7 @@ impl Stage {
     /// Shuts the drawer at once.
     pub(super) fn close_drawer(&mut self) {
         if self.drop_drawer() {
-            self.drawer_list = None;
+            self.drawer_list = Lists::default();
             self.drawer_sheet.set(false);
             self.changed.make_full();
         }
@@ -413,28 +413,26 @@ impl Stage {
         }
     }
 
-    /// Builds what the drawer shows this step, while it shows or moves, and returns what it
-    /// showed the step before.
-    pub(super) fn build_drawer(&mut self, now: Micros) -> Option<alloc::boxed::Box<List>> {
-        let Some(drawer) = &self.drawer else {
-            self.drawer_next = None;
-            return self.drawer_list.take();
-        };
-        // The root a slab brings, on its own list while it does.
-        self.drawer_next = drawer.crossing().map(|(root, _)| {
-            let mut list = new_list();
-            drawer.view_root(root, &mut list, &self.drawer_context(now));
-            list
-        });
-        let mut list = self.drawer_spare.take().unwrap_or_else(new_list);
-        list.clear();
-        drawer.view(&mut list, &self.drawer_context(now));
-        self.drawer_list.replace(list)
+    /// Builds what the drawer shows this step, while it shows or moves, and the root a slab brings
+    /// to it.
+    pub(super) fn build_drawer(&mut self, now: Micros) {
+        let (mut shows, mut comes) = (None, None);
+        if let Some(drawer) = &self.drawer {
+            let mut list = self.drawer_list.blank();
+            drawer.view(&mut list, &self.drawer_context(now));
+            shows = Some(list);
+            if let Some((root, _)) = drawer.crossing() {
+                let mut list = self.drawer_next.blank();
+                drawer.view_root(root, &mut list, &self.drawer_context(now));
+                comes = Some(list);
+            }
+        }
+        self.drawer_list.show(shows);
+        self.drawer_next.show(comes);
     }
 
-    /// Builds the member face this step, while it shows on the faces, and returns what it drew
-    /// the step before.
-    pub(super) fn build_members(&mut self, now: Micros) -> Option<alloc::boxed::Box<List>> {
+    /// Builds the member face this step, while it shows on the faces.
+    pub(super) fn build_members(&mut self, now: Micros) {
         let shows = self.page.is_none()
             && !self.sheet.is_open()
             && !self.drawer_covers()
@@ -443,29 +441,30 @@ impl Stage {
             self.true_heading,
             members::true_heading(&self.peripherals.compass, self.declination),
         );
-        self.members_kept = false;
         if !shows {
-            return self.members_list.take();
+            self.members_list.show(None);
+            self.members_from = None;
+            return;
         }
         if self.members_unchanged(now) {
-            self.members_kept = true;
+            self.members_list.keep();
             #[cfg(debug_assertions)]
             self.check_kept_members(now);
-            return None;
+            return;
         }
-        let mut list = self.members_spare.take().unwrap_or_else(new_list);
+        let mut list = self.members_list.blank();
         self.member = members::build(&self.members_context(now), &self.renderer, &mut list);
         // The member the build chose draws the same face as the one it was asked for.
         let mut from = self.members_from.take().unwrap_or_default();
         from.keep(&self.members_context(now));
         self.members_from = Some(from);
-        self.members_list.replace(list)
+        self.members_list.show(Some(list));
     }
 
     /// Whether the member face would be built as it was last time: from the same group, fix,
     /// heading and selection, before any age it shows moves on.
     pub(super) fn members_unchanged(&self, now: Micros) -> bool {
-        let (Some(list), Some(from)) = (&self.members_list, &self.members_from) else {
+        let (Some(list), Some(from)) = (self.members_list.list(), &self.members_from) else {
             return false;
         };
         list.due().is_none_or(|due| now < due) && from.context(now) == self.members_context(now)
@@ -474,17 +473,16 @@ impl Stage {
     /// Builds the member face it kept again, and checks it came out the same. The one kept may
     /// be due sooner: news dated after the step it was built in counted as of that step.
     #[cfg(debug_assertions)]
-    pub(super) fn check_kept_members(&mut self, now: Micros) {
-        let mut list = self.members_spare.take().unwrap_or_else(new_list);
+    fn check_kept_members(&self, now: Micros) {
+        let mut list = new_list();
         let member = members::build(&self.members_context(now), &self.renderer, &mut list);
-        if let Some(due) = self.members_list.as_ref().and_then(|kept| kept.due()) {
+        if let Some(due) = self.members_list.due() {
             list.changes_at(due);
         }
         debug_assert!(
-            self.members_list.as_deref() == Some(&*list) && member == self.member,
+            self.members_list.list() == Some(&*list) && member == self.member,
             "the member face changed while what it is built from did not"
         );
-        self.members_spare = Some(list);
     }
 
     /// Puts the member face up with the member with `device` selected.

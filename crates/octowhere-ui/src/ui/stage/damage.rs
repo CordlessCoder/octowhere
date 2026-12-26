@@ -2,28 +2,19 @@
 
 use super::{
     Drawn, Sides, Stage,
+    lists::Lists,
     surface::{Crossing, Surface},
 };
 use crate::ui::{
     clock_screen, compass_screen,
-    group::layout::List,
     panel::{self, Cell},
     screens::{PeripheralState, Screen},
     second::Page,
 };
 
 impl Stage {
-    /// Works out what the step changed, from what each settled screen showed before. The drawer
-    /// passes the list it drew the step before.
-    pub(super) fn track_damage(
-        &mut self,
-        full: bool,
-        (drawer_before, next_before): (
-            Option<alloc::boxed::Box<List>>,
-            Option<alloc::boxed::Box<List>>,
-        ),
-        members_before: Option<alloc::boxed::Box<List>>,
-    ) {
+    /// Works out what the step changed, from what each settled screen showed before.
+    pub(super) fn track_damage(&mut self, full: bool) {
         let crossing = self.crossing();
         let by_page = |crossing: &Crossing| [crossing.from, crossing.to].contains(&Surface::Page);
         let pages = crossing.as_ref().is_some_and(by_page);
@@ -58,7 +49,7 @@ impl Stage {
                 self.clock_accents,
             ))),
             (None, Surface::Face(Screen::Members)) => {
-                self.members_list.is_some().then_some(Drawn::Members)
+                self.members_list.list().map(|_| Drawn::Members)
             }
         };
         match (self.drawn.take(), &drawn) {
@@ -81,31 +72,17 @@ impl Stage {
                 self.group_list.damage(&self.renderer, &mut self.changed);
             }
             (Some(Drawn::Drawer), Some(Drawn::Drawer)) => {
-                match (&drawer_before, &self.drawer_list) {
-                    (Some(before), Some(after)) => {
-                        after.damage(before, &self.renderer, &mut self.changed);
-                    }
-                    _ => self.changed.make_full(),
-                }
+                self.drawer_list.damage(&self.renderer, &mut self.changed);
             }
             (Some(Drawn::Members), Some(Drawn::Members)) => {
-                match (&members_before, &self.members_list) {
-                    (Some(before), Some(after)) => {
-                        after.damage(before, &self.renderer, &mut self.changed);
-                    }
-                    (None, Some(_)) if self.members_kept => {}
-                    _ => self.changed.make_full(),
-                }
+                self.members_list.damage(&self.renderer, &mut self.changed);
             }
             (Some(Drawn::Crossing(was, before)), Some(Drawn::Crossing(is, after))) => {
-                let members = match (&members_before, &self.members_list) {
-                    (Some(before), Some(after)) => **before == **after,
-                    (None, Some(_)) => self.members_kept,
-                    (None, None) => true,
-                    (Some(_), None) => false,
-                };
-                let drawer = drawer_before == self.drawer_list && next_before == self.drawer_next;
-                if (was.from, was.to) == (is.from, is.to) && before == *after && members && drawer {
+                let lists = [&self.members_list, &self.drawer_list, &self.drawer_next];
+                if (was.from, was.to) == (is.from, is.to)
+                    && before == *after
+                    && lists.into_iter().all(Lists::stands)
+                {
                     is.slab.damage(was.slab, &mut self.changed);
                 } else {
                     self.changed.make_full();
@@ -130,10 +107,6 @@ impl Stage {
             (_, None) => {}
         }
         self.drawn = drawn;
-        self.drawer_spare = drawer_before;
-        if members_before.is_some() {
-            self.members_spare = members_before;
-        }
     }
 
     /// The open panel's damage: a cell whose reading changed.

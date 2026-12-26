@@ -178,7 +178,7 @@ impl Stage {
                     compass_accents: self.accents,
                     clock_accents: self.clock_accents,
                 },
-                self.members_list.as_deref(),
+                self.members_list.list(),
                 &self.renderer,
                 target,
             ),
@@ -200,7 +200,7 @@ impl Stage {
             },
             Surface::Drawer => self
                 .drawer_list
-                .as_ref()
+                .list()
                 .map_or(Ok(()), |list| list.draw(&self.renderer, target)),
             Surface::Help => self
                 .help_list
@@ -208,7 +208,7 @@ impl Stage {
                 .map_or(Ok(()), |list| list.draw(&self.renderer, target)),
             Surface::DrawerRoot(_) => self
                 .drawer_next
-                .as_ref()
+                .list()
                 .map_or(Ok(()), |list| list.draw(&self.renderer, target)),
         }
         .expect("drawing a screen failed");

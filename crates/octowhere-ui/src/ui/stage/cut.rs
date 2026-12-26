@@ -9,6 +9,7 @@ use embedded_graphics::{
 
 use super::{
     Stage,
+    lists::Lists,
     surface::{Surface, WHOLE},
 };
 use crate::{
@@ -352,7 +353,8 @@ impl Stage {
 
     /// Ends the sequence running, if one is, on the screen it leads to.
     pub(super) fn end_cut(&mut self) {
-        (self.roused, self.drawer_left) = (None, None);
+        self.roused = None;
+        self.drawer_left = Lists::default();
         if self.cut.take().is_some_and(|cut| cut.drawn.is_some()) {
             self.changed.make_full();
         }
@@ -601,14 +603,14 @@ impl Stage {
                     slab
                 };
                 let [left, right] = slab.sides();
-                match &self.drawer_left {
-                    Some(list) if from == Surface::Drawer => {
+                match self.drawer_left.list() {
+                    Some(list) => {
                         let target = &mut Window::new(&mut *target, Point::zero(), left);
                         screens::clear(target)
                             .and_then(|()| list.draw(&self.renderer, target))
                             .expect("drawing the drawer failed");
                     }
-                    _ => self.draw_surface(from, left, target),
+                    None => self.draw_surface(from, left, target),
                 }
                 self.draw_always_on(after, right, target);
                 slab.draw(from.color(), target)
