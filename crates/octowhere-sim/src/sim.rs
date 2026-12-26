@@ -319,6 +319,47 @@ impl Sim {
         }
     }
 
+    /// Links each node both ways by `link` to the next alone.
+    pub fn link_line(&self, link: Link) {
+        for next in 1..self.world.nodes.borrow().len() {
+            self.link(next - 1, next, Some(link));
+            self.link(next, next - 1, Some(link));
+        }
+    }
+
+    /// Adds `count` nodes of one group, node `n` as `config(n)` has it.
+    pub fn add_group(&mut self, count: u8, config: impl Fn(usize) -> Config) {
+        for (n, start) in (0..).zip(grouped(count, UTC0_S as u32 - 3_600)) {
+            self.add(start, config(n));
+        }
+    }
+
+    /// Runs until each node has heard every other in its reach.
+    ///
+    /// # Panics
+    ///
+    /// If that takes over an hour.
+    pub fn meet(&mut self) {
+        let nodes = self.world.nodes.borrow().len();
+        let met = self.run_while_not(60 * 60, |sim| {
+            (0..nodes).all(|node| {
+                (0..nodes)
+                    .filter(|&other| sim.link_of(other, node).is_some())
+                    .all(|other| sim.count(node, &format!("heard id={other} ")) >= 1)
+            })
+        });
+        assert!(met, "the nodes met");
+    }
+
+    /// `count` nodes of one group, all in reach of each other, once each has heard every other.
+    pub fn met(count: u8, seed: u64) -> Self {
+        let mut sim = Self::new(seed);
+        sim.add_group(count, |_| Config::default());
+        sim.link_all(Link::default());
+        sim.meet();
+        sim
+    }
+
     /// Makes `node`'s radio fail its next `count` receive starts.
     pub fn fail_starts(&self, node: usize, count: u32) {
         self.world.nodes.borrow_mut()[node].radio.fail_starts = count;

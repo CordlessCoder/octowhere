@@ -2,24 +2,19 @@
 //! off, and while a removal switches the group's key.
 
 use octowhere_node::{Command, view::Text};
-use octowhere_sim::{Config, Link, Sim, UTC0_S, alone, grouped};
+use octowhere_sim::{Config, Link, Sim, alone};
 
 /// `count` nodes of one group whose links each lose `loss` of their packets, ten minutes on: all
 /// in reach of each other, or in a line.
 fn group(count: u8, seed: u64, line: bool, loss: f64) -> Sim {
     let mut sim = Sim::new(seed);
-    for start in grouped(count, UTC0_S as u32 - 3_600) {
-        sim.add(start, Config::default());
-    }
+    sim.add_group(count, |_| Config::default());
     let link = Link {
         loss,
         ..Link::default()
     };
     if line {
-        for node in 1..usize::from(count) {
-            sim.link(node - 1, node, Some(link));
-            sim.link(node, node - 1, Some(link));
-        }
+        sim.link_line(link);
     } else {
         sim.link_all(link);
     }
@@ -166,9 +161,7 @@ fn another_device_can_be_added_just_after_a_pairing() {
 #[test]
 fn a_call_goes_out_past_a_full_outbox() {
     let mut sim = Sim::new(3);
-    for start in grouped(2, UTC0_S as u32 - 3_600) {
-        sim.add(start, Config::default());
-    }
+    sim.add_group(2, |_| Config::default());
     sim.link_all(Link::default());
     sim.set_rtc(0, None);
     sim.run_for(1);

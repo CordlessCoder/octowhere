@@ -5,26 +5,7 @@ use octowhere_node::{
     Command,
     view::{Answer, Decline, RemovalStage, RemovalView, Request, Unremovable},
 };
-use octowhere_sim::{Config, Link, Sim, UTC0_S, grouped};
-
-/// `count` nodes of one group, all in reach of each other, once each has heard every other.
-fn group(count: u8, seed: u64) -> Sim {
-    let mut sim = Sim::new(seed);
-    for start in grouped(count, UTC0_S as u32 - 3_600) {
-        sim.add(start, Config::default());
-    }
-    sim.link_all(Link::default());
-    let nodes = usize::from(count);
-    let met = sim.run_while_not(60 * 60, |sim| {
-        (0..nodes).all(|node| {
-            (0..nodes)
-                .filter(|&other| other != node)
-                .all(|other| sim.count(node, &format!("heard id={other} ")) >= 1)
-        })
-    });
-    assert!(met, "the nodes met");
-    sim
-}
+use octowhere_sim::Sim;
 
 fn current(sim: &Sim, node: usize) -> Option<RemovalView> {
     sim.view(node).and_then(|view| view.removals.current)
@@ -32,7 +13,7 @@ fn current(sim: &Sim, node: usize) -> Option<RemovalView> {
 
 #[test]
 fn a_removal_shows_pending_then_switched_and_tells_the_device_removed() {
-    let mut sim = group(3, 21);
+    let mut sim = Sim::met(3, 21);
     sim.command(0, Command::Remove(2));
     sim.run_for(1);
     let mine = current(&sim, 0).expect("the remover shows its request");
@@ -76,7 +57,7 @@ fn a_removal_shows_pending_then_switched_and_tells_the_device_removed() {
 
 #[test]
 fn a_removal_declined_before_its_switch_shows_declined() {
-    let mut sim = group(3, 22);
+    let mut sim = Sim::met(3, 22);
     sim.command(0, Command::Remove(2));
     let learned = sim.run_while_not(20 * 60, |sim| current(sim, 1).is_some());
     assert!(learned, "after {} s", sim.now_s());
@@ -91,7 +72,7 @@ fn a_removal_declined_before_its_switch_shows_declined() {
 
 #[test]
 fn a_removal_names_its_target_by_device() {
-    let mut sim = group(3, 23);
+    let mut sim = Sim::met(3, 23);
     // A fingerprint that is no member's removes nobody.
     sim.command(
         0,
@@ -108,7 +89,7 @@ fn a_removal_names_its_target_by_device() {
 
 #[test]
 fn a_removal_answers_whether_it_started() {
-    let mut sim = group(3, 24);
+    let mut sim = Sim::met(3, 24);
     let answer = |sim: &Sim| sim.view(0).and_then(|view| view.answer);
     sim.command(
         0,
@@ -142,7 +123,7 @@ fn a_removal_answers_whether_it_started() {
 /// what the node stored, and declining it then still works.
 #[test]
 fn a_restart_within_the_day_shows_the_switch_to_decline_again() {
-    let mut sim = group(3, 25);
+    let mut sim = Sim::met(3, 25);
     sim.command(0, Command::Remove(2));
     let switched = sim.run_while_not(60 * 60, |sim| {
         matches!(
@@ -193,7 +174,7 @@ fn a_restart_within_the_day_shows_the_switch_to_decline_again() {
 /// back as soon as its own timebase can time it.
 #[test]
 fn a_restart_out_of_reach_shows_the_switch_once_it_has_a_timebase() {
-    let mut sim = group(3, 26);
+    let mut sim = Sim::met(3, 26);
     sim.command(0, Command::Remove(2));
     let switched = sim.run_while_not(60 * 60, |sim| {
         matches!(

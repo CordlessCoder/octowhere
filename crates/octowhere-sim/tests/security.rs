@@ -17,22 +17,9 @@ use octowhere_sim::{Config, Link, Sim, Transmission, UTC0_S, grouped};
 fn group(count: u8, seed: u64, configs: impl Fn(usize) -> Config) -> Sim {
     let mut sim = Sim::new(seed);
     sim.record(true);
-    for (n, start) in grouped(count, UTC0_S as u32 - 3_600)
-        .into_iter()
-        .enumerate()
-    {
-        sim.add(start, configs(n));
-    }
+    sim.add_group(count, configs);
     sim.link_all(Link::default());
-    let nodes = usize::from(count);
-    let met = sim.run_while_not(60 * 60, |sim| {
-        (0..nodes).all(|node| {
-            (0..nodes)
-                .filter(|&other| other != node)
-                .all(|other| sim.count(node, &format!("heard id={other} ")) >= 1)
-        })
-    });
-    assert!(met, "the nodes met");
+    sim.meet();
     sim
 }
 

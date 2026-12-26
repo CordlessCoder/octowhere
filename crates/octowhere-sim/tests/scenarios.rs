@@ -2,14 +2,12 @@
 
 use octowhere_mesh::members::Name;
 use octowhere_node::Command;
-use octowhere_sim::{Config, Link, Sim, UTC0_S, alone, grouped};
+use octowhere_sim::{Config, Link, Sim, alone};
 
 /// Two nodes of one group, both with RTC time, in reach of each other.
 fn pair(seed: u64) -> Sim {
     let mut sim = Sim::new(seed);
-    for start in grouped(2, UTC0_S as u32 - 3_600) {
-        sim.add(start, Config::default());
-    }
+    sim.add_group(2, |_| Config::default());
     sim.link_all(Link::default());
     sim
 }
@@ -50,9 +48,7 @@ fn a_rename_reaches_the_other_node() {
 #[test]
 fn nodes_out_of_reach_hear_nothing() {
     let mut sim = Sim::new(3);
-    for start in grouped(2, UTC0_S as u32 - 3_600) {
-        sim.add(start, Config::default());
-    }
+    sim.add_group(2, |_| Config::default());
     sim.run_for(30 * 60);
     assert_eq!(sim.count(0, "heard id="), 0);
     assert!(sim.count(0, "sent round=") > 0);
@@ -356,25 +352,6 @@ fn leaving_and_joining_at_once_still_tells_the_group() {
     assert!(told, "node 0 heard node 1 go");
 }
 
-/// `count` nodes of one group, all in reach of each other, once each has heard every other.
-fn group(count: u8, seed: u64) -> Sim {
-    let mut sim = Sim::new(seed);
-    for start in grouped(count, UTC0_S as u32 - 3_600) {
-        sim.add(start, Config::default());
-    }
-    sim.link_all(Link::default());
-    let nodes = usize::from(count);
-    let met = sim.run_while_not(60 * 60, |sim| {
-        (0..nodes).all(|node| {
-            (0..nodes)
-                .filter(|&other| other != node)
-                .all(|other| sim.count(node, &format!("heard id={other} ")) >= 1)
-        })
-    });
-    assert!(met, "the nodes met");
-    sim
-}
-
 /// Has node 0 enrol `count` phantoms, at the ids after the nodes', and waits until every node
 /// holds them.
 fn phantoms(sim: &mut Sim, nodes: usize, count: usize) {
@@ -422,7 +399,7 @@ fn stored(sim: &Sim, nodes: usize) -> String {
 /// again under it.
 #[test]
 fn rival_removals_in_reach_settle_before_the_switch() {
-    let mut sim = group(3, 10);
+    let mut sim = Sim::met(3, 10);
     phantoms(&mut sim, 3, 2);
     sim.command(1, Command::Remove(4));
     sim.command(0, Command::Remove(3));
@@ -443,7 +420,7 @@ fn rival_removals_in_reach_settle_before_the_switch() {
 /// As above, with the removers out of reach of each other but for a third node between them.
 #[test]
 fn rival_removals_through_a_relay_settle_before_the_switch() {
-    let mut sim = group(3, 12);
+    let mut sim = Sim::met(3, 12);
     phantoms(&mut sim, 3, 2);
     sim.link(0, 2, None);
     sim.link(2, 0, None);
@@ -460,7 +437,7 @@ fn rival_removals_through_a_relay_settle_before_the_switch() {
 #[test]
 fn rival_removals_apart_settle_once_the_parts_meet() {
     for seed in 20..28 {
-        let mut sim = group(4, seed);
+        let mut sim = Sim::met(4, seed);
         phantoms(&mut sim, 4, 2);
         split(&sim);
         sim.command(0, Command::Remove(4));
@@ -488,7 +465,7 @@ fn rival_removals_apart_settle_once_the_parts_meet() {
 /// The remover whose removal lost restarts as it learns so, and still removes its member again.
 #[test]
 fn a_removal_lost_to_a_rival_is_made_again_after_a_restart() {
-    let mut sim = group(4, 404);
+    let mut sim = Sim::met(4, 404);
     phantoms(&mut sim, 4, 2);
     split(&sim);
     sim.command(0, Command::Remove(4));
@@ -512,7 +489,7 @@ fn a_removal_lost_to_a_rival_is_made_again_after_a_restart() {
 /// (`LORA-PROTOCOL.md`, "Two at once").
 #[test]
 fn parts_apart_through_two_removals_settle_once_they_meet() {
-    let mut sim = group(4, 300);
+    let mut sim = Sim::met(4, 300);
     phantoms(&mut sim, 4, 3);
     split(&sim);
     sim.command(0, Command::Remove(6));
@@ -533,7 +510,7 @@ fn parts_apart_through_two_removals_settle_once_they_meet() {
 /// winning key only after its second switch, in this seed, and goes back past both.
 #[test]
 fn parts_meeting_during_a_second_removal_settle() {
-    let mut sim = group(4, 24);
+    let mut sim = Sim::met(4, 24);
     phantoms(&mut sim, 4, 3);
     split(&sim);
     sim.command(0, Command::Remove(6));

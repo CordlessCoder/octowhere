@@ -9,7 +9,7 @@ use octowhere_mesh::{
     rekey::{self, Rekey},
 };
 use octowhere_node::{Command, KeptRow, Start, notes, notes::Notes, view::Text};
-use octowhere_sim::{Config, Link, Sim, UTC0_S, grouped};
+use octowhere_sim::{Config, Link, Sim};
 
 use crate::{
     random::{Random, runs},
@@ -109,9 +109,7 @@ fn text() -> Command {
 /// several times on the way.
 fn removed(seed: u64) -> (Sim, Vec<Rows>) {
     let mut sim = Sim::new(seed);
-    for start in grouped(4, UTC0_S as u32 - 3_600) {
-        sim.add(start, Config::default());
-    }
+    sim.add_group(4, |_| Config::default());
     sim.link_all(Link::default());
     let mut rows = vec![save(&sim.stored(0))];
     sim.command(1, text());

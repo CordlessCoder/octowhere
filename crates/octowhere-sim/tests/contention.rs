@@ -4,7 +4,7 @@
 
 use octowhere_mesh::packet::Quality;
 use octowhere_node::{Command, Fix, view::Text};
-use octowhere_sim::{Config, Link, Sim, UTC0_S, grouped};
+use octowhere_sim::{Config, Link, Sim};
 
 /// `count` nodes of one group, all in reach of each other or each only of the next in a `line`,
 /// recording the air, once each has heard every node in its reach.
@@ -16,26 +16,13 @@ fn group(count: u8, seed: u64, line: bool) -> Sim {
 fn group_over(count: u8, seed: u64, line: bool, link: Link) -> Sim {
     let mut sim = Sim::new(seed);
     sim.record(true);
-    for start in grouped(count, UTC0_S as u32 - 3_600) {
-        sim.add(start, Config::default());
-    }
-    let nodes = usize::from(count);
+    sim.add_group(count, |_| Config::default());
     if line {
-        for n in 1..nodes {
-            sim.link(n - 1, n, Some(link));
-            sim.link(n, n - 1, Some(link));
-        }
+        sim.link_line(link);
     } else {
         sim.link_all(link);
     }
-    let met = sim.run_while_not(60 * 60, |sim| {
-        (0..nodes).all(|node| {
-            (0..nodes)
-                .filter(|&other| sim.link_of(other, node).is_some())
-                .all(|other| sim.count(node, &format!("heard id={other} ")) >= 1)
-        })
-    });
-    assert!(met, "the nodes met");
+    sim.meet();
     sim
 }
 
@@ -146,18 +133,12 @@ fn a_removal_reaches_the_far_end_of_a_chain_before_its_switch() {
 fn a_chain_keeps_one_clock_to_seconds() {
     for seed in 1..=4 {
         let mut sim = Sim::new(seed);
-        for (n, start) in grouped(12, UTC0_S as u32 - 3_600).into_iter().enumerate() {
-            let config = Config {
-                rtc_error_us: (n == 0).then_some(0),
-                drift_ppm: if n % 2 == 0 { 20.0 } else { -20.0 },
-                ..Config::default()
-            };
-            sim.add(start, config);
-        }
-        for n in 1..12 {
-            sim.link(n - 1, n, Some(Link::default()));
-            sim.link(n, n - 1, Some(Link::default()));
-        }
+        sim.add_group(12, |n| Config {
+            rtc_error_us: (n == 0).then_some(0),
+            drift_ppm: if n % 2 == 0 { 20.0 } else { -20.0 },
+            ..Config::default()
+        });
+        sim.link_line(Link::default());
         sim.run_for(6 * 60 * 60);
         sim.command(0, Command::Remove(11));
         let switched = sim.run_while_not(30 * 60, |sim| {

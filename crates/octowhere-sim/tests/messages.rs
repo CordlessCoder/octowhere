@@ -8,25 +8,6 @@ use octowhere_node::{
 };
 use octowhere_sim::{Config, Link, Sim, UTC0_S, grouped};
 
-/// `count` nodes of one group, all in reach of each other, once each has heard every other.
-fn group(count: u8, seed: u64) -> Sim {
-    let mut sim = Sim::new(seed);
-    for start in grouped(count, UTC0_S as u32 - 3_600) {
-        sim.add(start, Config::default());
-    }
-    sim.link_all(Link::default());
-    let nodes = usize::from(count);
-    let met = sim.run_while_not(60 * 60, |sim| {
-        (0..nodes).all(|node| {
-            (0..nodes)
-                .filter(|&other| other != node)
-                .all(|other| sim.count(node, &format!("heard id={other} ")) >= 1)
-        })
-    });
-    assert!(met, "the nodes met");
-    sim
-}
-
 fn send(sim: &Sim, node: usize, to: Option<u8>, text: &str) {
     let text = Text::new(text.as_bytes()).expect("printable text");
     sim.command(node, Command::Send { to, text });
@@ -47,9 +28,7 @@ fn carriage(sim: &Sim, node: usize, text: &str) -> Option<Carriage> {
 /// Three nodes in a line, 0 and 2 out of each other's reach, once 1 has heard both.
 fn line(seed: u64) -> Sim {
     let mut sim = Sim::new(seed);
-    for start in grouped(3, UTC0_S as u32 - 3_600) {
-        sim.add(start, Config::default());
-    }
+    sim.add_group(3, |_| Config::default());
     sim.link_all(Link::default());
     sim.link(0, 2, None);
     sim.link(2, 0, None);
@@ -110,7 +89,7 @@ fn a_group_message_is_queued_then_sent_then_heard_relayed() {
 
 #[test]
 fn a_private_message_is_delivered_once_acknowledged() {
-    let mut sim = group(3, 12);
+    let mut sim = Sim::met(3, 12);
     send(&sim, 0, Some(1), "Take the north path.");
     let delivered = sim.run_while_not(20 * 60, |sim| {
         carriage(sim, 0, "Take the north path.") == Some(Carriage::Delivered)
@@ -126,7 +105,7 @@ fn a_private_message_is_delivered_once_acknowledged() {
 
 #[test]
 fn reading_a_message_clears_it_unread() {
-    let mut sim = group(2, 13);
+    let mut sim = Sim::met(2, 13);
     send(&sim, 0, None, "On my way.");
     let arrived = sim.run_while_not(10 * 60, |sim| message(sim, 1, "On my way.").is_some());
     assert!(arrived);
@@ -138,7 +117,7 @@ fn reading_a_message_clears_it_unread() {
 
 #[test]
 fn messages_read_before_a_restart_come_back_read() {
-    let mut sim = group(2, 14);
+    let mut sim = Sim::met(2, 14);
     send(&sim, 0, None, "North path is clear.");
     send(&sim, 1, Some(0), "See you there.");
     let exchanged = sim.run_while_not(20 * 60, |sim| {
@@ -170,7 +149,7 @@ fn messages_read_before_a_restart_come_back_read() {
 /// after it.
 #[test]
 fn messages_not_read_come_back_unread_after_a_restart() {
-    let mut sim = group(2, 15);
+    let mut sim = Sim::met(2, 15);
     for text in ["North path is clear.", "Meet at the bridge."] {
         send(&sim, 0, None, text);
         let arrived = sim.run_while_not(20 * 60, |sim| message(sim, 1, text).is_some());
@@ -204,7 +183,7 @@ fn messages_not_read_come_back_unread_after_a_restart() {
 /// never receives a draft written to the first.
 #[test]
 fn a_private_message_goes_only_to_the_device_it_was_written_to() {
-    let mut sim = group(2, 12);
+    let mut sim = Sim::met(2, 12);
     let device = sim
         .view(0)
         .and_then(|view| Some(view.group?.member(1)?.device))
@@ -265,7 +244,7 @@ fn a_call_for_help_reaches_every_member_and_says_which() {
 /// device that was off when it was made.
 #[test]
 fn a_call_for_help_outlives_a_restart() {
-    let mut sim = group(3, 17);
+    let mut sim = Sim::met(3, 17);
     sim.power_off(2);
     sim.command(0, Command::Help);
     let known = sim.run_while_not(20 * 60, |sim| {
@@ -284,7 +263,7 @@ fn a_call_for_help_outlives_a_restart() {
 /// Calling twice leaves one call open, and one word ends both.
 #[test]
 fn the_latest_call_for_help_stands_for_the_ones_before() {
-    let mut sim = group(2, 18);
+    let mut sim = Sim::met(2, 18);
     sim.command(0, Command::Help);
     sim.command(0, Command::Help);
     let both = |sim: &Sim| {
@@ -340,7 +319,7 @@ fn a_call_from_a_member_not_known_yet_is_acknowledged_once_it_is() {
 /// them all, more than it can queue.
 #[test]
 fn calls_are_all_acknowledged_past_what_the_outbox_holds() {
-    let mut sim = group(13, 20);
+    let mut sim = Sim::met(13, 20);
     sim.power_off(12);
     for caller in 0..12 {
         sim.command(caller, Command::Help);
