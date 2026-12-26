@@ -204,7 +204,7 @@ impl Stage {
                 .map_or(Ok(()), |list| list.draw(&self.renderer, target)),
             Surface::Help => self
                 .help_list
-                .as_ref()
+                .list()
                 .map_or(Ok(()), |list| list.draw(&self.renderer, target)),
             Surface::DrawerRoot(_) => self
                 .drawer_next
@@ -225,10 +225,10 @@ impl Stage {
             surface,
             Surface::Drawer | Surface::DrawerRoot(_) | Surface::Help
         );
-        if let Some((list, arc)) = &self.overlay {
+        if let Some(list) = self.overlay.list() {
             list.draw(&self.renderer, target)
                 .expect("drawing the toast failed");
-            if let (Some(color), false) = (*arc, bare) {
+            if let (Some(color), false) = (self.drawn_arc, bare) {
                 let arc = crate::ui::drawer::UNREAD_ARC;
                 crate::ui::stroke::draw_arc(
                     arc.center, arc.radius, arc.width, arc.span, color, target,

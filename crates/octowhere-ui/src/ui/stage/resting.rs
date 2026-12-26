@@ -1,10 +1,6 @@
 //! The screen timeout and the levels it steps through, the power key, waking, and powering off.
 
-use super::{
-    Key, MINUTE, Stage, Touch, TouchGesture, Update,
-    lists::{Lists, new_list},
-    surface::Surface,
-};
+use super::{Key, MINUTE, Stage, Touch, TouchGesture, Update, lists::Lists, surface::Surface};
 use octowhere_sound::Cue;
 
 use crate::ui::{
@@ -65,7 +61,7 @@ impl Stage {
                 let help = self.help.take().is_some();
                 let covered = self.power_off.take().is_some() || help;
                 if covered {
-                    self.help_list = None;
+                    self.help_list = Lists::default();
                     self.cut = None;
                     self.forget_drawn();
                 }
@@ -180,7 +176,7 @@ impl Stage {
                 if to == Rest::AlwaysOn {
                     self.drawn_always_on = None;
                     // The notice went, but the face still has the arc.
-                    self.overlay = None;
+                    self.overlay = Lists::default();
                     update.brightness = Some(self.peripherals.always_on.level(self.level));
                 } else {
                     update.brightness = Some(0);
@@ -217,16 +213,10 @@ impl Stage {
         let Some(help) = &self.help else {
             return;
         };
-        let mut list = new_list();
+        let mut list = self.help_list.blank();
         help.view(&mut list, &self.help_context(now));
-        match self.help_list.replace(list) {
-            Some(before) => {
-                if let Some(list) = &self.help_list {
-                    list.damage(&before, &self.renderer, &mut self.changed);
-                }
-            }
-            None => self.changed.make_full(),
-        }
+        self.help_list.show(Some(list));
+        self.help_list.damage(&self.renderer, &mut self.changed);
     }
 
     /// Steps the help page, which takes every touch while it shows and holds the timeout.
@@ -248,7 +238,7 @@ impl Stage {
         if self.toast_tapped(&event, now) {
             // The drawer opens at the event in place of the page.
             self.help = None;
-            self.help_list = None;
+            self.help_list = Lists::default();
             self.forget_drawn();
             self.build_drawer(now);
             self.track_overlay(now);
@@ -321,7 +311,7 @@ impl Stage {
     /// Takes the help page away from over whatever it showed over.
     pub(super) fn close_help(&mut self) {
         self.help = None;
-        self.help_list = None;
+        self.help_list = Lists::default();
         self.cut = None;
         self.forget_drawn();
     }
@@ -530,11 +520,7 @@ impl Stage {
         // The battery moves with the minute's redraw rather than waking the panel on its own.
         // A stopped or unreadable clock has no minute to redraw on, so the stage's clock marks
         // its minutes instead.
-        if self
-            .overlay
-            .as_ref()
-            .is_none_or(|(_, arc)| *arc != self.arc())
-        {
+        if self.overlay.list().is_none() || self.drawn_arc != self.arc() {
             self.track_overlay(now);
         }
         let clock = &self.peripherals.clock;

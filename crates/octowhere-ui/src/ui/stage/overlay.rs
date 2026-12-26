@@ -6,7 +6,7 @@ use embedded_graphics::{prelude::Point, primitives::Rectangle};
 use super::{
     Stage, Update,
     cut::From,
-    lists::{Lists, new_list},
+    lists::Lists,
     routing::{Route, mirrored},
 };
 use crate::chrome::{self, Color};
@@ -474,7 +474,7 @@ impl Stage {
     /// be due sooner: news dated after the step it was built in counted as of that step.
     #[cfg(debug_assertions)]
     fn check_kept_members(&self, now: Micros) {
-        let mut list = new_list();
+        let mut list = super::lists::new_list();
         let member = members::build(&self.members_context(now), &self.renderer, &mut list);
         if let Some(due) = self.members_list.due() {
             list.changes_at(due);
@@ -576,12 +576,7 @@ impl Stage {
             || (self.drawer_covers()
                 && !self.writing()
                 && !self.toast.is_some_and(|toast| self.stays(&toast)));
-        let (before, arc_before) = match self.overlay.take() {
-            Some((list, arc)) => (Some(list), arc),
-            None => (None, None),
-        };
-        let mut list = self.overlay_spare.take().unwrap_or_else(new_list);
-        list.clear();
+        let mut list = self.overlay.blank();
         list.set_backdrop(Backdrop::None);
         let arc = self.arc();
         if !covered
@@ -620,7 +615,7 @@ impl Stage {
                 chrome::ORANGE,
             ));
         }
-        if arc_before != arc {
+        if core::mem::replace(&mut self.drawn_arc, arc) != arc {
             self.changed.add(crate::ui::stroke::arc_bounds(
                 drawer::UNREAD_ARC.center,
                 drawer::UNREAD_ARC.radius,
@@ -629,12 +624,7 @@ impl Stage {
             ));
         }
         // A toast that comes, goes or changes uncovers whatever lies under it.
-        match &before {
-            Some(before) => list.damage(before, &self.renderer, &mut self.changed),
-            None if list.items().is_empty() => {}
-            None => self.changed.make_full(),
-        }
-        self.overlay = Some((list, arc));
-        self.overlay_spare = before;
+        self.overlay.show(Some(list));
+        self.overlay.damage(&self.renderer, &mut self.changed);
     }
 }

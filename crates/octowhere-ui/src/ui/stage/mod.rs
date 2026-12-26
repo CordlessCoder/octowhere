@@ -280,7 +280,7 @@ pub struct Stage {
     /// The page the power key's long press opens, over whatever showed then, and what it drew at
     /// the last step.
     help: Option<Help>,
-    help_list: Option<alloc::boxed::Box<List>>,
+    help_list: Lists,
     /// Who calls for help, while a call is open: the newest caller, or this device.
     caller: Option<members::Caller>,
     /// The power-off confirmation, over whatever showed when the key opened it.
@@ -315,8 +315,8 @@ pub struct Stage {
     /// An event to tell of once the finger that was down when it came lifts.
     held_toast: Option<events::Id>,
     /// What lies over the screen after the last step: the toast, and the colour of the unread arc.
-    overlay: Option<(alloc::boxed::Box<List>, Option<Color>)>,
-    overlay_spare: Option<alloc::boxed::Box<List>>,
+    overlay: Lists,
+    drawn_arc: Option<Color>,
     /// What the member face draws, while it shows, and what it was built from, kilobytes for the
     /// group.
     members_list: Lists,
@@ -424,7 +424,7 @@ impl Stage {
             roused: None,
             shown_battery: (None, 0),
             help: None,
-            help_list: None,
+            help_list: Lists::default(),
             caller: None,
             power_off: None,
             powered_off: false,
@@ -443,8 +443,8 @@ impl Stage {
             toast_left: None,
             on_toast: false,
             held_toast: None,
-            overlay: None,
-            overlay_spare: None,
+            overlay: Lists::default(),
+            drawn_arc: None,
             members_list: Lists::default(),
             members_from: None,
             member: None,
@@ -607,14 +607,14 @@ impl Stage {
             .filter(|toast| !self.stays(toast))
             .map(|toast| toast.since + TOAST_FOR);
         let help = self.help.as_ref().map(Help::deadline);
-        let help_shows = self.help_list.as_ref().and_then(|list| list.due());
+        let help_shows = self.help_list.due();
         let drawer = self
             .drawer_list
             .due()
             .into_iter()
             .chain(self.drawer.as_ref().and_then(Drawer::read_due))
             .min();
-        let overlay = self.overlay.as_ref().and_then(|(list, _)| list.due());
+        let overlay = self.overlay.due();
         let members = self.members_list.due();
         [
             self.breathing.then_some(self.breath_due),
@@ -646,7 +646,7 @@ impl Stage {
 
     /// The text that page showed at the last step, for tests and tools to read.
     pub fn help_text(&self) -> impl Iterator<Item = &str> {
-        texts(self.help_list.as_deref())
+        texts(self.help_list.list())
     }
 
     /// The power-off confirmation, while it shows.
@@ -724,7 +724,7 @@ impl Stage {
 
     /// The text of the toast at the last step, for tests and tools to read.
     pub fn toast_text(&self) -> impl Iterator<Item = &str> {
-        texts(self.overlay.as_ref().map(|(list, _)| &**list))
+        texts(self.overlay.list())
     }
 
     /// The text the member face showed at the last step, its rim labels among it, for tests
