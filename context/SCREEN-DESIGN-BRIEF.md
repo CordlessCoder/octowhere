@@ -154,7 +154,7 @@ the panel. Touch targets are no smaller than about 10 mm.
   slab ("Sounds"). A tap keeps one, plays a sound at it and goes back to the page's end.
   REPLAY START-UP opens a chooser: the identity and logo card again, or a marked
   demonstration of one part failing. The inner screens use D3's violet active fields and
-  orange failure demonstration; CLEAR keeps its orange two-stage drag.
+  orange failure demonstration; CLEAR confirms by the deliberate slide, in orange.
 - **Brightness:** any whole percentage from 10 to 100, set from the finger's x over the track:
   p = clamp(round(100 (x − 66) / 334), 10, 100), and the controller gets round(255 p / 100). Each
   of the ten track cells is a tenth of full. The cell the level falls in fills from its left as
@@ -304,8 +304,8 @@ px, and the 30-character identifiers overhang too. A run redraws only the two li
 --record zone-scroll` shows it. A simulated replay failure has an orange field and a DEMO label. The device page shows
 the state of the position, compass, radio and battery first, in words (user stories, 2026-12-24);
 satellites, power and version follow as it scrolls, then the
-bundled zone-data attribution, SOUND, REPLAY START-UP and CLEAR SETTINGS. The clear confirmation keeps
-its orange drag. The routes, saves, cancel and cover behavior are unchanged. Host stills are
+bundled zone-data attribution, SOUND, REPLAY START-UP and CLEAR SETTINGS. The clear confirmation is
+the deliberate slide, in orange. The routes, saves, cancel and cover behavior are unchanged. Host stills are
 `panel-rest`, `panel-end`, `settings-brightness`, `settings-timeout`, `picker-offset`,
 `picker-zone`, `panel-device`, `panel-device-end`, `replay-chooser` and
 `replay-chooser-magnet` from the `render` example. `screen-captures/settings.gif` records the
