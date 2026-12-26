@@ -675,20 +675,6 @@ fn counter(cells: &[Cell; PARTS]) -> heapless::String<16> {
     text
 }
 
-/// Draws `text` with its ink centred on the panel's middle column and its ink top on `top`.
-fn centred<D: CoverageTarget<Color = Color>>(
-    style: &FontdueRenderer<'static, Color>,
-    text: &str,
-    top: i32,
-    target: &mut D,
-) -> Result<(), D::Error> {
-    let pen = Point::new(
-        text::pen_x_for_ink_centre(style, text, CENTER.x as f32),
-        text::baseline_for_ink_top(style, text, top),
-    );
-    style.draw_on_baseline(text, pen, target)
-}
-
 fn counter_style(font: &FontdueRenderer<'static, Color>) -> FontdueRenderer<'static, Color> {
     style(font, chrome::GRAY, 13, MONO)
 }
@@ -750,13 +736,13 @@ fn draw_self_test<D: CoverageTarget<Color = Color>>(
 ) -> Result<(), D::Error> {
     screens::clear(target)?;
     let field = &mut OnBackground::new(&mut *target, chrome::BLACK);
-    centred(
+    text::draw_centred(
         &style(font, chrome::WHITE, 27, DISPLAY),
         TITLE,
         TITLE_TOP,
         field,
     )?;
-    centred(&counter_style(font), &counter(cells), COUNTER_TOP, field)?;
+    text::draw_centred(&counter_style(font), &counter(cells), COUNTER_TOP, field)?;
     for (i, &cell) in cells.iter().enumerate() {
         let (left, right) = row_columns(i, scroll);
         let top = row_top(i, scroll);
@@ -777,7 +763,7 @@ fn draw_self_test<D: CoverageTarget<Color = Color>>(
             chrome::GRAY,
         )?;
     }
-    centred(
+    text::draw_centred(
         &style(font, chrome::GRAY, 13, MONO),
         version,
         VERSION_TOP,
@@ -817,11 +803,7 @@ fn draw_row<D: CoverageTarget<Color = Color>>(
     let index_style = style(font, chrome::GRAY, 13, MONO);
     let mut number = heapless::String::<2>::new();
     let _ = write!(number, "{:02}", index + 1);
-    let pen = Point::new(
-        text::pen_x_for_ink_left(&index_style, &number, left + 9),
-        text::baseline_for_ink_top(&index_style, &number, top + 14),
-    );
-    index_style.draw_on_baseline(&number, pen, target)?;
+    text::draw_at(&index_style, &number, left + 9, top + 14, target)?;
     let tile = row_tile(index, scroll);
     let (status, color) = match cell {
         Cell::Waiting => {
@@ -842,14 +824,9 @@ fn draw_row<D: CoverageTarget<Color = Color>>(
         }
     };
     let name_style = style(font, color, 18, MONO_HEAVY);
-    let name = part.name();
     // Its visible ink starts at (left + 82, top + 12); the ink box takes in a faint column and
     // row before it.
-    let pen = Point::new(
-        text::pen_x_for_ink_left(&name_style, name, left + 81),
-        text::baseline_for_ink_top(&name_style, name, top + 11),
-    );
-    name_style.draw_on_baseline(name, pen, target)?;
+    text::draw_at(&name_style, part.name(), left + 81, top + 11, target)?;
     let status_style = style(font, color, 16, MONO_BOLD);
     let pen = Point::new(
         text::pen_x_for_ink_right(&status_style, status, right - 13),
@@ -1167,21 +1144,6 @@ const REASON_TOP: i32 = 328;
 const FAULT_BARCODE_TOP: i32 = 345;
 const FAULT_VERSION_GAP: i32 = 8;
 
-/// Draws `text` with its ink left edge on `left` and its ink top on `top`.
-fn at_ink<D: CoverageTarget<Color = Color>>(
-    style: &FontdueRenderer<'static, Color>,
-    text: &str,
-    left: i32,
-    top: i32,
-    target: &mut D,
-) -> Result<(), D::Error> {
-    let pen = Point::new(
-        text::pen_x_for_ink_left(style, text, left),
-        text::baseline_for_ink_top(style, text, top),
-    );
-    style.draw_on_baseline(text, pen, target)
-}
-
 /// Draws the fault screen's `frame`, over its red field already painted outside the band unless
 /// `field` asks for it.
 fn draw_fault<D: CoverageTarget<Color = Color>>(
@@ -1281,16 +1243,16 @@ fn draw_fault<D: CoverageTarget<Color = Color>>(
     } else {
         &ABOVE_TOPS
     };
-    at_ink(&bold, &count, MICRO_LEFT, tops[0], field)?;
+    text::draw_at(&bold, &count, MICRO_LEFT, tops[0], field)?;
     for ((part, _), &top) in startup.failed().zip(&tops[1..]) {
         let mut failure = heapless::String::<24>::new();
         let _ = write!(failure, "{:02} {} FAIL", part.index() + 1, part.name());
-        at_ink(&regular, &failure, MICRO_LEFT, top, field)?;
+        text::draw_at(&regular, &failure, MICRO_LEFT, top, field)?;
     }
     if failures > 2 {
         let mut more = heapless::String::<4>::new();
         let _ = write!(more, "+{}", failures - 2);
-        at_ink(&regular, &more, MORE_LEFT, SUMMARY_TOPS[2], field)?;
+        text::draw_at(&regular, &more, MORE_LEFT, SUMMARY_TOPS[2], field)?;
     }
     if failures == 1 {
         hatch(
@@ -1307,7 +1269,7 @@ fn draw_fault<D: CoverageTarget<Color = Color>>(
     } else {
         outcome.reason()
     };
-    at_ink(&regular, reason, MICRO_LEFT, REASON_TOP, field)?;
+    text::draw_at(&regular, reason, MICRO_LEFT, REASON_TOP, field)?;
     let end = barcode(
         version,
         MICRO_LEFT,
@@ -1316,7 +1278,7 @@ fn draw_fault<D: CoverageTarget<Color = Color>>(
         chrome::BLACK,
         field,
     )?;
-    at_ink(
+    text::draw_at(
         &bold,
         version,
         end + FAULT_VERSION_GAP,

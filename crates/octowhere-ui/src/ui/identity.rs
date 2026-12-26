@@ -818,11 +818,7 @@ fn draw_row<D: CoverageTarget<Color = Color>>(
             .into_iter()
             .zip(COPY_TOPS)
         {
-            let pen = Point::new(
-                text::pen_x_for_ink_left(&style, line, COPY_LEFT),
-                text::baseline_for_ink_top(&style, line, top),
-            );
-            style.draw_on_baseline(line, pen, target)?;
+            text::draw_at(&style, line, COPY_LEFT, top, target)?;
         }
     }
     Ok(())

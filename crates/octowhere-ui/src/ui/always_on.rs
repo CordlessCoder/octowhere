@@ -15,7 +15,7 @@ use super::{
     clock::ClockView,
     clock_screen::{MONTHS, Mode, WEEKDAYS},
     screens::{self, Battery},
-    text::style,
+    text::{self, style},
 };
 use crate::chrome::{
     self, CENTER, Color, CoverageTarget, DISPLAY, FontdueRenderer, MONO, MONO_BOLD, MONO_HEAVY,
@@ -237,18 +237,6 @@ fn each_digit<E>(
     Ok(())
 }
 
-/// Draws `text` with its ink centred on the panel's middle column, its top on `top`.
-fn centred<D: CoverageTarget<Color = Color>>(
-    style: &FontdueRenderer<'static, Color>,
-    text: &str,
-    top: i32,
-    target: &mut D,
-) -> Result<(), D::Error> {
-    let ink = style.baseline_bounds(text, Point::zero());
-    let left = CENTER.x - ink.size.width as i32 / 2 - ink.top_left.x;
-    style.draw_on_baseline(text, Point::new(left, top - ink.top_left.y), target)
-}
-
 /// Draws the face over the whole panel.
 pub fn draw<D: CoverageTarget<Color = Color>>(
     view: &View,
@@ -262,10 +250,12 @@ pub fn draw<D: CoverageTarget<Color = Color>>(
             target.fill_solid(&dash, chrome::RED)?;
         }
         let word = style(font, chrome::RED, 28, DISPLAY);
-        let ink = word.baseline_bounds("NO DATA", Point::zero());
-        let top = libm::roundf(NO_DATA_MIDDLE - ink.size.height as f32 / 2.0) as i32;
-        centred(&word, "NO DATA", top, target)?;
-        return centred(
+        let pen = Point::new(
+            text::pen_x_for_ink_centre(&word, "NO DATA", CENTER.x as f32),
+            text::baseline_for_ink_middle(&word, "NO DATA", NO_DATA_MIDDLE),
+        );
+        word.draw_on_baseline("NO DATA", pen, target)?;
+        return text::draw_centred(
             &style(font, chrome::GRAY, 14, MONO_HEAVY),
             "CLOCK",
             NO_DATA_CAPTION_TOP,
@@ -317,7 +307,7 @@ pub fn draw<D: CoverageTarget<Color = Color>>(
         State::NoZone => ("UTC / NO ZONE", chrome::GRAY, MONO_HEAVY),
         State::Stopped | State::NoData => ("STOPPED", chrome::ORANGE, MONO_HEAVY),
     };
-    centred(
+    text::draw_centred(
         &style(font, color, SMALL_PX, face),
         line,
         LINE_INK_TOP,

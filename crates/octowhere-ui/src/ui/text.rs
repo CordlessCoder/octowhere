@@ -2,7 +2,7 @@
 
 use embedded_graphics::prelude::Point;
 
-use crate::chrome::{self, Color, FontdueRenderer};
+use crate::chrome::{self, CENTER, Color, CoverageTarget, FontdueRenderer};
 
 #[must_use]
 pub fn style(
@@ -86,6 +86,35 @@ pub fn baseline_for_ink_bottom(
 pub fn baseline_for_ink_middle(style: &FontdueRenderer<'static, Color>, text: &str, y: f32) -> i32 {
     let ink = style.baseline_bounds(text, Point::zero());
     libm::roundf(y - ink.size.height as f32 / 2.0) as i32 - ink.top_left.y
+}
+
+/// Draws `text` with its ink left edge on `left` and its ink top on `top`.
+pub fn draw_at<D: CoverageTarget<Color = Color>>(
+    style: &FontdueRenderer<'static, Color>,
+    text: &str,
+    left: i32,
+    top: i32,
+    target: &mut D,
+) -> Result<(), D::Error> {
+    let pen = Point::new(
+        pen_x_for_ink_left(style, text, left),
+        baseline_for_ink_top(style, text, top),
+    );
+    style.draw_on_baseline(text, pen, target)
+}
+
+/// Draws `text` with its ink centred on the panel's middle column and its ink top on `top`.
+pub fn draw_centred<D: CoverageTarget<Color = Color>>(
+    style: &FontdueRenderer<'static, Color>,
+    text: &str,
+    top: i32,
+    target: &mut D,
+) -> Result<(), D::Error> {
+    let pen = Point::new(
+        pen_x_for_ink_centre(style, text, CENTER.x as f32),
+        baseline_for_ink_top(style, text, top),
+    );
+    style.draw_on_baseline(text, pen, target)
 }
 
 /// The most lines [`wrap`] breaks a text into, and the longest text it takes whole.
