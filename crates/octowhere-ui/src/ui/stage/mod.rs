@@ -37,7 +37,7 @@ use super::{
     power_off::{self, PowerOff},
     rest::{self, Fade, Rest},
     scatter,
-    screens::{Battery, Gnss, PeripheralState, Radio, Screen},
+    screens::{Battery, Gnss, PeripheralState, Screen},
     second::{self, Effects, Page},
     sheet::Sheet,
     shift::Shift,
@@ -294,8 +294,6 @@ pub struct Stage {
     /// The last pairing whose end rang, and whether the start-up showing has.
     pairing_rung: u32,
     startup_rung: bool,
-    /// When what the DEVICE page says of the radio next changes on its own, while it shows.
-    radio_due: Option<Micros>,
 }
 
 impl Stage {
@@ -400,7 +398,6 @@ impl Stage {
             rung: None,
             pairing_rung: 0,
             startup_rung: false,
-            radio_due: None,
             peripherals,
         }
     }
@@ -460,8 +457,6 @@ impl Stage {
         let result = write(&mut self.mesh);
         // What the messages say depends on which of them are this device's.
         self.messages_changed |= self.own() != was;
-        self.peripherals.members = self.mesh.group.as_ref().map(|group| group.count() as u8);
-        self.peripherals.name = self.mesh.name;
         result
     }
 
@@ -536,12 +531,11 @@ impl Stage {
         let modal = self.modal.as_ref().filter(|_| !self.powered_off);
         let silent_lift = self.raw_touch[0].map(|_| self.touched_at + SILENT_LIFT);
         let page = self.page.as_ref().and_then(|(page, _)| page.next_change());
-        let radio = self.radio_due.filter(|_| self.page.is_some());
         let reading = self.drawer.as_ref().and_then(Drawer::read_due);
         // Nothing of these steps while the screen rests or a modal lies over it, so a time of
         // theirs that passes then would never move on.
         let resting = self.watches_for_wake();
-        let under = [page, radio, reading]
+        let under = [page, reading]
             .into_iter()
             .flatten()
             .filter(|_| !resting && self.modal.is_none())
@@ -772,13 +766,7 @@ impl Stage {
             return false;
         }
         let shown = match &self.page {
-            Some((page, _)) => {
-                let after = PeripheralState {
-                    compass: *compass,
-                    ..self.peripherals
-                };
-                page.compass_changed(&self.peripherals, &after)
-            }
+            Some((page, _)) => page.compass_changed(&self.peripherals.compass, compass),
             None => !self.sheet.is_closed(),
         };
         if shown || self.screen == Screen::Compass || self.wipes_to(Screen::Compass) {
@@ -1033,7 +1021,6 @@ impl Stage {
         let (was_open, was_closed) = (self.sheet.is_open(), self.sheet.is_closed());
         self.sheet.pages.step(now);
         self.grid.step(now);
-        self.follow_radio(now);
         if let Some((page, _)) = &mut self.page {
             self.fading |= page.step(now, &self.peripherals, &self.renderer);
         }
@@ -1108,31 +1095,6 @@ impl Stage {
             self.enter(Rest::Dimmed { since: now }, now, &mut update);
         }
         update
-    }
-
-    /// Works out what the DEVICE page says of the radio, while it shows.
-    fn follow_radio(&mut self, now: Micros) {
-        self.radio_due = None;
-        if !matches!(self.page, Some((Page::Device(_), _))) {
-            return;
-        }
-        let heard = self.mesh.group.as_ref().map(|group| {
-            group
-                .members()
-                .filter(|&(id, _)| id != group.own)
-                .filter_map(|(_, member)| member.heard)
-                .max()
-        });
-        self.peripherals.radio = match heard {
-            _ if !self.mesh.radio => Radio::Fault,
-            None => Radio::NoGroup,
-            Some(None) => Radio::Unheard,
-            Some(Some(at)) => {
-                let elapsed = (now as i64 - at).max(0) as Micros;
-                self.radio_due = Some(now + drawer::age_due(elapsed));
-                Radio::Heard((elapsed / 1_000_000) as u32)
-            }
-        };
     }
 
     /// Draws the current state into `target`.

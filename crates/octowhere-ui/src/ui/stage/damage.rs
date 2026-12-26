@@ -130,7 +130,10 @@ impl Stage {
             }
             Surface::Face(Screen::Compass) => Some(hasher.hash_one((&state.compass, self.accents))),
             Surface::Face(Screen::Members) => Some(hasher.hash_one(self.members_context(0))),
-            Surface::Panel(_) => Some(hasher.hash_one(state)),
+            Surface::Panel(_) => {
+                let members = self.mesh.group.as_ref().map(|group| group.count());
+                Some(hasher.hash_one((state, members, self.mesh.name)))
+            }
             _ => None,
         }
     }
@@ -180,7 +183,9 @@ impl Stage {
                     now,
                     &self.renderer,
                 ),
-                Some((page, _)) => page.view(&self.peripherals, self.page_accents, list),
+                Some((page, _)) => {
+                    page.view(&self.peripherals, &self.mesh, self.page_accents, now, list)
+                }
                 None => {}
             },
             Surface::Drawer => {
@@ -203,7 +208,7 @@ impl Stage {
                     power_off.view(list);
                 }
             }
-            Surface::Panel(page) => panel::view(&self.peripherals, page, list),
+            Surface::Panel(page) => panel::view(&self.peripherals, &self.mesh, page, list),
         }
     }
 

@@ -540,7 +540,7 @@ fn a_saved_name_is_stored_with_its_case_and_returns_to_the_panel() {
     tap(&mut driver, 333, 131);
     assert_eq!(view(&driver).name.as_str(), "Ab");
     assert!(driver.stage.page().is_none());
-    assert_eq!(driver.stage.peripherals().name.as_str(), "Ab");
+    assert_eq!(driver.stage.mesh().name.as_str(), "Ab");
 }
 
 #[test]

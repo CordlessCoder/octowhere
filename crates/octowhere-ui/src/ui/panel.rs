@@ -11,7 +11,10 @@ use heapless::String;
 use super::{
     backdrop::Backdrop,
     clock_screen,
-    group::layout::{Align, Face, List, Text, format, rect},
+    group::{
+        layout::{Align, Face, List, Text, format, rect},
+        view::MeshView,
+    },
     icon::{self, Glyph, Tile},
     screens::PeripheralState,
 };
@@ -130,7 +133,7 @@ pub fn percent(level: u8) -> u8 {
     ((u16::from(level) * 100 + 127) / 255) as u8
 }
 
-fn content(cell: Cell, peripherals: &PeripheralState) -> Content {
+fn content(cell: Cell, peripherals: &PeripheralState, mesh: &MeshView) -> Content {
     let mut value = String::new();
     let (glyph, mut icon, mut value_color, mut tag) = (&ZONE, chrome::WHITE, chrome::WHITE, None);
     let glyph = match cell {
@@ -186,8 +189,8 @@ fn content(cell: Cell, peripherals: &PeripheralState) -> Content {
             }
         }
         Cell::Group => {
-            match peripherals.members {
-                Some(count) => _ = write!(value, "{count:02} MEMBERS"),
+            match &mesh.group {
+                Some(group) => _ = write!(value, "{:02} MEMBERS", group.count()),
                 None => {
                     _ = value.push_str("NO GROUP");
                     (icon, value_color) = (chrome::GRAY, chrome::GRAY);
@@ -196,7 +199,7 @@ fn content(cell: Cell, peripherals: &PeripheralState) -> Content {
             &super::group::GROUP
         }
         Cell::Name => {
-            _ = value.push_str(peripherals.name.as_str());
+            _ = value.push_str(mesh.name.as_str());
             (icon, value_color) = (chrome::VIOLET, chrome::VIOLET);
             &super::group::NAME
         }
@@ -215,7 +218,7 @@ fn content(cell: Cell, peripherals: &PeripheralState) -> Content {
 }
 
 /// Builds a page of the panel into `list`.
-pub fn view(peripherals: &PeripheralState, page: usize, list: &mut List) {
+pub fn view(peripherals: &PeripheralState, mesh: &MeshView, page: usize, list: &mut List) {
     list.set_backdrop(Backdrop::Barcode(BACKDROP_REACH));
     // Each rule spans the wider of the rows it lies between (owner, 2026-10-03).
     for (rule, top) in RULE_TOP.into_iter().enumerate() {
@@ -228,7 +231,7 @@ pub fn view(peripherals: &PeripheralState, page: usize, list: &mut List) {
         );
     }
     for cell in cells(page) {
-        view_cell(cell, peripherals, list);
+        view_cell(cell, peripherals, mesh, list);
     }
     let subtitle = if page == 0 {
         "DISPLAY / 01"
@@ -252,8 +255,8 @@ pub fn view(peripherals: &PeripheralState, page: usize, list: &mut List) {
     }
 }
 
-fn view_cell(cell: Cell, peripherals: &PeripheralState, list: &mut List) {
-    let content = content(cell, peripherals);
+fn view_cell(cell: Cell, peripherals: &PeripheralState, mesh: &MeshView, list: &mut List) {
+    let content = content(cell, peripherals, mesh);
     let row = cell.index() % 4;
     let (x, top) = (RULE_LEFT[row], RULE_TOP[row]);
     let tile = Tile {

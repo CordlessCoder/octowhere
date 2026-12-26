@@ -86,20 +86,6 @@ pub struct GnssHealth {
     pub last_fix: Option<u64>,
 }
 
-/// What the DEVICE page says of the radio.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
-pub enum Radio {
-    /// It did not answer at boot.
-    #[default]
-    Fault,
-    /// It answers, and this device is in no group to hear.
-    NoGroup,
-    /// It has heard no other member since boot.
-    Unheard,
-    /// How long ago, in whole seconds, it last heard another member.
-    Heard(u32),
-}
-
 /// The readings the screens show.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub struct PeripheralState {
@@ -114,13 +100,8 @@ pub struct PeripheralState {
     /// Whether the screen rests on the always-on face rather than going dark, and its level.
     pub always_on: AlwaysOn,
     pub volume: Volume,
-    pub radio: Radio,
     /// The firmware's version.
     pub firmware: &'static str,
-    /// The stored group's size, while there is one.
-    pub members: Option<u8>,
-    /// This device's stored name.
-    pub name: super::group::view::Name,
 }
 
 impl Default for PeripheralState {
@@ -134,10 +115,7 @@ impl Default for PeripheralState {
             timeout: Timeout::default(),
             always_on: AlwaysOn::Off,
             volume: Volume::default(),
-            radio: Radio::default(),
             firmware: "",
-            members: None,
-            name: super::group::view::MeshView::default().name,
         }
     }
 }

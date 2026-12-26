@@ -11,15 +11,18 @@ use octowhere_sound::Volume;
 
 use super::{
     backdrop::{Backdrop, Pattern},
-    compass::CompassSensor,
+    compass::{CompassSensor, CompassView},
     gesture::{GestureEvent, Micros},
-    group::layout::{Align, Face, Line, List, Shape, Text, Vertical, format, line, rect},
+    group::{
+        layout::{Align, Face, Line, List, Shape, Text, Vertical, format, line, rect},
+        view::MeshView,
+    },
     icon::{Glyph, Tile},
     panel,
     picker::Picker,
     rest::{AlwaysOn, Timeout, level_of},
     reveal::Reveal,
-    screens::{Battery, PeripheralState, Radio},
+    screens::{Battery, PeripheralState},
     shift::REACH,
     startup::Replay,
 };
@@ -183,16 +186,23 @@ impl Page {
 
     /// Whether the page shows anything of the compass that differs between two readings.
     #[must_use]
-    pub fn compass_changed(&self, before: &PeripheralState, after: &PeripheralState) -> bool {
-        matches!(self, Self::Device(_)) && Device::rows(before) != Device::rows(after)
+    pub fn compass_changed(&self, before: &CompassView, after: &CompassView) -> bool {
+        matches!(self, Self::Device(_)) && Device::compass(before) != Device::compass(after)
     }
 
     /// Builds the page into `list`, but for a group's, which the stage builds.
-    pub fn view(&self, peripherals: &PeripheralState, accents: Accents, list: &mut List) {
+    pub fn view(
+        &self,
+        peripherals: &PeripheralState,
+        mesh: &MeshView,
+        accents: Accents,
+        now: Micros,
+        list: &mut List,
+    ) {
         list.set_backdrop(Backdrop::Beside(Pattern::Barcode));
         match self {
             Self::Brightness(editor) => editor.view(accents, list),
-            Self::Device(page) => page.view(peripherals, accents, list),
+            Self::Device(page) => page.view(peripherals, mesh, accents, now, list),
             Self::Clear(confirm) => confirm.view(accents, list),
             Self::Choose(chooser) => chooser.view(accents, list),
             Self::Picker(picker) => picker.view(peripherals, accents, list),
@@ -480,13 +490,63 @@ impl Device {
         Next::Stay
     }
 
-    /// Each row's name, value and the value's colour: first what works and what does not.
-    fn rows(peripherals: &PeripheralState) -> [(&'static str, String<20>, Color); ROWS] {
-        let text = |value: core::fmt::Arguments<'_>| {
-            let mut text = String::new();
-            _ = text.write_fmt(value);
-            text
+    fn text(value: core::fmt::Arguments<'_>) -> String<20> {
+        let mut out = String::new();
+        _ = out.write_fmt(value);
+        out
+    }
+
+    fn compass(view: &CompassView) -> (String<20>, Color) {
+        match (view.live, view.stopped) {
+            (_, Some(CompassSensor::Magnetometer)) => {
+                (Self::text(format_args!("NO MAGNETOMETER")), chrome::RED)
+            }
+            (_, Some(CompassSensor::Motion)) => {
+                (Self::text(format_args!("NO MOTION SENSOR")), chrome::RED)
+            }
+            (false, None) => (Self::text(format_args!("NO DATA")), chrome::RED),
+            (true, None) if view.calibration_percent < 100 => (
+                Self::text(format_args!("CAL {}%", view.calibration_percent)),
+                chrome::ORANGE,
+            ),
+            (true, None) if view.disturbed => {
+                (Self::text(format_args!("INTERFERENCE")), chrome::ORANGE)
+            }
+            (true, None) => (Self::text(format_args!("READY")), chrome::WHITE),
+        }
+    }
+
+    /// How long ago the radio last heard another member, or why it has not.
+    fn radio(mesh: &MeshView, now: Micros, list: &mut List) -> (String<20>, Color) {
+        let group = match &mesh.group {
+            _ if !mesh.radio => return (Self::text(format_args!("NO RADIO")), chrome::RED),
+            None => return (Self::text(format_args!("READY / NO GROUP")), chrome::WHITE),
+            Some(group) => group,
         };
+        let heard = (group.members().filter(|&(id, _)| id != group.own))
+            .filter_map(|(_, member)| member.heard)
+            .max();
+        let Some(at) = heard else {
+            return (Self::text(format_args!("NOBODY HEARD YET")), chrome::ORANGE);
+        };
+        let elapsed = (now as i64 - at).max(0) as Micros;
+        let color = if elapsed < super::members::RECENT {
+            chrome::WHITE
+        } else {
+            chrome::ORANGE
+        };
+        let age = super::drawer::aged(list, elapsed, now);
+        (Self::text(format_args!("HEARD {age} AGO")), color)
+    }
+
+    /// Each row's name, value and the value's colour: first what works and what does not.
+    fn rows(
+        peripherals: &PeripheralState,
+        mesh: &MeshView,
+        now: Micros,
+        list: &mut List,
+    ) -> [(&'static str, String<20>, Color); ROWS] {
+        let text = Self::text;
         let battery = match peripherals.battery {
             Some(battery) if battery.present => text(format_args!(
                 "{} {}%",
@@ -517,38 +577,8 @@ impl Device {
         } else {
             (text(format_args!("NO FIX YET")), chrome::ORANGE)
         };
-        let view = &peripherals.compass;
-        let compass = match (view.live, view.stopped) {
-            (_, Some(CompassSensor::Magnetometer)) => {
-                (text(format_args!("NO MAGNETOMETER")), chrome::RED)
-            }
-            (_, Some(CompassSensor::Motion)) => {
-                (text(format_args!("NO MOTION SENSOR")), chrome::RED)
-            }
-            (false, None) => (text(format_args!("NO DATA")), chrome::RED),
-            (true, None) if view.calibration_percent < 100 => (
-                text(format_args!("CAL {}%", view.calibration_percent)),
-                chrome::ORANGE,
-            ),
-            (true, None) if view.disturbed => (text(format_args!("INTERFERENCE")), chrome::ORANGE),
-            (true, None) => (text(format_args!("READY")), chrome::WHITE),
-        };
-        let radio = match peripherals.radio {
-            Radio::Fault => (text(format_args!("NO RADIO")), chrome::RED),
-            Radio::NoGroup => (text(format_args!("READY / NO GROUP")), chrome::WHITE),
-            Radio::Unheard => (text(format_args!("NOBODY HEARD YET")), chrome::ORANGE),
-            Radio::Heard(seconds) => (
-                text(format_args!(
-                    "HEARD {} AGO",
-                    super::drawer::age(u64::from(seconds) * 1_000_000)
-                )),
-                if u64::from(seconds) * 1_000_000 < super::members::RECENT {
-                    chrome::WHITE
-                } else {
-                    chrome::ORANGE
-                },
-            ),
-        };
+        let compass = Self::compass(&peripherals.compass);
+        let radio = Self::radio(mesh, now, list);
         let battery_color = match peripherals.battery {
             Some(battery) if battery.present && !battery.usb && battery.percent <= BATTERY_LOW => {
                 chrome::ORANGE
@@ -594,11 +624,19 @@ impl Device {
         ]
     }
 
-    fn view(&self, peripherals: &PeripheralState, accents: Accents, list: &mut List) {
+    fn view(
+        &self,
+        peripherals: &PeripheralState,
+        mesh: &MeshView,
+        accents: Accents,
+        now: Micros,
+        list: &mut List,
+    ) {
         view_cap("DEVICE / 08", "BACK", list);
         list.tile(ICON, &panel::DEVICE, chrome::BLUE, accents.icon_rows);
+        let rows = Self::rows(peripherals, mesh, now, list);
         list.clip(Some(rect(0, LIST_TOP, 466, LIST_BOTTOM + 1)));
-        for (i, (key, value, color)) in Self::rows(peripherals).into_iter().enumerate() {
+        for (i, (key, value, color)) in rows.into_iter().enumerate() {
             let top = Self::row_top(i) - self.scroll;
             list.text(
                 Text::new(key, Face::Bold, 14, chrome::GRAY)
