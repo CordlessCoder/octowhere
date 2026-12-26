@@ -236,7 +236,7 @@ pub fn draw_cap<D: CoverageTarget<Color = Color>>(
 }
 
 /// [`draw_cap`] without its icon, for a screen that draws something else there.
-pub fn draw_cap_around_icon<D: CoverageTarget<Color = Color>>(
+fn draw_cap_around_icon<D: CoverageTarget<Color = Color>>(
     section: &str,
     button: &str,
     font: &FontdueRenderer<'static, Color>,
@@ -353,7 +353,7 @@ pub fn in_top_cap(point: Point) -> bool {
     point.y < TOP_CAP
 }
 
-fn in_field(point: Point) -> bool {
+pub fn in_field(point: Point) -> bool {
     FIELD_TAPS.contains(&point.y)
 }
 

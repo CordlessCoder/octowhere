@@ -27,8 +27,6 @@ use crate::{
     tz::DATABASE,
 };
 
-const TOP_CAP: i32 = 150;
-const BAND: core::ops::Range<i32> = 186..330;
 const AUTO: Rectangle = Rectangle::new(Point::new(178, 326), Size::new(110, 34));
 /// The release speed, in pixels per second, past which the list keeps stepping.
 const FLING: f32 = 500.0;
@@ -385,12 +383,12 @@ impl Picker {
     fn tap(&mut self, point: Point, peripherals: &PeripheralState, effects: &mut Effects) -> Next {
         let unix = time_of(peripherals);
         match &self.step {
-            Step::Offset { .. } if point.y < TOP_CAP => Next::Panel,
+            Step::Offset { .. } if second::in_top_cap(point) => Next::Panel,
             Step::Offset { .. } if AUTO.contains(point) => {
                 effects.store = Some(Store::AutomaticZone);
                 Next::Panel
             }
-            Step::Offset { offsets, at } if BAND.contains(&point.y) => {
+            Step::Offset { offsets, at } if second::in_field(point) => {
                 let offset = offsets[self.index];
                 let position = peripherals.gnss.position;
                 let zones = zones_at(offset, *at, position);
@@ -407,7 +405,7 @@ impl Picker {
                 self.fling = None;
                 Next::Stay
             }
-            Step::Zone { offset, .. } if point.y < TOP_CAP => {
+            Step::Zone { offset, .. } if second::in_top_cap(point) => {
                 let offset = *offset;
                 let offsets = offsets_at(unix);
                 self.index = offsets.iter().position(|&each| each == offset).unwrap_or(0);
@@ -418,7 +416,7 @@ impl Picker {
                 self.fling = None;
                 Next::Stay
             }
-            Step::Zone { zones, .. } if BAND.contains(&point.y) => {
+            Step::Zone { zones, .. } if second::in_field(point) => {
                 effects.store = Some(Store::ManualZone(zones[self.index]));
                 Next::Panel
             }
@@ -812,7 +810,7 @@ mod untrusted {
         };
         trusted.clock = trusted.clock.read(january, ZoneState::default());
         let mut effects = Effects::default();
-        let band = Point::new(233, BAND.start + 40);
+        let band = Point::new(233, 226);
         picker.tap(band, &trusted, &mut effects);
         assert!(picker.len() > 0);
         picker.tap(band, &trusted, &mut effects);
