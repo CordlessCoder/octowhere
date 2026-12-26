@@ -27,7 +27,7 @@ use super::{
     gesture::{GestureEvent, GestureTracker, Micros, SILENT_LIFT},
     group::{
         self,
-        layout::{List, format, line, upper},
+        layout::{List, Shape, format, line, upper},
         view::{MeshView, MessagesView, Request},
     },
     help::Help,
@@ -169,6 +169,16 @@ struct Sides {
     peripherals: PeripheralState,
     accents: Accents,
     clock_accents: clock_screen::Accents,
+}
+
+/// Every text `list` draws.
+fn texts(list: Option<&List>) -> impl Iterator<Item = &str> {
+    let items = list.map_or(&[][..], List::items);
+    items.iter().filter_map(|item| match &item.shape {
+        Shape::Text(text) => Some(text.text.as_str()),
+        Shape::Turned(turned) => Some(turned.text.as_str()),
+        _ => None,
+    })
 }
 
 pub struct Stage {
@@ -649,11 +659,7 @@ impl Stage {
 
     /// The text that page showed at the last step, for tests and tools to read.
     pub fn help_text(&self) -> impl Iterator<Item = &str> {
-        let items = self.help_list.as_ref().map_or(&[][..], |list| list.items());
-        items.iter().filter_map(|item| match &item.shape {
-            group::layout::Shape::Text(text) => Some(text.text.as_str()),
-            _ => None,
-        })
+        texts(self.help_list.as_deref())
     }
 
     /// The power-off confirmation, while it shows.
@@ -721,52 +727,26 @@ impl Stage {
 
     /// The text a group screen showed at the last step, for tests and tools to read.
     pub fn group_text(&self) -> impl Iterator<Item = &str> {
-        let items = match &self.drawn {
-            Some(Drawn::Group(list)) => list.items(),
-            _ => &[],
-        };
-        items.iter().filter_map(|item| match &item.shape {
-            group::layout::Shape::Text(text) => Some(text.text.as_str()),
+        texts(match &self.drawn {
+            Some(Drawn::Group(list)) => Some(list),
             _ => None,
         })
     }
 
     /// The text the drawer showed at the last step, for tests and tools to read.
     pub fn drawer_text(&self) -> impl Iterator<Item = &str> {
-        let items = self
-            .drawer_list
-            .as_ref()
-            .map_or(&[][..], |list| list.items());
-        items.iter().filter_map(|item| match &item.shape {
-            group::layout::Shape::Text(text) => Some(text.text.as_str()),
-            _ => None,
-        })
+        texts(self.drawer_list.as_deref())
     }
 
     /// The text of the toast at the last step, for tests and tools to read.
     pub fn toast_text(&self) -> impl Iterator<Item = &str> {
-        let items = self
-            .overlay
-            .as_ref()
-            .map_or(&[][..], |(list, _)| list.items());
-        items.iter().filter_map(|item| match &item.shape {
-            group::layout::Shape::Text(text) => Some(text.text.as_str()),
-            _ => None,
-        })
+        texts(self.overlay.as_ref().map(|(list, _)| &**list))
     }
 
     /// The text the member face showed at the last step, its rim labels among it, for tests
     /// and tools to read.
     pub fn members_text(&self) -> impl Iterator<Item = &str> {
-        let items = self
-            .members_list
-            .as_ref()
-            .map_or(&[][..], |list| list.items());
-        items.iter().filter_map(|item| match &item.shape {
-            group::layout::Shape::Text(text) => Some(text.text.as_str()),
-            group::layout::Shape::Turned(turned) => Some(turned.text.as_str()),
-            _ => None,
-        })
+        texts(self.members_list.as_deref())
     }
 
     /// The id of the member the member face shows selected.
