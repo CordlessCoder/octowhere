@@ -18,7 +18,7 @@ use octowhere_ui::{
     chrome::{Clip, Dirty, FB},
     ui::{shift, stage::Stage},
 };
-use octowhere_ui_script::Driver;
+use octowhere_ui_script::{Driver, FRAME};
 
 use crate::{
     HEIGHT, WIDTH, buttons, caption,
@@ -114,13 +114,25 @@ impl Buffers {
     }
 }
 
-/// Plays `scene` and returns a line for each step, and the time of each after which the panel
-/// shows something other than the stage drawn whole.
-fn trace(scene: &Scene) -> (String, Vec<u64>) {
+/// When the steps came after which something is wrong.
+struct Faults {
+    /// The panel shows something other than the stage drawn whole.
+    stale: Vec<u64>,
+    /// The stage stands still with its next change already past, which would keep the frame loop
+    /// running without a wait.
+    overdue: Vec<u64>,
+}
+
+/// Plays `scene` and returns a line for each step, and the times of the faulty ones.
+fn trace(scene: &Scene) -> (String, Faults) {
     caption::clear();
     buttons::clear();
     let (within_shift, within_glass) = (seen(shift::REACH), seen(0));
-    let (mut lines, mut stale) = (String::new(), Vec::new());
+    let mut lines = String::new();
+    let mut faults = Faults {
+        stale: Vec::new(),
+        overdue: Vec::new(),
+    };
     let mut whole = FB::boxed();
     let mut buffers = Buffers::new();
     let mut lit = true;
@@ -139,12 +151,18 @@ fn trace(scene: &Scene) -> (String, Vec<u64>) {
             stage.draw(&mut *whole);
             let picture = hash(&whole, rows);
             if shown != picture {
-                stale.push(now);
+                faults.stale.push(now);
             }
             format!("{picture:016x}")
         } else {
             "off".into()
         };
+        if !stage.is_animating()
+            && !stage.in_contact()
+            && stage.next_change().is_some_and(|due| due + FRAME < now)
+        {
+            faults.overdue.push(now);
+        }
         let changed = stage.changed();
         let damage = if changed.is_full() {
             (WIDTH * HEIGHT) as u32
@@ -167,11 +185,10 @@ fn trace(scene: &Scene) -> (String, Vec<u64>) {
     });
     (scene.run)(&mut driver);
     drop(driver);
-    (lines, stale)
+    (lines, faults)
 }
 
-/// Traces every scene into `directory`, a file each. Returns whether the panel always showed
-/// what the stage draws whole.
+/// Traces every scene into `directory`, a file each. Returns whether no step was at fault.
 pub fn write(directory: &Path) -> bool {
     fs::create_dir_all(directory).expect("creating the trace's directory");
     let next = AtomicUsize::new(0);
@@ -181,17 +198,21 @@ pub fn write(directory: &Path) -> bool {
         for _ in 0..workers.min(scenes::SCENES.len()) {
             scope.spawn(|| {
                 while let Some(scene) = scenes::SCENES.get(next.fetch_add(1, Ordering::Relaxed)) {
-                    let (lines, stale) = trace(scene);
+                    let (lines, faults) = trace(scene);
                     let path = directory.join(scene.name).with_extension("tsv");
                     fs::write(&path, lines).expect("writing a trace");
-                    match stale.first() {
-                        None => _ = sound.fetch_add(1, Ordering::Relaxed),
-                        Some(first) => println!(
-                            "{}: {} steps leave the panel stale, the first at {first}",
-                            scene.name,
-                            stale.len()
-                        ),
+                    let mut clean = true;
+                    for (steps, what) in [
+                        (faults.stale, "leave the panel stale"),
+                        (faults.overdue, "wait for a change already past"),
+                    ] {
+                        if let Some(first) = steps.first() {
+                            clean = false;
+                            let count = steps.len();
+                            println!("{}: {count} steps {what}, the first at {first}", scene.name);
+                        }
                     }
+                    sound.fetch_add(usize::from(clean), Ordering::Relaxed);
                 }
             });
         }

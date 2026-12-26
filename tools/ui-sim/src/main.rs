@@ -28,7 +28,8 @@
 //! (4:4:4).
 //!
 //! `--trace <directory>` plays every scene and writes what each step drew and asked for, a file
-//! a scene, and fails if redrawing and sending only what changed ever leaves the panel stale. `--compare <before>
+//! a scene, and fails if redrawing and sending only what changed ever leaves the panel stale, or a
+//! stage that stands still waits for a change already past. `--compare <before>
 //! <after>` compares two such directories, from the builds either side of a change that should
 //! leave the screens alone. `--run step` and `--run draw`, with scenes or for all of them, play
 //! without writing anything, with and without the drawing, for a profiler:

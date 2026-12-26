@@ -334,7 +334,8 @@ smears them, and doubling the size to keep a colour sample per pixel breaks play
 (owner). Players built on ffmpeg or VLC take 4:4:4, as do Chromium and Firefox on Linux; Safari
 and Windows' decoders were not tried. `ui-sim --trace <directory>` plays every scene
 and writes a hash of each frame, its damage and what the step asked for, and fails if a partial
-redraw leaves the panel stale; `--compare` holds two traces against each other, which is the check
+redraw leaves the panel stale, or a stage that stands still waits for a change already past, which
+would spin the frame loop; `--compare` holds two traces against each other, which is the check
 that a change meant to leave the screens alone does. The `render` example writes every screen to PNG, and lays a frame of each state out in one `screen-atlas.png`
 headed by the revision that drew it; the tiles' order is fixed in `examples/render/atlas.rs`,
 so two revisions' atlases compare tile for tile until a tile is added. `tools/ui-sim` is also
