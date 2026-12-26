@@ -22,7 +22,7 @@ use super::{
     charging::{self, MAX_BARS, Span},
     clock::ClockView,
     icon,
-    scatter::{Field, Law, Look, Scatter, Shown, Tones},
+    scatter::{Field, Law, Look, Scatter, Tones},
     screens, smooth,
     startup::{self, Context},
     text::{self, style},
@@ -248,11 +248,9 @@ fn looks(frame: u32) -> [Look; 2] {
     ]
 }
 
-/// The scatter's points on the last frame [`IdentityMarks::changes`] saw, so each frame's damage
-/// works out only its own, and the digits it saw.
+/// The digits the last frame [`IdentityMarks::changes`] saw showed.
 #[derive(Clone, Debug, Default)]
 pub struct IdentityMarks {
-    scatter: Option<(u32, Shown)>,
     digits: Option<Option<[u8; 4]>>,
 }
 
@@ -276,14 +274,10 @@ impl IdentityMarks {
             changed.make_full();
             return;
         }
-        let scatter = scatter();
-        let earlier = match self.scatter.take() {
-            Some((frame, marks)) if frame == before => marks,
-            _ => scatter.shown(&looks(before)),
-        };
-        let later = scatter.shown(&looks(after));
-        scatter.changed(&earlier, &later, changed);
-        self.scatter = Some((after, later));
+        let (was, is) = (looks(before), looks(after));
+        if was != is {
+            scatter().changed_between((&was, &[]), (&is, &[]), changed);
+        }
     }
 }
 

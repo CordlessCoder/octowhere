@@ -3,7 +3,7 @@
 //! Several such fields can share one grid. The start-up's identity is its first use; section 2
 //! of the round 3 spec defines it.
 
-use alloc::{vec, vec::Vec};
+use alloc::vec::Vec;
 
 use embassy_sync::once_lock::OnceLock;
 
@@ -174,7 +174,7 @@ impl Scatter {
             clear,
             target,
             visible,
-            |target, _, corner, hollow, tone| {
+            |target, corner, hollow, tone| {
                 if result.is_err() {
                     return;
                 }
@@ -204,55 +204,6 @@ impl Scatter {
             },
         );
         result
-    }
-
-    /// Which points show with `looks`, which of them are hollow, and their tones, for
-    /// [`Scatter::changed`].
-    #[must_use]
-    pub fn shown(&self, looks: &[Look]) -> Shown {
-        self.shown_clear_of(looks, &[])
-    }
-
-    /// As [`shown`](Self::shown), leaving out every mark that meets one of `clear`.
-    #[must_use]
-    pub fn shown_clear_of(&self, looks: &[Look], clear: &[Rectangle]) -> Shown {
-        let words = (self.columns() * self.rows()).cast_unsigned().div_ceil(32) as usize;
-        let mut shown = Shown {
-            bits: vec![0; LAYERS * words],
-        };
-        self.each_shown(
-            looks,
-            clear,
-            &mut shown,
-            |_, _| true,
-            |shown, point, _, hollow, tone| {
-                shown.set(SHOWS, point);
-                if hollow {
-                    shown.set(HOLLOWS, point);
-                }
-                for place in 0..2 {
-                    if tone >> place & 1 != 0 {
-                        shown.set(TONES + place, point);
-                    }
-                }
-            },
-        );
-        shown
-    }
-
-    /// Adds the cell of every point that shows in one of `before` and `after` and not the other,
-    /// or shows in both with a different mark or tone.
-    pub fn changed(&self, before: &Shown, after: &Shown, changed: &mut Dirty) {
-        for word in 0..before.words().min(after.words()) {
-            let mut differ = (0..LAYERS).fold(0, |differ, layer| {
-                differ | (before.layer(layer)[word] ^ after.layer(layer)[word])
-            });
-            while differ != 0 {
-                let point = word * 32 + differ.trailing_zeros() as usize;
-                differ &= differ - 1;
-                changed.add(self.cell(point));
-            }
-        }
     }
 
     /// The index of the colour for a mark where its field's chance is `chance`, spread by
@@ -294,21 +245,21 @@ impl Scatter {
         )
     }
 
-    /// Calls `mark` with the index, the mark's top-left corner, whether it is hollow and its tone
-    /// for each shown point whose mark lies in an area `wanted` accepts. `wanted` sees a grid
-    /// row's whole strip before its points. Both get `state`.
+    /// Calls `mark` with the mark's top-left corner, whether it is hollow and its tone for each
+    /// shown point whose mark lies in an area `wanted` accepts. `wanted` sees a grid row's whole
+    /// strip before its points. Both get `state`.
     fn each_shown<T: ?Sized>(
         &self,
         looks: &[Look],
         clear: &[Rectangle],
         state: &mut T,
         wanted: impl Fn(&mut T, Rectangle) -> bool,
-        mut mark: impl FnMut(&mut T, usize, Point, bool, u8),
+        mut mark: impl FnMut(&mut T, Point, bool, u8),
     ) {
         let turns = turns(looks);
         self.each_point(state, wanted, |state, at| {
             if let Some((hollow, tone)) = self.mark(at, looks, &turns, clear) {
-                mark(state, at.point, at.cell.top_left, hollow, tone);
+                mark(state, at.cell.top_left, hollow, tone);
             }
         });
     }
@@ -815,40 +766,6 @@ pub(super) fn mix(mut n: u32) -> u32 {
     n ^ (n >> 16)
 }
 
-/// Which of a scatter's grid points show, and which of those are hollow, a bit each, and the
-/// index of each one's tone in two bits: [`LAYERS`] layers of a bit a point, one after another.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Shown {
-    bits: Vec<u32>,
-}
-
-/// [`Shown`]'s layers: which points show, which of those are hollow, and the tone's low bit and
-/// high bit.
-const SHOWS: usize = 0;
-const HOLLOWS: usize = 1;
-const TONES: usize = 2;
-const LAYERS: usize = 4;
-
-impl Shown {
-    fn words(&self) -> usize {
-        self.bits.len() / LAYERS
-    }
-
-    fn layer(&self, layer: usize) -> &[u32] {
-        let words = self.words();
-        &self.bits[layer * words..(layer + 1) * words]
-    }
-
-    fn layer_mut(&mut self, layer: usize) -> &mut [u32] {
-        let words = self.words();
-        &mut self.bits[layer * words..(layer + 1) * words]
-    }
-
-    fn set(&mut self, layer: usize, point: usize) {
-        self.layer_mut(layer)[point / 32] |= 1 << (point % 32);
-    }
-}
-
 /// 1/√x for positive x, to within a few units in the last place: a guess from the float's bits
 /// and two Newton steps. A square root and a divide cost several times as much on the device.
 fn inverse_sqrt(x: f32) -> f32 {
@@ -886,16 +803,24 @@ mod tests {
         assert!((1800..2200).contains(&below_half), "{below_half}");
     }
 
-    fn each(scatter: &Scatter, looks: &[Look]) -> Vec<(Point, bool)> {
+    fn marks(scatter: &Scatter, looks: &[Look], clear: &[Rectangle]) -> Vec<(Point, bool, u8)> {
         let mut shown = Vec::new();
         scatter.each_shown(
             looks,
-            &[],
+            clear,
             &mut shown,
             |_, _| true,
-            |shown, _, corner, hollow, _| shown.push((corner, hollow)),
+            |shown, corner, hollow, tone| shown.push((corner, hollow, tone)),
         );
         shown
+    }
+
+    fn each(scatter: &Scatter, looks: &[Look]) -> Vec<(Point, bool)> {
+        let marks = marks(scatter, looks, &[]);
+        marks
+            .into_iter()
+            .map(|(corner, hollow, _)| (corner, hollow))
+            .collect()
     }
 
     /// The scatter as first written, for one field: every grid point, in raster order, tested
@@ -1025,6 +950,27 @@ mod tests {
         assert_eq!(each(&TWO, &LOOKS), expected);
     }
 
+    /// Asserts that `changed_between` damages a mark that shows in the same place with both
+    /// looks, for the first such mark whose kind and tone `differ`.
+    fn assert_a_mark_is_damaged(
+        scatter: &Scatter,
+        (before, after): (&[Look], &[Look]),
+        differ: impl Fn((bool, u8), (bool, u8)) -> bool,
+    ) {
+        let later = marks(scatter, after, &[]);
+        let (corner, ..) = marks(scatter, before, &[])
+            .into_iter()
+            .find(|&(corner, hollow, tone)| {
+                later
+                    .iter()
+                    .any(|mark| mark.0 == corner && differ((hollow, tone), (mark.1, mark.2)))
+            })
+            .expect("a mark changes in place");
+        let mut changed = Dirty::default();
+        scatter.changed_between((before, &[]), (after, &[]), &mut changed);
+        assert!(changed.intersects(&Rectangle::new(corner, Size::new_equal(MARK as u32))));
+    }
+
     #[test]
     fn a_mark_that_changes_tone_is_damaged() {
         let toned = Scatter {
@@ -1034,28 +980,14 @@ mod tests {
             }),
             ..TWO
         };
-        let before = toned.shown(&LOOKS);
-        let point = before
-            .layer(SHOWS)
-            .iter()
-            .enumerate()
-            .find_map(|(word, bits)| {
-                (*bits != 0).then(|| word * 32 + bits.trailing_zeros() as usize)
-            });
-        let point = point.expect("a mark shows");
-        let mut after = before.clone();
-        after.layer_mut(TONES + 1)[point / 32] ^= 1 << (point % 32);
-        let mut changed = Dirty::default();
-        toned.changed(&before, &after, &mut changed);
-        assert!(!changed.is_empty());
         // The dense side faces the look, so turning it moves marks between tones.
         let turned = LOOKS.map(|look| Look {
             facing: look.facing + 1.0,
             ..look
         });
-        let later = toned.shown(&turned);
-        let tones = |shown: &Shown| [shown.layer(TONES).to_vec(), shown.layer(TONES + 1).to_vec()];
-        assert_ne!(tones(&before), tones(&later));
+        assert_a_mark_is_damaged(&toned, (&LOOKS, &turned), |before, after| {
+            before.0 == after.0 && before.1 != after.1
+        });
     }
 
     #[test]
@@ -1090,12 +1022,23 @@ mod tests {
             ] {
                 let mut paired = Dirty::default();
                 scatter.changed_between((before.0, before.1), (after.0, after.1), &mut paired);
+                let was = marks(scatter, before.0, before.1);
+                let is = marks(scatter, after.0, after.1);
+                let mut differ: Vec<_> = was
+                    .iter()
+                    .filter(|mark| !is.contains(mark))
+                    .chain(is.iter().filter(|mark| !was.contains(mark)))
+                    .map(|(corner, ..)| (corner.y, corner.x))
+                    .collect();
+                // In the grid's order, which how damage merges its spans depends on.
+                differ.sort_unstable();
                 let mut shown = Dirty::default();
-                scatter.changed(
-                    &scatter.shown_clear_of(before.0, before.1),
-                    &scatter.shown_clear_of(after.0, after.1),
-                    &mut shown,
-                );
+                for (y, x) in differ {
+                    shown.add(Rectangle::new(
+                        Point::new(x, y),
+                        Size::new_equal(MARK as u32),
+                    ));
+                }
                 assert_eq!(rows(&paired), rows(&shown));
             }
         }
@@ -1103,29 +1046,10 @@ mod tests {
 
     #[test]
     fn a_mark_that_changes_kind_is_damaged() {
-        let before = TWO.shown(&LOOKS);
-        let point = before
-            .layer(SHOWS)
-            .iter()
-            .enumerate()
-            .find_map(|(word, bits)| {
-                (*bits != 0).then(|| word * 32 + bits.trailing_zeros() as usize)
-            });
-        let point = point.expect("a mark shows");
-        let mut after = before.clone();
-        after.layer_mut(HOLLOWS)[point / 32] ^= 1 << (point % 32);
-        let mut changed = Dirty::default();
-        TWO.changed(&before, &after, &mut changed);
-        let mut expected = Dirty::default();
-        let (row, column) = (point as i32 / TWO.columns(), point as i32 % TWO.columns());
-        expected.add(Rectangle::new(
-            TWO.corner(TWO.origin.y + row * PITCH, column),
-            Size::new_equal(MARK as u32),
-        ));
-        assert_eq!(
-            (changed.bounding_box(), changed.pixels()),
-            (expected.bounding_box(), expected.pixels())
-        );
+        // Without the first field, the second's own marks show where the two overlap.
+        let mut lower = LOOKS;
+        lower[0].density = 0.0;
+        assert_a_mark_is_damaged(&TWO, (&LOOKS, &lower), |before, after| before.0 != after.0);
     }
 
     #[test]
