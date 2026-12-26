@@ -146,6 +146,8 @@ fn code(add: bool) -> Driver<'static> {
     until(&mut driver, |view| {
         matches!(phase(view), Some(Phase::Compare { .. }))
     });
+    // Past the bar the code comes in by.
+    driver.wait(200_000);
     driver
 }
 
