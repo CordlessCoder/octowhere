@@ -4,20 +4,18 @@ use embedded_graphics::prelude::Point;
 use octowhere_sound::{Cue, Sound, Volume};
 
 use super::{Stage, Touch, Update, cut::From};
-use crate::{
-    board,
-    ui::{
-        clock::{ZoneMode, ZoneState},
-        drawer::Drawer,
-        gesture::{Drag, GestureEvent, Micros},
-        group::{self, Flow},
-        motion::wipe,
-        panel::{self, Cell},
-        picker::Picker,
-        rest::{AlwaysOn, Timeout},
-        screens::{DEFAULT_BRIGHTNESS, Screen},
-        second::{self, Effects, Next, Page, Store},
-    },
+use crate::ui::{
+    clock::{ZoneMode, ZoneState},
+    drawer::Drawer,
+    gesture::{Drag, GestureEvent, Micros},
+    group::{self, Flow},
+    motion::wipe,
+    pager::Pager,
+    panel::{self, Cell},
+    picker::Picker,
+    rest::{AlwaysOn, Timeout},
+    screens::{DEFAULT_BRIGHTNESS, Screen},
+    second::{self, Effects, Next, Page, Store},
 };
 
 /// Where the drag in progress goes, decided when it leaves the tap slop.
@@ -30,17 +28,6 @@ pub(super) enum Route {
     /// The drawer's travel up over the faces.
     Drawer,
     Nowhere,
-}
-
-/// The same drag seen upside down, so that the drawer's travel up is the panel's travel down.
-pub(super) fn mirrored(drag: &Drag) -> Drag {
-    let flip = |point: Point| Point::new(point.x, board::LCD_HEIGHT as i32 - point.y);
-    Drag {
-        start: flip(drag.start),
-        current: flip(drag.current),
-        velocity: (drag.velocity.0, -drag.velocity.1),
-        lasted: drag.lasted,
-    }
 }
 
 impl Stage {
@@ -159,37 +146,18 @@ impl Stage {
                 if self.sheet.is_closed() {
                     self.pager.handle(event, now);
                 }
-                self.sheet.finish();
+                self.sheet.pages.finish();
                 self.grid.handle(event, now);
             }
             GestureEvent::DragStart(drag) => {
                 let route = self.route_for(&drag);
                 self.route = Some(route);
-                match route {
-                    Route::Pager => self.pager.handle(event, now),
-                    Route::Drawer => {
-                        self.open_drawer(Drawer::new());
-                        self.drawer_sheet.grab(&mirrored(&drag));
-                    }
-                    Route::Sheet => self.sheet.grab(&drag),
-                    Route::Grid => self.grid.handle(event, now),
-                    Route::Nowhere => {}
+                if route == Route::Drawer {
+                    self.open_drawer(Drawer::new());
                 }
+                self.drag(event, now);
             }
-            GestureEvent::DragMove(drag) => match self.route {
-                Some(Route::Pager) => self.pager.handle(event, now),
-                Some(Route::Sheet) => self.sheet.drag(&drag),
-                Some(Route::Drawer) => self.drawer_sheet.drag(&mirrored(&drag)),
-                Some(Route::Grid) => self.grid.handle(event, now),
-                _ => {}
-            },
-            GestureEvent::DragEnd(drag) => match self.route.take() {
-                Some(Route::Pager) => self.pager.handle(event, now),
-                Some(Route::Sheet) => self.sheet.release(&drag, now),
-                Some(Route::Drawer) => self.drawer_sheet.release(&mirrored(&drag), now),
-                Some(Route::Grid) => self.grid.handle(event, now),
-                _ => {}
-            },
+            GestureEvent::DragMove(_) | GestureEvent::DragEnd(_) => self.drag(event, now),
             GestureEvent::Tap(point) => {
                 if self.sheet.is_open() {
                     self.tap_panel(point, now, effects);
@@ -204,16 +172,34 @@ impl Stage {
         }
     }
 
+    /// Passes a drag on to the pages it moves, until it ends.
+    pub(super) fn drag(&mut self, event: &GestureEvent, now: Micros) {
+        if let Some(pages) = self.dragged() {
+            pages.handle(event, now);
+        }
+        if matches!(event, GestureEvent::DragEnd(_)) {
+            self.route = None;
+        }
+    }
+
+    /// The pages the drag in progress moves.
+    fn dragged(&mut self) -> Option<&mut Pager> {
+        match self.route? {
+            Route::Pager => Some(&mut self.pager),
+            Route::Sheet => Some(&mut self.sheet.pages),
+            Route::Drawer => Some(&mut self.drawer_sheet.pages),
+            Route::Grid => Some(&mut self.grid),
+            Route::Nowhere => None,
+        }
+    }
+
     /// Lets go of the drag in progress where its gesture will not end it, putting what it moved
     /// back where it started.
     pub(super) fn drop_drag(&mut self, now: Micros) {
-        match self.route.take() {
-            Some(Route::Pager) => self.pager.cancel(now),
-            Some(Route::Sheet) => self.sheet.cancel(now),
-            Some(Route::Drawer) => self.drawer_sheet.cancel(now),
-            Some(Route::Grid) => self.grid.cancel(now),
-            Some(Route::Nowhere) | None => {}
+        if let Some(pages) = self.dragged() {
+            pages.cancel(now);
         }
+        self.route = None;
     }
 
     pub(super) fn route_for(&self, drag: &Drag) -> Route {

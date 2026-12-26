@@ -3,12 +3,7 @@
 
 use embedded_graphics::{prelude::Point, primitives::Rectangle};
 
-use super::{
-    Stage, Update,
-    cut::From,
-    lists::Lists,
-    routing::{Route, mirrored},
-};
+use super::{Stage, Update, cut::From, lists::Lists, routing::Route};
 use crate::chrome::{self, Color};
 use crate::ui::{
     drawer::{self, Child, Drawer},
@@ -305,19 +300,12 @@ impl Stage {
         effects: &mut Effects,
     ) {
         if self.route == Some(Route::Drawer) {
-            match *event {
-                GestureEvent::DragMove(drag) => self.drawer_sheet.drag(&mirrored(&drag)),
-                GestureEvent::DragEnd(drag) => {
-                    self.route = None;
-                    self.drawer_sheet.release(&mirrored(&drag), now);
-                }
-                _ => {}
-            }
+            self.drag(event, now);
             return;
         }
         if !self.drawer_sheet.is_open() {
             if matches!(event, GestureEvent::Down(_)) {
-                self.drawer_sheet.finish();
+                self.drawer_sheet.pages.finish();
             }
             return;
         }
@@ -358,10 +346,8 @@ impl Stage {
             drawer::Exit::Stay => {}
             drawer::Exit::Close => self.drawer_sheet.go(false, now),
             drawer::Exit::Pull => {
-                if let GestureEvent::DragStart(drag) = event {
-                    self.route = Some(Route::Drawer);
-                    self.drawer_sheet.grab(&mirrored(drag));
-                }
+                self.route = Some(Route::Drawer);
+                self.drag(event, now);
             }
             drawer::Exit::Find(device) => {
                 self.leave_page(effects);

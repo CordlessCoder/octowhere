@@ -97,8 +97,7 @@ impl Stage {
                 } else {
                     Surface::Drawer
                 };
-                // The drawer comes from the bottom edge, where the panel comes from the top.
-                (to, slab.reversed())
+                (to, slab)
             } else {
                 let (root, slab) = drawer.crossing()?;
                 (Surface::DrawerRoot(root), slab)

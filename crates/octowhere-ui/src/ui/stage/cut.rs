@@ -596,12 +596,7 @@ impl Stage {
             }
             // The rest leave behind the slab that brought them.
             _ => {
-                let slab = Slab::landing(true, 0, step).upright();
-                let slab = if from == Surface::Drawer {
-                    slab.reversed()
-                } else {
-                    slab
-                };
+                let slab = Slab::landing(from != Surface::Drawer, 0, step).upright();
                 let [left, right] = slab.sides();
                 match self.drawer_left.list() {
                     Some(list) => {

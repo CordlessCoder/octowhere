@@ -393,7 +393,7 @@ impl Stage {
             dial_footprint: DialFootprint::default(),
             clock_settled: None,
             clock_accents: clock_screen::Accents::FULL,
-            sheet: Sheet::new(board::LCD_HEIGHT as i32),
+            sheet: Sheet::above(),
             route: None,
             grid: Pager::row(0, 2, panel::PAGE_WIDTH),
             page: None,
@@ -433,7 +433,7 @@ impl Stage {
             settled_page: 0,
             events: Events::default(),
             drawer: None,
-            drawer_sheet: Sheet::new(board::LCD_HEIGHT as i32),
+            drawer_sheet: Sheet::below(),
             drawer_list: Lists::default(),
             drawer_left: Lists::default(),
             drawer_next: Lists::default(),
@@ -864,8 +864,8 @@ impl Stage {
     #[must_use]
     pub fn is_changing(&self) -> bool {
         self.pager.is_moving()
-            || self.sheet.is_moving()
-            || self.drawer_sheet.is_moving()
+            || self.sheet.pages.is_moving()
+            || self.drawer_sheet.pages.is_moving()
             || self.drawer.as_ref().is_some_and(Drawer::is_moving)
             || self.grid.is_moving()
             || self.fading
@@ -1048,7 +1048,7 @@ impl Stage {
         self.apply(effects, &mut update);
 
         self.pager.step(now);
-        self.drawer_sheet.step(now);
+        self.drawer_sheet.pages.step(now);
         if let Some(drawer) = &mut self.drawer {
             let mail = drawer::Mail {
                 messages: self.messages.as_deref(),
@@ -1084,7 +1084,7 @@ impl Stage {
             }
         }
         let (was_open, was_closed) = (self.sheet.is_open(), self.sheet.is_closed());
-        self.sheet.step(now);
+        self.sheet.pages.step(now);
         self.grid.step(now);
         self.follow_radio(now);
         if let Some((page, _)) = &mut self.page {
@@ -1167,8 +1167,8 @@ impl Stage {
 
         let moved = current != previous
             || self.pager.is_moving()
-            || self.sheet.is_moving()
-            || self.drawer_sheet.is_moving()
+            || self.sheet.pages.is_moving()
+            || self.drawer_sheet.pages.is_moving()
             || self.grid.is_moving();
         let cover = touch == Some(Touch::Cover);
         // A pairing holds the screen awake until it ends.

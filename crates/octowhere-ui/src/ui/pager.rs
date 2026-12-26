@@ -1,5 +1,5 @@
-//! Horizontal switching between pages, in a ring or in a row with two ends, driven by drags. The pages stand still: a slab
-//! crosses from the page being left to the one to come.
+//! Switching between pages by drags: across, in a ring or in a row with two ends, or up and down a
+//! column. The pages stand still: a slab crosses from the page being left to the one to come.
 
 use super::gesture::{Drag, GestureEvent, Micros};
 use super::motion::{
@@ -7,7 +7,7 @@ use super::motion::{
     wipe::{BACK_STEPS, LAND_STEPS, Slab},
 };
 
-/// A release past this fraction of the width moves to the next page.
+/// A release past this fraction of the way across moves to the next page.
 const COMMIT_FRACTION: i32 = 4;
 /// A release faster than this, in pixels per second, moves to the next page in its direction
 /// however short the drag.
@@ -16,14 +16,14 @@ const FLICK_VELOCITY: f32 = 600.0;
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Motion {
     Rest,
-    /// Following a horizontal drag.
+    /// Following a drag along the pages.
     Dragging {
         offset: i32,
     },
-    /// A vertical drag, which the pager leaves alone until it lifts.
+    /// A vertical drag, which pages side by side leave alone until it lifts.
     Ignoring,
-    /// Let go after `moved` columns, toward `target`: 0 to stay, or one width either way to
-    /// change page. The slab has made `step` cuts since `start`.
+    /// Let go after `moved` pixels, toward `target`: 0 to stay, or one page's length either way
+    /// to change page. The slab has made `step` cuts since `start`.
     Settling {
         moved: i32,
         target: i32,
@@ -52,7 +52,10 @@ pub struct Pager {
     count: usize,
     /// Whether the last page leads on to the first.
     ring: bool,
-    width: i32,
+    /// The pages lie one below the other rather than side by side.
+    upright: bool,
+    /// How far apart they are.
+    length: i32,
     motion: Motion,
 }
 
@@ -63,7 +66,8 @@ impl Pager {
             page,
             count,
             ring: true,
-            width,
+            upright: false,
+            length: width,
             motion: Motion::Rest,
         }
     }
@@ -74,6 +78,16 @@ impl Pager {
         Self {
             ring: false,
             ..Self::new(page, count, width)
+        }
+    }
+
+    /// The pages one below the other, with nothing past either end. It follows every drag it is
+    /// given, whichever way it set out.
+    #[must_use]
+    pub const fn column(page: usize, count: usize, height: i32) -> Self {
+        Self {
+            upright: true,
+            ..Self::row(page, count, height)
         }
     }
 
@@ -125,7 +139,21 @@ impl Pager {
     /// Goes one page along, as a drag released past the commit point would.
     pub fn advance(&mut self, forward: bool, now: Micros) {
         self.finish();
-        self.settle(0, if forward { -self.width } else { self.width }, now);
+        self.settle(0, if forward { -self.length } else { self.length }, now);
+    }
+
+    /// Goes to `page`, one along at most, as [`advance`](Self::advance) does.
+    pub fn go(&mut self, page: usize, now: Micros) {
+        self.finish();
+        if page != self.page {
+            self.advance(page > self.page, now);
+        }
+    }
+
+    /// Shows `page` at once.
+    pub fn show(&mut self, page: usize) {
+        self.page = page;
+        self.motion = Motion::Rest;
     }
 
     /// Lets go of a drag its gesture will not end, settling back to the page it started on.
@@ -142,49 +170,61 @@ impl Pager {
             // Catching a settling page completes its move rather than grabbing it mid-way.
             GestureEvent::Down(_) => self.finish(),
             GestureEvent::DragStart(drag) => {
-                self.motion = if drag.is_horizontal() {
+                self.finish();
+                self.motion = if self.upright || drag.is_horizontal() {
                     Motion::Dragging {
-                        offset: self.clamp(drag.offset().x),
+                        offset: self.offset(&drag),
                     }
                 } else {
                     Motion::Ignoring
                 };
             }
             GestureEvent::DragMove(drag) => {
-                let moved = self.clamp(drag.offset().x);
+                let moved = self.offset(&drag);
                 if let Motion::Dragging { offset } = &mut self.motion {
                     *offset = moved;
                 }
             }
             GestureEvent::DragEnd(drag) => match self.motion {
                 Motion::Dragging { .. } => {
-                    let offset = self.clamp(drag.offset().x);
+                    let offset = self.offset(&drag);
                     let target = self.release_target(offset, &drag);
                     self.settle(offset, target, now);
                 }
-                _ => self.motion = Motion::Rest,
+                Motion::Ignoring => self.motion = Motion::Rest,
+                Motion::Rest | Motion::Settling { .. } => {}
             },
             GestureEvent::Tap(_) | GestureEvent::None => {}
         }
     }
 
-    /// How far a drag of `offset` moves the slab: none past the end of a row.
+    /// How far a drag moves the slab.
+    fn offset(&self, drag: &Drag) -> i32 {
+        let offset = drag.offset();
+        self.clamp(if self.upright { offset.y } else { offset.x })
+    }
+
+    /// `offset`, but none past the end of a row.
     fn clamp(&self, offset: i32) -> i32 {
         let on = self.ring || self.page + 1 < self.count;
         let back = self.ring || self.page > 0;
         offset.clamp(
-            if on { -self.width } else { 0 },
-            if back { self.width } else { 0 },
+            if on { -self.length } else { 0 },
+            if back { self.length } else { 0 },
         )
     }
 
     fn release_target(&self, offset: i32, drag: &Drag) -> i32 {
-        let velocity = drag.velocity.0;
-        let threshold = self.width / COMMIT_FRACTION;
-        if offset < 0 && (offset <= -threshold || velocity <= -FLICK_VELOCITY) {
-            -self.width
-        } else if offset > 0 && (offset >= threshold || velocity >= FLICK_VELOCITY) {
-            self.width
+        let (across, along) = drag.velocity;
+        let velocity = if self.upright { along } else { across };
+        let way = match offset.signum() {
+            // A column takes a flick from a finger that came back to where it set out, or past it.
+            0 if self.upright => velocity.signum() as i32,
+            way => way,
+        };
+        if offset.abs() >= self.length / COMMIT_FRACTION || velocity * way as f32 >= FLICK_VELOCITY
+        {
+            self.clamp(way * self.length)
         } else {
             0
         }
@@ -227,10 +267,12 @@ impl Pager {
             } => (target, Some(Slab::landing(target < 0, moved, step))),
             Motion::Rest | Motion::Ignoring => (0, None),
         };
-        let to = self.wrap(self.page as isize + if toward < 0 { 1 } else { -1 });
         PagerView {
             page: self.page,
-            wipe: slab.map(|slab| Wipe { to, slab }),
+            wipe: slab.map(|slab| Wipe {
+                to: self.wrap(self.page as isize + if toward < 0 { 1 } else { -1 }),
+                slab: if self.upright { slab.upright() } else { slab },
+            }),
         }
     }
 }

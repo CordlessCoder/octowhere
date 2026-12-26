@@ -112,15 +112,6 @@ impl Slab {
         }
     }
 
-    /// The same slab from the other edge.
-    #[must_use]
-    pub fn reversed(self) -> Self {
-        Self {
-            forward: !self.forward,
-            ..self
-        }
-    }
-
     /// How far its leading edge has come, of the panel's width.
     #[must_use]
     pub fn reached(self) -> i32 {
