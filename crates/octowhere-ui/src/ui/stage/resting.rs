@@ -316,7 +316,6 @@ impl Stage {
                 // What happened while the page showed, which wakes the screen again.
                 if let Some(id) = self.held_toast.take() {
                     self.announce(id, now, update);
-                    self.fading |= self.toast.is_some();
                 }
                 self.step_fade(now, update);
                 return;
@@ -382,8 +381,6 @@ impl Stage {
             && let Some(id) = self.held_toast.take()
         {
             self.announce(id, now, update);
-            // This step has gone past drawing it.
-            self.fading |= self.toast.is_some();
         }
         self.step_fade(now, update);
     }

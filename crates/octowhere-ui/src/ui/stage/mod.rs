@@ -819,9 +819,12 @@ impl Stage {
 
     pub fn step(&mut self, input: Input) -> Update {
         let update = self.advance(input);
-        // A step that took away what lay over the screen ends before it builds what shows.
+        // A step that took away what lay over the screen ends before it builds what shows, which
+        // did not step meanwhile.
         if self.showing.is_none() && self.startup.is_none() {
+            self.step_drawer(input.now);
             self.show_surfaces(input.now);
+            self.track_overlay(input.now);
         }
         if let Some(level) = update.brightness {
             self.shown_level = level;
@@ -989,14 +992,9 @@ impl Stage {
 
         self.pager.step(now);
         self.drawer_sheet.pages.step(now);
+        self.step_drawer(now);
         if let Some(drawer) = &mut self.drawer {
-            let mail = drawer::Mail {
-                messages: self.messages.as_deref(),
-                group: self.mesh.group.as_ref(),
-                radio: self.mesh.radio,
-                font: &self.renderer,
-            };
-            self.fading |= drawer.step(&self.events, &mail, now);
+            let mail = drawer::Mail::new(self.messages.as_deref(), &self.mesh, &self.renderer);
             if let Some(messages) = self.messages.as_deref() {
                 self.coverage
                     .retain(|id| messages.get(id).is_some_and(|message| message.unread));

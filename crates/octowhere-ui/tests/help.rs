@@ -81,6 +81,12 @@ fn lose_gnss(driver: &mut Driver) {
     driver.wait(50_000);
 }
 
+fn drawn(driver: &Driver) -> Box<FB> {
+    let mut fb = FB::boxed();
+    driver.stage.draw(&mut *fb);
+    fb
+}
+
 /// Every request the updates carried, but reading a message.
 fn asked(updates: &[Update]) -> Vec<Request> {
     updates.iter().filter_map(|update| update.mesh).collect()
@@ -570,6 +576,62 @@ fn a_dark_screen_sleeps_after_a_toast_nobody_touched() {
     driver.wait(SECOND);
     assert_eq!(driver.stage.rest(), Rest::Off);
     sleeps_between_changes(&mut driver, 5 * SECOND, "rested by the key");
+}
+
+/// The page of a call under way shows toasts, which POWER OFF takes away with it.
+#[test]
+fn power_off_from_an_open_call_takes_its_toast_away() {
+    let mut driver = grouped();
+    driver.key(Key::Long);
+    driver.wait(500_000);
+    slide_to_call(&mut driver);
+    driver.wait(3 * SECOND);
+    lose_gnss(&mut driver);
+    assert!(driver.stage.toast().is_some());
+    // Too soon after the toast to be meant for it, so the touch does not end it.
+    driver.tap(Point::new(292, 426));
+    assert!(driver.stage.power_off().is_some());
+    assert_eq!(driver.stage.toast_text().count(), 0);
+}
+
+/// What HELP lay over follows what happened meanwhile before it shows again.
+#[test]
+fn help_closes_onto_the_events_once_its_event_has_gone() {
+    let mut driver = grouped();
+    let now = driver.now();
+    mesh(&mut driver).request_removal(1, 2, 480 * SECOND, now);
+    driver.wait(700_000);
+    driver.tap(Point::new(233, 360));
+    driver.wait(1_500_000);
+    assert!(driver.stage.drawer_text().any(|line| line == "DECLINE"));
+    driver.key(Key::Long);
+    driver.wait(300_000);
+    mesh(&mut driver).view_mut().removals = Default::default();
+    driver.wait(300_000);
+    driver.cover();
+    assert!(driver.stage.help().is_none());
+    assert!(driver.stage.drawer_text().any(|line| line == "EVENTS"));
+}
+
+/// Closing what the power key opened brings the unread arc back with the screen under it.
+#[test]
+fn the_arc_is_back_as_the_power_keys_page_closes() {
+    let opens: [fn(&mut Driver); 2] = [
+        |driver| _ = driver.key(Key::Long),
+        |driver| driver.ask_power_off(),
+    ];
+    for open in opens {
+        let mut driver = grouped();
+        answer(&mut driver);
+        driver.wait(8 * SECOND);
+        open(&mut driver);
+        driver.wait(SECOND);
+        driver.cover();
+        assert!(driver.stage.help().is_none() && driver.stage.power_off().is_none());
+        let closed = drawn(&driver);
+        driver.step(Input::default());
+        assert_eq!(differing(&closed, &drawn(&driver)), 0);
+    }
 }
 
 /// A member's call takes the place of the page that asks whether to power off, though not from

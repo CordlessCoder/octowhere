@@ -244,12 +244,7 @@ impl Context<'_> {
 
     #[must_use]
     pub fn mail(&self) -> Mail<'_> {
-        Mail {
-            messages: self.messages,
-            group: self.mesh.group.as_ref(),
-            radio: self.mesh.radio,
-            font: self.font,
-        }
+        Mail::new(self.messages, self.mesh, self.font)
     }
 }
 

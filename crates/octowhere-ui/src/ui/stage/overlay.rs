@@ -264,12 +264,7 @@ impl Stage {
         let Some(drawer) = &mut self.drawer else {
             return;
         };
-        let mail = drawer::Mail {
-            messages: self.messages.as_deref(),
-            group: self.mesh.group.as_ref(),
-            radio: self.mesh.radio,
-            font: &self.renderer,
-        };
+        let mail = drawer::Mail::new(self.messages.as_deref(), &self.mesh, &self.renderer);
         let before = drawer.child();
         let exit = drawer.handle(event, &mut self.events, &mail, now);
         if let GestureEvent::Tap(point) = *event {
@@ -422,6 +417,14 @@ impl Stage {
                 .as_deref()
                 .is_some_and(|messages| messages.unread() > 0);
         unread.then_some(chrome::WHITE)
+    }
+
+    /// Follows what the drawer shows as the events and messages change, and moves what moves.
+    pub(super) fn step_drawer(&mut self, now: Micros) {
+        if let Some(drawer) = &mut self.drawer {
+            let mail = drawer::Mail::new(self.messages.as_deref(), &self.mesh, &self.renderer);
+            self.fading |= drawer.step(&self.events, &mail, now);
+        }
     }
 
     /// Works out what lies over the screen this step, the toast and the unread arc, and damages

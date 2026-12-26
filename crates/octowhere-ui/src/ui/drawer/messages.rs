@@ -17,8 +17,8 @@ use crate::{
         events::CONVERSATIONS,
         gesture::Micros,
         group::view::{
-            Carriage, GroupView, MemberView, MessageKind, MessageView, MessagesView, Name,
-            TEXT_MAX, Thread,
+            Carriage, GroupView, MemberView, MeshView, MessageKind, MessageView, MessagesView,
+            Name, TEXT_MAX, Thread,
         },
         list::{Face, Line, List, format, line, rect, upper},
         members,
@@ -77,7 +77,21 @@ pub struct Mail<'a> {
     pub font: &'a FontdueRenderer<'static, Color>,
 }
 
-impl Mail<'_> {
+impl<'a> Mail<'a> {
+    #[must_use]
+    pub fn new(
+        messages: Option<&'a MessagesView>,
+        mesh: &'a MeshView,
+        font: &'a FontdueRenderer<'static, Color>,
+    ) -> Self {
+        Self {
+            messages,
+            group: mesh.group.as_ref(),
+            radio: mesh.radio,
+            font,
+        }
+    }
+
     /// This device's id in its group.
     pub fn own(&self) -> u8 {
         self.group.map_or(0, |group| group.own)
