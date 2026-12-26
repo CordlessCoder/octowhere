@@ -422,6 +422,7 @@ impl Stage {
         } else {
             power_off.handle(&event, now)
         };
+        self.fading |= power_off.slides(now);
         match answer {
             power_off::Answer::Stay => self.show_surfaces(now),
             power_off::Answer::Cancel => {

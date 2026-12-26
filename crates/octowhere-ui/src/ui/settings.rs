@@ -22,6 +22,7 @@ use super::{
     reveal::Reveal,
     screens::{Battery, PeripheralState},
     shift::REACH,
+    slide::{Slide, Track},
     startup::Replay,
 };
 use crate::chrome::{self, CENTER, Color, FontdueRenderer};
@@ -141,12 +142,13 @@ impl Page {
         &mut self,
         event: &GestureEvent,
         peripherals: &PeripheralState,
+        now: Micros,
         effects: &mut Effects,
     ) -> Next {
         match self {
             Self::Brightness(editor) => editor.handle(event, effects),
             Self::Device(page) => page.handle(event, peripherals),
-            Self::Clear(confirm) => confirm.handle(event, effects),
+            Self::Clear(confirm) => confirm.handle(event, now, effects),
             Self::Choose(chooser) => chooser.handle(event, effects),
             Self::Picker(picker) => picker.handle(event, peripherals, effects),
             Self::Group(_) => Next::Stay,
@@ -169,6 +171,7 @@ impl Page {
     ) -> bool {
         match self {
             Self::Picker(picker) => picker.step(now, peripherals, font),
+            Self::Clear(confirm) => confirm.slide.step(now),
             _ => false,
         }
     }
@@ -201,7 +204,7 @@ impl Page {
         match self {
             Self::Brightness(editor) => editor.view(accents, list),
             Self::Device(page) => page.view(peripherals, mesh, accents, now, list),
-            Self::Clear(confirm) => confirm.view(accents, list),
+            Self::Clear(confirm) => confirm.view(accents, now, list),
             Self::Choose(chooser) => chooser.view(accents, list),
             Self::Picker(picker) => picker.view(peripherals, accents, list),
             Self::Group(_) => {}
@@ -916,37 +919,6 @@ impl Chooser {
     }
 }
 
-/// A handle dragged along a rail to a target at its far end, which confirms what a screen asks.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct Slide {
-    /// The handle's left edge past its start, while a drag that started on it holds it.
-    dragged: Option<i32>,
-}
-
-/// Where a [`Slide`]'s handle starts and how far it travels to the target.
-pub struct Rail {
-    pub handle: Rectangle,
-    pub travel: i32,
-    /// Where a drag must start to take the handle: wider than the handle, which is small to land
-    /// a finger on.
-    pub grab: Rectangle,
-}
-
-impl Rail {
-    #[must_use]
-    pub fn handle_at(&self, travel: i32) -> Rectangle {
-        Rectangle::new(
-            self.handle.top_left + Point::new(travel, 0),
-            self.handle.size,
-        )
-    }
-
-    #[must_use]
-    pub fn target(&self) -> Rectangle {
-        self.handle_at(self.travel)
-    }
-}
-
 const HANDLE: i32 = 64;
 const RAIL_LEFT: i32 = 62;
 const RAIL_RIGHT: i32 = 404;
@@ -955,49 +927,10 @@ const CLEAR_ROWS: Rectangle = Rectangle::new(
     Point::new(RAIL_LEFT, 226),
     Size::new((RAIL_RIGHT - RAIL_LEFT) as u32, HANDLE as u32),
 );
-const CLEAR_RAIL: Rail = Rail {
-    handle: Rectangle::new(Point::new(RAIL_LEFT, 226), Size::new_equal(HANDLE as u32)),
+const CLEAR_SLIDE: Track = Track {
+    grab: rect(30, 186, 170, 330),
     travel: RAIL_RIGHT - HANDLE - RAIL_LEFT,
-    grab: Rectangle::new(Point::new(30, 186), Size::new(140, 144)),
 };
-
-impl Slide {
-    /// Follows a drag that starts on the handle, and returns whether it let go at the target.
-    /// A drag whose end never came is let go by the next contact.
-    pub fn handle(&mut self, rail: &Rail, event: &GestureEvent) -> bool {
-        match *event {
-            GestureEvent::Down(_) => self.dragged = None,
-            GestureEvent::DragStart(drag) => {
-                self.dragged = rail
-                    .grab
-                    .contains(drag.start)
-                    .then(|| drag.offset().x.clamp(0, rail.travel));
-            }
-            GestureEvent::DragMove(drag) if self.dragged.is_some() => {
-                self.dragged = Some(drag.offset().x.clamp(0, rail.travel));
-            }
-            GestureEvent::DragEnd(drag) if self.dragged.is_some() => {
-                self.dragged = None;
-                // The handle's middle over the target counts as reaching it.
-                let half = rail.handle.size.width as i32 / 2;
-                return drag.offset().x.clamp(0, rail.travel) + half >= rail.travel;
-            }
-            _ => {}
-        }
-        false
-    }
-
-    /// Shows the handle at the target, for a screen that has been confirmed.
-    pub fn arrive(&mut self, rail: &Rail) {
-        self.dragged = Some(rail.travel);
-    }
-
-    /// How far the handle is past its start.
-    #[must_use]
-    pub fn travel(&self) -> i32 {
-        self.dragged.unwrap_or(0)
-    }
-}
 
 /// The clear confirm: the slide erases the settings.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -1012,8 +945,8 @@ const WARNING: [&str; 3] = [
 ];
 
 impl Clear {
-    fn handle(&mut self, event: &GestureEvent, effects: &mut Effects) -> Next {
-        if self.slide.handle(&CLEAR_RAIL, event) {
+    fn handle(&mut self, event: &GestureEvent, now: Micros, effects: &mut Effects) -> Next {
+        if self.slide.handle(event, now, &CLEAR_SLIDE) {
             effects.store = Some(Store::Clear);
             effects.flood = Some((CLEAR_ROWS, chrome::ORANGE));
             return Next::Panel;
@@ -1026,7 +959,7 @@ impl Clear {
         }
     }
 
-    fn view(&self, accents: Accents, list: &mut List) {
+    fn view(&self, accents: Accents, now: Micros, list: &mut List) {
         list.set_backdrop(Backdrop::Beside(Pattern::Hazard));
         view_cap("CLEAR / 08", "CANCEL", list);
         list.tile(ICON, &CLEAR, chrome::ORANGE, accents.icon_rows);
@@ -1038,42 +971,43 @@ impl Clear {
                 list.fill(rect(x, top, x + 3, top + 12), chrome::WHITE);
             }
         }
-        self.view_slide(list);
+        view_slide(list, self.slide.travel(now, &CLEAR_SLIDE));
         for (line, top) in WARNING.into_iter().zip([338, 356, 374]) {
             list.text(hint(line).at(CENTER.x, top));
         }
     }
+}
 
-    fn view_slide(&self, list: &mut List) {
-        let top = CLEAR_RAIL.handle.top_left.y;
-        let middle = top + HANDLE / 2;
+/// The rail and its target, with the handle carried `travel` along it.
+fn view_slide(list: &mut List, travel: i32) {
+    let top = CLEAR_ROWS.top_left.y;
+    let middle = top + HANDLE / 2;
+    list.fill(
+        rect(RAIL_LEFT, middle - 1, RAIL_RIGHT, middle + 1),
+        chrome::GRAY,
+    );
+    let target = rect(RAIL_RIGHT - HANDLE, top, RAIL_RIGHT, top + HANDLE);
+    list.framed(target, 2, chrome::GRAY);
+    // The handle, and the rail it has swept.
+    let end = RAIL_LEFT + travel + HANDLE;
+    list.fill(rect(RAIL_LEFT, top, end, top + HANDLE), chrome::ORANGE);
+    let arrow = Point::new(end - HANDLE + 16, middle);
+    list.fill(
+        rect(arrow.x, arrow.y - 3, arrow.x + 26, arrow.y + 3),
+        chrome::BLACK,
+    );
+    for k in 0..4 {
+        let (x, half) = (arrow.x + 18 + 3 * k, 12 - 3 * k);
         list.fill(
-            rect(RAIL_LEFT, middle - 1, RAIL_RIGHT, middle + 1),
-            chrome::GRAY,
-        );
-        list.framed(CLEAR_RAIL.target(), 2, chrome::GRAY);
-        // The handle, and the rail it has swept.
-        let end = CLEAR_RAIL.handle_at(self.slide.travel()).top_left.x + HANDLE;
-        list.fill(rect(RAIL_LEFT, top, end, top + HANDLE), chrome::ORANGE);
-        let arrow = Point::new(end - HANDLE + 16, middle);
-        list.fill(
-            rect(arrow.x, arrow.y - 3, arrow.x + 26, arrow.y + 3),
+            rect(x, arrow.y - half, x + 3, arrow.y + half),
             chrome::BLACK,
         );
-        for k in 0..4 {
-            let (x, half) = (arrow.x + 18 + 3 * k, 12 - 3 * k);
-            list.fill(
-                rect(x, arrow.y - half, x + 3, arrow.y + half),
-                chrome::BLACK,
-            );
-        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::gesture::Drag;
 
     #[test]
     fn a_drag_sets_any_percentage_from_ten_to_full() {
@@ -1084,30 +1018,6 @@ mod tests {
             [60, 66, 99, 223, 400, 460].map(Brightness::percent_at),
             [10, 10, 10, 47, 100, 100]
         );
-    }
-
-    #[test]
-    fn a_slide_cut_short_follows_no_later_drag() {
-        let drag = |from: Point, to: Point| Drag {
-            start: from,
-            current: to,
-            velocity: (0.0, 0.0),
-            lasted: 0,
-        };
-        let start = CLEAR_RAIL.handle.center();
-        let reach = Point::new(CLEAR_RAIL.travel, 0);
-        let mut slide = Slide::default();
-        slide.handle(&CLEAR_RAIL, &GestureEvent::DragStart(drag(start, start)));
-        slide.handle(
-            &CLEAR_RAIL,
-            &GestureEvent::DragMove(drag(start, start + reach / 2)),
-        );
-        // Its end went elsewhere; a drag from off the handle follows.
-        let elsewhere = Point::new(start.x, start.y + 120);
-        let later = drag(elsewhere, elsewhere + reach);
-        slide.handle(&CLEAR_RAIL, &GestureEvent::DragStart(later));
-        slide.handle(&CLEAR_RAIL, &GestureEvent::DragMove(later));
-        assert!(!slide.handle(&CLEAR_RAIL, &GestureEvent::DragEnd(later)));
     }
 
     #[test]

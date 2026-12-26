@@ -1127,9 +1127,9 @@ The confirmation follows the power-off hand-off of 2026-09-29. Captures: `power-
   60 × 64 px handle that travels 240 px to an orange-outlined target, two gray help lines, and
   `AUTO CANCEL / 10 S` under the footer rule. The breadcrumb and footer use the settings
   pages' 14 px hint style, where the study has 12 px. There is no perimeter ring (`DECISIONS.md` 4b).
-- **The slide** follows the finger and confirms only when let go with the handle's middle
-  over the target. Let go short, it springs back. A tap does nothing. A drag redraws only the
-  slider's rows.
+- **The slide** follows the finger and confirms only when let go past 90 % of the way, as every
+  slide here does (`DECISIONS.md` 55). Let go short, it goes back in steps. A tap does nothing, nor
+  does a drag that starts up or down. A drag redraws only the slider's rows.
 - **Once confirmed**, the slide's orange takes the panel with `POWERING OFF` in it and shuts to
   dark in 467 ms ("Motion in cuts, as built"), before the panel goes off and the board powers
   down. Until 2026-12-25 it faded over 300 ms. Nothing takes it back.

@@ -1338,6 +1338,10 @@ fn clearing_takes_a_drag_all_the_way_to_the_target() {
     // Short of the target, or not starting on the handle, erases nothing.
     let updates = driver.swipe(Point::new(120, 258), Point::new(250, 258), 300_000);
     assert_eq!(stored(&updates), None);
+    // The handle goes back in steps.
+    assert!(driver.stage.is_animating());
+    driver.wait(400_000);
+    assert!(!driver.stage.is_animating());
     let updates = driver.swipe(Point::new(200, 258), Point::new(420, 258), 300_000);
     assert_eq!(stored(&updates), None);
     let updates = driver.swipe(Point::new(120, 258), Point::new(420, 258), 300_000);
@@ -2807,9 +2811,18 @@ fn a_release_short_of_the_target_or_a_tap_on_the_slide_keeps_the_confirmation() 
     let mut driver = resting_on(Screen::Clock, Timeout::Seconds15, false);
     driver.ask_power_off();
     tap(&mut driver, 113, 257);
-    // The handle's middle stops short of the target's left edge.
-    driver.swipe(Point::new(113, 258), Point::new(320, 258), 300_000);
-    driver.wait(100_000);
+    // Short of nine tenths of the way, and down before across.
+    driver.swipe(Point::new(113, 258), Point::new(326, 258), 300_000);
+    assert!(driver.stage.is_changing(), "the handle goes back in steps");
+    driver.wait(400_000);
+    assert!(!driver.stage.is_changing());
+    driver.stroke(&[
+        Point::new(113, 230),
+        Point::new(118, 300),
+        Point::new(250, 300),
+        Point::new(383, 300),
+    ]);
+    driver.wait(400_000);
     let power_off = driver.stage.power_off().expect("the confirmation stays");
     assert_eq!(power_off.confirmed(), None);
     // Back at its start, the handle leaves the rail beside it black.

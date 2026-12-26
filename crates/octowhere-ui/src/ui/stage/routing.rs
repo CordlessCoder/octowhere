@@ -126,7 +126,7 @@ impl Stage {
             return;
         }
         if let Some((page, _)) = &mut self.page {
-            let next = page.handle(event, &self.peripherals, effects);
+            let next = page.handle(event, &self.peripherals, now, effects);
             match next {
                 Next::Stay => {}
                 Next::Panel => self.back_to_panel(now),

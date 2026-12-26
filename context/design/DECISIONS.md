@@ -341,3 +341,8 @@ Recorded 2026-09-26. These override the hand-off where they differ.
     the motion's timing, the sounds' loudness and the colours' brightness are still to be judged there.
 54. **The replay list goes round** (owner, 2026-12-26). It shows the last choice above the first and
     the first below the last, so a drag past either end now goes on to the other.
+55. **Every slide that confirms something works the same** (owner, 2026-12-26). CLEAR and powering off
+    now confirm at 90 % of the way, ignore a drag that starts up or down, and go back in steps when
+    let go short, as the slides that leave, remove, decline and call for help did already. This
+    replaces the gesture entry 14 took from CLEAR, which confirmed with the handle's middle over the
+    target and put it back at once.

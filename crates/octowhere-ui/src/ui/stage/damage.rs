@@ -219,7 +219,7 @@ impl Stage {
             }
             Surface::PowerOff => {
                 if let Some(power_off) = self.power_off() {
-                    power_off.view(list);
+                    power_off.view(now, list);
                 }
             }
             Surface::Panel(page) => panel::view(&self.peripherals, &self.mesh, page, list),

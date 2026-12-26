@@ -12,7 +12,8 @@ use super::{
     icon::Glyph,
     list::{Face, List, rect},
     motion::{self, shut},
-    settings::{self, Rail, Slide},
+    settings,
+    slide::{Slide, Track},
 };
 use crate::chrome::{self, CENTER};
 
@@ -22,12 +23,12 @@ pub const TIMEOUT: Micros = 10_000_000;
 pub const SHUT: Micros = shut::DURATION;
 
 const POWER: Glyph = [0b00100, 0b00100, 0b10001, 0b10001, 0b01110];
-const RAIL: Rail = Rail {
-    handle: Rectangle::new(Point::new(83, 225), Size::new(60, 64)),
-    travel: 240,
+const SLIDE: Track = Track {
     // From under the action line to over the help, and past the handle either side.
-    grab: Rectangle::new(Point::new(40, 180), Size::new(140, 138)),
+    grab: rect(40, 180, 180, 318),
+    travel: 240,
 };
+const HANDLE: i32 = 60;
 /// The slide's box, which its colour takes the panel from.
 pub const SLIDER: Rectangle = Rectangle::new(Point::new(83, 225), Size::new(300, 64));
 const GUIDE: Rectangle = Rectangle::new(Point::new(83, 256), Size::new(300, 3));
@@ -71,8 +72,7 @@ impl PowerOff {
         if self.confirmed.is_some() {
             return Answer::Stay;
         }
-        if self.slide.handle(&RAIL, event) {
-            self.slide.arrive(&RAIL);
+        if self.slide.handle(event, now, &SLIDE) {
             self.confirmed = Some((now, 0));
             return Answer::Confirm;
         }
@@ -86,6 +86,11 @@ impl PowerOff {
     #[must_use]
     pub fn confirmed(&self) -> Option<Micros> {
         self.confirmed.map(|(at, _)| at)
+    }
+
+    /// Whether a handle let go short still goes back at `now`.
+    pub fn slides(&mut self, now: Micros) -> bool {
+        self.slide.step(now)
     }
 
     /// Moves the shutting on to `now`, once confirmed, and returns whether its picture changed.
@@ -104,7 +109,7 @@ impl PowerOff {
     }
 
     /// Builds the confirmation, which shows until it is confirmed.
-    pub fn view(&self, list: &mut List) {
+    pub fn view(&self, now: Micros, list: &mut List) {
         list.set_backdrop(Backdrop::PowerOff);
         settings::view_heading("POWER OFF", "SYSTEM / POWER", list);
         list.tile(settings::ICON, &POWER, chrome::ORANGE, 5);
@@ -117,34 +122,33 @@ impl PowerOff {
             14,
             chrome::ORANGE,
         );
-        self.view_slider(list);
+        view_slider(list, self.slide.travel(now, &SLIDE));
         for (line, top) in HELP {
             list.centred(line, CENTER.x, top, Face::Mono, 13, chrome::GRAY);
         }
         settings::view_footer("AUTO CANCEL / 10 S", settings::Accents::FULL, list);
     }
+}
 
-    /// The guide, the target, and the orange track to the handle with its arrow.
-    fn view_slider(&self, list: &mut List) {
-        list.fill(SLIDER, chrome::BLACK);
-        list.fill(GUIDE, chrome::shade(chrome::GRAY, 145));
-        list.outline(RAIL.target(), chrome::ORANGE);
-        let handle = RAIL.handle_at(self.slide.travel());
-        let end = handle.top_left.x + handle.size.width as i32;
-        let start = RAIL.handle.top_left;
-        list.fill(rect(start.x, start.y, end, start.y + 64), chrome::ORANGE);
-        let (x, y) = (handle.center().x, 257);
-        list.fill(rect(x - 19, y - 4, x + 11, y + 4), chrome::BLACK);
-        let quarters = |x: i32, y: i32| (4 * x as i16, 4 * y as i16);
-        list.polygon(
-            &[
-                quarters(x + 9, y - 14),
-                quarters(x + 23, y),
-                quarters(x + 9, y + 14),
-            ],
-            chrome::BLACK,
-        );
-    }
+/// The guide, the target, and the orange track to the handle carried `travel`, with its arrow.
+fn view_slider(list: &mut List, travel: i32) {
+    list.fill(SLIDER, chrome::BLACK);
+    list.fill(GUIDE, chrome::shade(chrome::GRAY, 145));
+    let Point { x: left, y: top } = SLIDER.top_left;
+    let track = |from, to| rect(left + from, top, left + to, top + 64);
+    list.outline(track(SLIDE.travel, SLIDE.travel + HANDLE), chrome::ORANGE);
+    list.fill(track(0, travel + HANDLE), chrome::ORANGE);
+    let (x, y) = (track(travel, travel + HANDLE).center().x, 257);
+    list.fill(rect(x - 19, y - 4, x + 11, y + 4), chrome::BLACK);
+    let quarters = |x: i32, y: i32| (4 * x as i16, 4 * y as i16);
+    list.polygon(
+        &[
+            quarters(x + 9, y - 14),
+            quarters(x + 23, y),
+            quarters(x + 9, y + 14),
+        ],
+        chrome::BLACK,
+    );
 }
 
 #[cfg(test)]
@@ -158,7 +162,7 @@ mod tests {
     fn the_backdrop_keeps_clear_of_all_but_the_rules() {
         let font = FontdueRenderer::new(FontdueRendererCtx::new_rc(), 20, chrome::WHITE, FONTS);
         let mut list = List::default();
-        PowerOff::default().view(&mut list);
+        PowerOff::default().view(0, &mut list);
         list.damage(&font, &mut Dirty::new());
         list.set_backdrop(Backdrop::None);
         let mut fb = FB::boxed();
