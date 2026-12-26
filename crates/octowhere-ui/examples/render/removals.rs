@@ -22,6 +22,7 @@ const MINUTE: u64 = 60 * SECOND;
 const TOAST: Point = Point::new(233, 360);
 const RIGHT: Point = Point::new(306, 391);
 const LEFT: Point = Point::new(160, 391);
+const REMOVE: Point = Point::new(233, 386);
 const HANDLE: Point = Point::new(110, 372);
 /// What the design's countdown shows: 06:42 of eight minutes left.
 const LEFT_OF_EIGHT: u64 = 402 * SECOND;
@@ -106,7 +107,10 @@ fn ridge(driver: &mut Driver) {
     driver.wait(400_000);
     tap(driver, Point::new(233, 190));
     tap(driver, Point::new(159, 353));
-    tap(driver, Point::new(233, 380));
+    // The members heard longest ago come first, and this device last.
+    driver.swipe(Point::new(233, 400), Point::new(233, 200), 250_000);
+    driver.wait(SECOND);
+    tap(driver, Point::new(233, 260));
 }
 
 /// Cove's request to remove Ridge, its switch `switch_in` away, opened from its toast.
@@ -148,7 +152,7 @@ pub fn frames() -> Vec<(String, Box<FB>)> {
     let mut own = start();
     ridge(&mut own);
     snap(&mut frames, "removal-member-detail", &own);
-    tap(&mut own, Point::new(233, 353));
+    tap(&mut own, REMOVE);
     snap(&mut frames, "removal-01-confirm-remove", &own);
     own.swipe(HANDLE, HANDLE + Point::new(120, 0), 300_000);
     snap(&mut frames, "removal-slide-released", &own);
@@ -157,7 +161,8 @@ pub fn frames() -> Vec<(String, Box<FB>)> {
     own.wait(SECOND);
     as_designed(&mut own);
     snap(&mut frames, "removal-02-removal-ongoing", &own);
-    own.wait(LEFT_OF_EIGHT);
+    // Past its switch's notice and toast.
+    own.wait(LEFT_OF_EIGHT + 8 * SECOND);
     snap(&mut frames, "removal-own-switched", &own);
 
     // Cove's request, before its switch.
@@ -231,14 +236,14 @@ pub fn frames() -> Vec<(String, Box<FB>)> {
     sim(&mut busy).request_removal(2, 3, LEFT_OF_EIGHT, now);
     busy.wait(6 * SECOND);
     ridge(&mut busy);
-    tap(&mut busy, Point::new(233, 353));
+    tap(&mut busy, REMOVE);
     snap(&mut frames, "removal-unavailable-underway", &busy);
 
     // A request the mesh could not store.
     let mut failed = start();
     sim(&mut failed).store_fails = true;
     ridge(&mut failed);
-    tap(&mut failed, Point::new(233, 353));
+    tap(&mut failed, REMOVE);
     failed.swipe(HANDLE, HANDLE + Point::new(236, 0), 400_000);
     failed.wait(300_000);
     snap(&mut frames, "removal-unavailable-unsaved", &failed);
@@ -274,7 +279,7 @@ pub fn frames() -> Vec<(String, Box<FB>)> {
     snap(&mut frames, "removal-long-removed", &removed);
     let mut own = long();
     ridge(&mut own);
-    tap(&mut own, Point::new(233, 353));
+    tap(&mut own, REMOVE);
     snap(&mut frames, "removal-long-confirm", &own);
     frames
 }
