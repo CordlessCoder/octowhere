@@ -6,6 +6,7 @@ use embedded_graphics::primitives::Rectangle;
 
 use super::{
     backdrop::Backdrop,
+    control::{self, Control},
     drawer::{
         self,
         parts::{self, PAIR},
@@ -194,52 +195,24 @@ impl Help {
                 Asked::Over => Answer::CallOff,
             };
         }
-        let GestureEvent::Tap(point) = *event else {
-            return Answer::Stay;
-        };
-        let [bright, off] = if showing == Showing::Called {
-            OPEN_PAIR
-        } else {
-            PAIR
-        };
-        if second::in_top_cap(point) {
-            Answer::Cancel
-        } else if parts::pressed(bright, point) && context.brightness < FULL {
-            Answer::FullBrightness
-        } else if parts::pressed(off, point) {
-            Answer::PowerOff
-        } else {
-            Answer::Stay
+        match *event {
+            GestureEvent::Tap(point) => {
+                control::hit(controls(showing, context), point).unwrap_or(Answer::Stay)
+            }
+            _ => Answer::Stay,
         }
     }
 
     pub fn view(&self, list: &mut List, context: &Context) {
         list.set_backdrop(Backdrop::Chevrons(context.breath));
-        parts::back(list);
         parts::title(list, "HELP", context.font);
         let showing = self.showing(context);
-        let pair = match showing {
-            Showing::Ready { failed } => {
-                self.ready(list, failed, context);
-                PAIR
-            }
-            Showing::Called => {
-                self.open(list, context);
-                OPEN_PAIR
-            }
-            Showing::Over => {
-                over(list, context);
-                PAIR
-            }
-        };
-        let dim = context.brightness < FULL;
-        let bright = if showing == Showing::Called {
-            "BRIGHTEST"
-        } else {
-            "FULL BRIGHTNESS"
-        };
-        parts::button(list, pair[0], bright, dim);
-        parts::button(list, pair[1], "POWER OFF", true);
+        match showing {
+            Showing::Ready { failed } => self.ready(list, failed, context),
+            Showing::Called => self.open(list, context),
+            Showing::Over => over(list, context),
+        }
+        control::draw(controls(showing, context), list);
     }
 
     fn ready(&self, list: &mut List, failed: bool, context: &Context) {
@@ -367,6 +340,19 @@ impl Help {
         let travel = self.slide.travel(now, &removals::SLIDE);
         removals::slide(list, "SLIDE WHEN HELP IS OVER", travel);
     }
+}
+
+fn controls(showing: Showing, context: &Context) -> [Control<Answer>; 3] {
+    let (label, [bright, off]) = match showing {
+        Showing::Called => ("BRIGHTEST", OPEN_PAIR),
+        _ => ("FULL BRIGHTNESS", PAIR),
+    };
+    [
+        Control::back(Answer::Cancel).touched(second::TOP_CAP),
+        Control::new(label, bright, parts::button, Answer::FullBrightness)
+            .when(context.brightness < FULL),
+        Control::new("POWER OFF", off, parts::button, Answer::PowerOff),
+    ]
 }
 
 /// What the call says of where this device is, for the line that promises it.

@@ -91,7 +91,8 @@ initialization or peripheral mappings.
   that scroll, drawn, measured and tapped from the iterator that places their rows (`scroll`), the
   toasts that tell of an event and the unread arc, `slide`, the deliberate slide that confirms
   leaving, removing and declining, built
-  from the shared parts of the 2026-10-04 hand-off's consistency rules (`parts`), `members`, the member face: the members' bearings round a ring
+  from the shared parts of the 2026-10-04 hand-off's consistency rules (`parts`), `control`, a
+  screen's buttons in one table, which it draws and looks a tap up in, `members`, the member face: the members' bearings round a ring
   turned to the true heading over a grid that keeps to true north, `stroke`, antialiased paths,
   arcs and polygons, `motion`, the sequences of 33 ms cuts (the slab from one
   screen to the next, the faces building in, from

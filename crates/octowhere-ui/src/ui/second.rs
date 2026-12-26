@@ -20,12 +20,14 @@ use super::{
     rest::{AlwaysOn, Timeout, level_of},
     reveal::Reveal,
     screens::{Battery, PeripheralState, Radio},
+    shift::REACH,
     startup::Replay,
 };
 use crate::chrome::{self, CENTER, Color, FontdueRenderer};
 
-/// The top cap: a tap anywhere in it presses the button.
-const TOP_CAP: i32 = 150;
+/// The top cap: a tap anywhere in it presses the button, also where the pixel shift has moved one
+/// past the panel's edge.
+pub const TOP_CAP: Rectangle = rect(-REACH, -REACH, 466 + REACH, 150);
 pub const BUTTON: Rectangle = Rectangle::new(Point::new(83, 96), Size::new(100, 44));
 pub const ICON: Tile = Tile {
     corner: Point::new(330, 92),
@@ -239,7 +241,7 @@ fn view_action(label: &str, bounds: Rectangle, color: Color, list: &mut List) {
 }
 
 pub fn in_top_cap(point: Point) -> bool {
-    point.y < TOP_CAP
+    TOP_CAP.contains(point)
 }
 
 pub fn in_field(point: Point) -> bool {
