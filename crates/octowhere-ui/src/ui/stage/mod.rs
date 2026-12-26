@@ -516,14 +516,18 @@ impl Stage {
     /// Lets `write` change the mesh's view where the stage keeps it, and returns what it
     /// returns.
     pub fn update_mesh<R>(&mut self, write: impl FnOnce(&mut MeshView) -> R) -> R {
-        let own = |mesh: &MeshView| mesh.group.as_ref().map(|group| group.own);
-        let was = own(&self.mesh);
+        let was = self.own();
         let result = write(&mut self.mesh);
         // What the messages say depends on which of them are this device's.
-        self.messages_changed |= own(&self.mesh) != was;
+        self.messages_changed |= self.own() != was;
         self.peripherals.members = self.mesh.group.as_ref().map(|group| group.count() as u8);
         self.peripherals.name = self.mesh.name;
         result
+    }
+
+    /// This device's id in its group.
+    fn own(&self) -> Option<u8> {
+        self.mesh.group.as_ref().map(|group| group.own)
     }
 
     #[must_use]
@@ -965,9 +969,10 @@ impl Stage {
             let restarted = self.events.restarted(crash, now);
             self.tell(restarted, now, &mut update);
         }
-        let messages_changed = core::mem::take(&mut self.messages_changed);
-        if messages_changed && let Some(messages) = self.messages.as_deref() {
-            let own = self.mesh.group.as_ref().map(|group| group.own);
+        let own = self.own();
+        if core::mem::take(&mut self.messages_changed)
+            && let Some(messages) = self.messages.as_deref()
+        {
             self.caller = messages.calls().next_back().map(|call| {
                 let own = Some(call.from) == own;
                 members::Caller {
@@ -979,13 +984,9 @@ impl Stage {
                     device: (!own).then_some(call.peer),
                 }
             });
-        }
-        if messages_changed && let Some(messages) = self.messages.as_deref() {
-            let own = self.mesh.group.as_ref().map(|group| group.own);
             let message = self.events.messages(messages, own, now);
             self.tell(message, now, &mut update);
         }
-        let own = self.mesh.group.as_ref().map(|group| group.own);
         let removal = self.events.removals(&self.mesh.removals, own, now);
         self.tell(removal, now, &mut update);
         let member = self.events.members(&self.mesh, now);

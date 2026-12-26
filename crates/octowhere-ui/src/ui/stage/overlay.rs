@@ -557,13 +557,7 @@ impl Stage {
         {
             return None;
         }
-        if self.caller.is_some() {
-            return Some(chrome::ORANGE);
-        }
-        if self
-            .events
-            .undecided(self.mesh.group.as_ref().map(|group| group.own))
-        {
+        if self.caller.is_some() || self.events.undecided(self.own()) {
             return Some(chrome::ORANGE);
         }
         let unread = self.events.unread() > 0

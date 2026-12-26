@@ -126,16 +126,19 @@ impl Cut {
 }
 
 impl Stage {
+    /// Whether the clock has a time that moves on: not one that is stopped or cannot be read.
+    fn clock_runs(&self) -> bool {
+        let clock = &self.peripherals.clock;
+        !matches!(
+            Mode::of(&clock.clock(), &clock.zone()),
+            Mode::NoData | Mode::Stopped
+        )
+    }
+
     /// Builds the clock face in from `from`, whole under it. Returns false, and leaves the face
     /// to show at once, for a clock that is stopped or cannot be read.
     pub(super) fn build_clock(&mut self, from: Micros, now: Micros) -> bool {
-        let clock = &self.peripherals.clock;
-        if self.screen != Screen::Clock
-            || matches!(
-                Mode::of(&clock.clock(), &clock.zone()),
-                Mode::NoData | Mode::Stopped
-            )
-        {
+        if self.screen != Screen::Clock || !self.clock_runs() {
             return false;
         }
         self.settle_clock(now);
@@ -255,11 +258,7 @@ impl Stage {
     /// from a compass with a fault.
     pub(super) fn settle_to_rest(&mut self, from: Surface, now: Micros) -> Option<Micros> {
         use compass_screen::Mode as Compass;
-        let clock = &self.peripherals.clock;
-        if matches!(
-            Mode::of(&clock.clock(), &clock.zone()),
-            Mode::NoData | Mode::Stopped
-        ) {
+        if !self.clock_runs() {
             return None;
         }
         let skipped = match (from, Compass::of(&self.peripherals.compass)) {
@@ -363,16 +362,12 @@ impl Stage {
     fn cut_holds(&self, kind: Kind) -> bool {
         match kind {
             Kind::Build | Kind::Rouse => {
-                let clock = &self.peripherals.clock;
                 self.screen == Screen::Clock
                     && self.faces_show()
                     && self.sheet.is_closed()
                     && self.drawer.is_none()
                     && self.toast.is_none()
-                    && !matches!(
-                        Mode::of(&clock.clock(), &clock.zone()),
-                        Mode::NoData | Mode::Stopped
-                    )
+                    && self.clock_runs()
             }
             Kind::Open {
                 from: From::Notice(_),
