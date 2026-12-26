@@ -1089,7 +1089,7 @@ fn tap(driver: &mut Driver, x: i32, y: i32) -> Vec<Update> {
 
 /// Taps a row on its page, swiping to that page first.
 fn tap_cell(driver: &mut Driver, cell: panel::Cell) -> Vec<Update> {
-    if !panel::in_view(cell.page(), driver.stage.panel_scroll()) {
+    if cell.page() != driver.stage.panel_page() {
         if cell.page() == 1 {
             driver.swipe(Point::new(380, 250), Point::new(80, 250), 300_000);
         } else {
@@ -1097,7 +1097,7 @@ fn tap_cell(driver: &mut Driver, cell: panel::Cell) -> Vec<Update> {
         }
         driver.settle();
     }
-    let middle = cell.bounds(driver.stage.panel_scroll()).center();
+    let middle = cell.bounds().center();
     tap(driver, middle.x, middle.y)
 }
 
@@ -1180,32 +1180,24 @@ fn a_sideways_drag_switches_between_complete_pages() {
     let mut driver = open_panel(Screen::Clock);
     driver.swipe(Point::new(380, 250), Point::new(80, 250), 400_000);
     driver.settle();
-    assert_eq!(driver.stage.panel_scroll(), panel::PAGE_WIDTH);
+    assert_eq!(driver.stage.panel_page(), 1);
     assert_eq!(driver.stage.panel_offset(), HEIGHT);
     driver.swipe(Point::new(200, 250), Point::new(260, 250), 400_000);
     driver.settle();
-    assert_eq!(
-        driver.stage.panel_scroll(),
-        panel::PAGE_WIDTH,
-        "a short drag moved it"
-    );
+    assert_eq!(driver.stage.panel_page(), 1, "a short drag moved it");
     driver.swipe(Point::new(260, 250), Point::new(200, 250), 50_000);
     driver.settle();
-    assert_eq!(
-        driver.stage.panel_scroll(),
-        panel::MAX_SCROLL,
-        "it went past the end"
-    );
+    assert_eq!(driver.stage.panel_page(), 1, "it went past the end");
     driver.swipe(Point::new(200, 250), Point::new(260, 250), 50_000);
     driver.settle();
     assert_eq!(
-        driver.stage.panel_scroll(),
+        driver.stage.panel_page(),
         0,
         "a flick back did not return to page one"
     );
     driver.swipe(Point::new(100, 250), Point::new(400, 250), 400_000);
     driver.settle();
-    assert_eq!(driver.stage.panel_scroll(), 0);
+    assert_eq!(driver.stage.panel_page(), 0);
 }
 
 #[test]
@@ -1218,7 +1210,7 @@ fn the_second_page_rows_open_only_after_the_page_settles() {
     let mut driver = open_panel(Screen::Clock);
     driver.swipe(Point::new(380, 250), Point::new(80, 250), 300_000);
     driver.settle();
-    assert_eq!(driver.stage.panel_scroll(), panel::MAX_SCROLL);
+    assert_eq!(driver.stage.panel_page(), 1);
     assert!(driver.stage.page().is_none());
     tap(&mut driver, 300, 330);
     assert!(matches!(driver.stage.page(), Some(Page::Device(_))));
@@ -1273,9 +1265,7 @@ fn the_compass_cell_asks_before_it_forgets_a_calibration() {
 #[test]
 fn a_row_tapped_with_a_roll_as_the_finger_lifts_opens_and_the_grid_stays() {
     let mut driver = open_panel(Screen::Clock);
-    let row = panel::Cell::Brightness
-        .bounds(driver.stage.panel_scroll())
-        .center();
+    let row = panel::Cell::Brightness.bounds().center();
     for _ in 0..12 {
         driver.touch(Some(row));
     }
@@ -1284,7 +1274,7 @@ fn a_row_tapped_with_a_roll_as_the_finger_lifts_opens_and_the_grid_stays() {
     driver.lift();
     driver.wait(300_000);
     assert!(matches!(driver.stage.page(), Some(Page::Brightness(_))));
-    assert_eq!(driver.stage.panel_scroll(), 0);
+    assert_eq!(driver.stage.panel_page(), 0);
 }
 
 #[test]

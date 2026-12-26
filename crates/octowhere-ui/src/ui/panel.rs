@@ -1,4 +1,4 @@
-//! The S1 settings panel: four indexed rows on each of two sideways-scrolling pages.
+//! The S1 settings panel: four indexed rows on each of its two pages.
 
 use core::fmt::Write as _;
 
@@ -19,9 +19,6 @@ use crate::chrome::{
     OnBackground, Window,
 };
 
-/// Distance between the two complete pages, of which one shows at a time.
-pub const PAGE_WIDTH: i32 = 466;
-pub const MAX_SCROLL: i32 = PAGE_WIDTH;
 /// Each row's top rule, then the rule under the last.
 const RULE_TOP: [i32; 5] = [83, 160, 227, 294, 370];
 const RULE_LEFT: [i32; 4] = [83, 57, 57, 83];
@@ -77,8 +74,8 @@ impl Cell {
     }
 
     #[must_use]
-    pub fn page(self) -> i32 {
-        self.index() as i32 / 4
+    pub fn page(self) -> usize {
+        self.index() / 4
     }
 
     fn name(self) -> &'static str {
@@ -94,17 +91,14 @@ impl Cell {
         }
     }
 
-    /// The row's tap region on its page.
+    /// The row's tap region on its page, which holds everything it draws.
     #[must_use]
-    pub fn bounds(self, scroll: i32) -> Rectangle {
+    pub fn bounds(self) -> Rectangle {
         let row = self.index() % 4;
         Rectangle::with_corners(
+            Point::new(RULE_LEFT[row], RULE_TOP[row]),
             Point::new(
-                page_left(self.page(), scroll) + RULE_LEFT[row],
-                RULE_TOP[row],
-            ),
-            Point::new(
-                page_left(self.page(), scroll) + RULE_RIGHT[row],
+                RULE_RIGHT[row],
                 if row == 3 {
                     RULE_TOP[4]
                 } else {
@@ -115,24 +109,17 @@ impl Cell {
     }
 }
 
-/// The page's horizontal origin.
-#[must_use]
-pub fn page_left(page: i32, scroll: i32) -> i32 {
-    PAGE_WIDTH * page - scroll
-}
-
-/// Whether the page is settled and all four rows are touchable.
-#[must_use]
-pub fn in_view(page: i32, scroll: i32) -> bool {
-    page_left(page, scroll) == 0
-}
-
-/// The cell under `point`, if any.
-#[must_use]
-pub fn cell_at(point: Point, scroll: i32) -> Option<Cell> {
+/// The cells of `page`.
+pub fn cells(page: usize) -> impl Iterator<Item = Cell> {
     Cell::ALL
         .into_iter()
-        .find(|cell| cell.bounds(scroll).contains(point))
+        .filter(move |cell| cell.page() == page)
+}
+
+/// The cell of `page` under `point`, if any.
+#[must_use]
+pub fn cell_at(point: Point, page: usize) -> Option<Cell> {
+    cells(page).find(|cell| cell.bounds().contains(point))
 }
 
 /// What a cell shows from the readings.
@@ -274,20 +261,17 @@ pub fn hint_pen(font: &FontdueRenderer<'static, Color>) -> Point {
     )
 }
 
-fn marker(index: i32) -> Rectangle {
+fn marker(page: usize) -> Rectangle {
     Rectangle::new(
-        Point::new(MARKERS_LEFT + index * MARKER_PITCH, MARKERS_TOP),
+        Point::new(MARKERS_LEFT + page as i32 * MARKER_PITCH, MARKERS_TOP),
         Size::new_equal(MARKER as u32),
     )
 }
 
-fn icon_tile(cell: Cell, scroll: i32) -> Tile {
+fn icon_tile(cell: Cell) -> Tile {
     let row = cell.index() % 4;
     Tile {
-        corner: Point::new(
-            page_left(cell.page(), scroll) + RULE_RIGHT[row] - 47,
-            RULE_TOP[row] + 13,
-        ),
+        corner: Point::new(RULE_RIGHT[row] - 47, RULE_TOP[row] + 13),
         module: 7,
         padding: 4,
     }
@@ -296,20 +280,18 @@ fn icon_tile(cell: Cell, scroll: i32) -> Tile {
 fn draw_cell<D: CoverageTarget<Color = Color>>(
     cell: Cell,
     peripherals: &PeripheralState,
-    scroll: i32,
     font: &FontdueRenderer<'static, Color>,
     target: &mut D,
 ) -> Result<(), D::Error> {
-    let bounds = cell.bounds(scroll);
-    if !target.visible(&bounds) {
+    if !target.visible(&cell.bounds()) {
         return Ok(());
     }
     let i = cell.index();
     let row = i % 4;
-    let x = page_left(cell.page(), scroll) + RULE_LEFT[row];
+    let x = RULE_LEFT[row];
     let top = RULE_TOP[row];
     let content = content(cell, peripherals);
-    icon_tile(cell, scroll).draw(content.glyph, content.icon, 5, target)?;
+    icon_tile(cell).draw(content.glyph, content.icon, 5, target)?;
     let mut index = String::<2>::new();
     _ = write!(index, "{:02}", i + 1);
     let style = index_style(font);
@@ -339,28 +321,22 @@ fn draw_cell<D: CoverageTarget<Color = Color>>(
 }
 
 /// The rules. Each spans the wider of the rows it lies between (owner, 2026-10-03).
-fn draw_rules<D: CoverageTarget<Color = Color>>(
-    scroll: i32,
-    target: &mut D,
-) -> Result<(), D::Error> {
-    for page in 0..=1 {
-        let shift = page_left(page, scroll);
-        for (rule, top) in RULE_TOP.into_iter().enumerate() {
-            let (above, below) = (rule.saturating_sub(1), rule.min(3));
-            let start = shift + RULE_LEFT[above].min(RULE_LEFT[below]);
-            let end = shift + RULE_RIGHT[above].max(RULE_RIGHT[below]);
-            target.fill_solid(
-                &Rectangle::new(Point::new(start, top), Size::new((end - start) as u32, 1)),
-                chrome::shade(chrome::GRAY, 145),
-            )?;
-        }
+fn draw_rules<D: CoverageTarget<Color = Color>>(target: &mut D) -> Result<(), D::Error> {
+    for (rule, top) in RULE_TOP.into_iter().enumerate() {
+        let (above, below) = (rule.saturating_sub(1), rule.min(3));
+        let start = RULE_LEFT[above].min(RULE_LEFT[below]);
+        let end = RULE_RIGHT[above].max(RULE_RIGHT[below]);
+        target.fill_solid(
+            &Rectangle::new(Point::new(start, top), Size::new((end - start) as u32, 1)),
+            chrome::shade(chrome::GRAY, 145),
+        )?;
     }
     Ok(())
 }
 
 pub fn draw<D: CoverageTarget<Color = Color>>(
     peripherals: &PeripheralState,
-    scroll: i32,
+    page: usize,
     font: &FontdueRenderer<'static, Color>,
     target: &mut D,
 ) -> Result<(), D::Error> {
@@ -371,14 +347,13 @@ pub fn draw<D: CoverageTarget<Color = Color>>(
             Point::zero(),
             Rectangle::new(Point::new(0, 83), Size::new(466, 288)),
         );
-        draw_rules(scroll, rows)?;
-        for cell in Cell::ALL {
-            draw_cell(cell, peripherals, scroll, font, rows)?;
+        draw_rules(rows)?;
+        for cell in cells(page) {
+            draw_cell(cell, peripherals, font, rows)?;
         }
     }
     let field = &mut OnBackground::new(&mut *target, chrome::BLACK);
     title_style(font).draw_on_baseline(TITLE, title_pen(font), field)?;
-    let page = ((scroll + PAGE_WIDTH / 2) / PAGE_WIDTH).clamp(0, 1);
     let subtitle = if page == 0 {
         "DISPLAY / 01"
     } else {
@@ -407,12 +382,6 @@ pub fn draw<D: CoverageTarget<Color = Color>>(
     hint_style(font).draw_on_baseline(HINT, hint_pen(font), field)
 }
 
-/// What a cell covers, for damage: its inside, which holds everything it draws.
-#[must_use]
-pub fn cell_damage(cell: Cell, scroll: i32) -> Rectangle {
-    cell.bounds(scroll)
-}
-
 /// Whether a cell's contents differ between two readings.
 #[must_use]
 pub fn cell_changed(cell: Cell, before: &PeripheralState, after: &PeripheralState) -> bool {
@@ -422,14 +391,6 @@ pub fn cell_changed(cell: Cell, before: &PeripheralState, after: &PeripheralStat
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn one_complete_page_is_active_at_each_end() {
-        assert!(in_view(0, 0));
-        assert!(!in_view(1, 0));
-        assert!(!in_view(0, MAX_SCROLL));
-        assert!(in_view(1, MAX_SCROLL));
-    }
 
     #[test]
     fn each_page_has_four_rows() {
@@ -445,11 +406,8 @@ mod tests {
         assert_eq!(cell_at(Point::new(150, 190), 0), Some(Cell::Brightness));
         assert_eq!(cell_at(Point::new(300, 260), 0), Some(Cell::Timeout));
         assert_eq!(cell_at(Point::new(300, 330), 0), Some(Cell::AlwaysOn));
-        assert_eq!(
-            cell_at(Point::new(300, 115), MAX_SCROLL),
-            Some(Cell::Compass)
-        );
-        assert_eq!(cell_at(Point::new(300, 260), MAX_SCROLL), Some(Cell::Name));
+        assert_eq!(cell_at(Point::new(300, 115), 1), Some(Cell::Compass));
+        assert_eq!(cell_at(Point::new(300, 260), 1), Some(Cell::Name));
         assert_eq!(cell_at(Point::new(420, 100), 0), None);
         assert_eq!(cell_at(Point::new(150, 30), 0), None);
     }

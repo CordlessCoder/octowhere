@@ -6,8 +6,7 @@ use super::{
     surface::{Crossing, Surface},
 };
 use crate::ui::{
-    clock_screen, compass_screen,
-    panel::{self, Cell},
+    clock_screen, compass_screen, panel,
     screens::{PeripheralState, Screen},
     second::Page,
 };
@@ -119,10 +118,9 @@ impl Stage {
             self.changed.make_full();
             return;
         }
-        for cell in Cell::ALL {
-            if cell.page() == after.1 as i32 && panel::cell_changed(cell, &before.0, &after.0) {
-                let scroll = after.1 as i32 * panel::PAGE_WIDTH;
-                self.changed.add(panel::cell_damage(cell, scroll));
+        for cell in panel::cells(after.1) {
+            if panel::cell_changed(cell, &before.0, &after.0) {
+                self.changed.add(cell.bounds());
             }
         }
     }

@@ -243,7 +243,7 @@ fn open_cell(driver: &mut Driver, cell: panel::Cell) {
     driver.wait(600_000);
     driver.swipe(Point::new(380, 250), Point::new(80, 250), 300_000);
     driver.settle();
-    let middle = cell.bounds(driver.stage.panel_scroll()).center();
+    let middle = cell.bounds().center();
     tap(driver, middle.x, middle.y);
 }
 

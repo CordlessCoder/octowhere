@@ -266,7 +266,7 @@ fn every_other_screen_goes_to_rest_its_own_way() {
     let still: Open = |_| {};
     let page: Open = |driver| {
         open_settings(driver);
-        driver.tap(Cell::Brightness.bounds(0).center());
+        driver.tap(Cell::Brightness.bounds().center());
         driver.settle();
     };
     let steps = |count: u32| Micros::from(count) * STEP;
@@ -549,13 +549,13 @@ fn slabs_change_the_pages_of_the_settings_and_of_the_drawer() {
     driver.touch(Some(Point::new(300, 250)));
     driver.touch(Some(Point::new(250, 250)));
     assert_eq!(pixel(&driver, 380, 200), wipe::SETTINGS);
-    assert_eq!(driver.stage.panel_scroll(), 0);
+    assert_eq!(driver.stage.panel_page(), 0);
     driver.lift();
     driver.settle();
-    assert!(driver.stage.panel_scroll() > 0);
+    assert!(driver.stage.panel_page() > 0);
     driver.swipe(left, right, 200_000);
     driver.settle();
-    assert_eq!(driver.stage.panel_scroll(), 0);
+    assert_eq!(driver.stage.panel_page(), 0);
     driver.swipe(Point::new(233, 420), Point::new(233, 80), 200_000);
     driver.settle();
 
@@ -575,7 +575,7 @@ fn a_row_opens_its_screen_and_flickers_on_the_way_back() {
     let mut driver = settled_on(Screen::Clock);
     check_damage(&mut driver);
     open_settings(&mut driver);
-    let row = Cell::Brightness.bounds(0);
+    let row = Cell::Brightness.bounds();
     let corner = row.top_left + Point::new(20, 60);
     driver.tap(row.center());
     assert!(driver.stage.page().is_some(), "the screen is in place");
@@ -641,7 +641,7 @@ fn a_pairing_opens_its_screens_and_lands_its_code() {
         assert_eq!(pixel(driver, 20, y), wipe::SETTINGS, "({x}, {y})");
         driver.settle();
     };
-    driver.tap(Cell::Group.bounds(466).center());
+    driver.tap(Cell::Group.bounds().center());
     driver.settle();
     open(&mut driver, 307, 353);
     // BACK shows what it leads to at once.
@@ -671,7 +671,7 @@ fn a_pairing_opens_its_screens_and_lands_its_code() {
 fn a_touch_ends_an_opening_and_counts() {
     let mut driver = settled_on(Screen::Clock);
     open_settings(&mut driver);
-    driver.tap(Cell::Brightness.bounds(0).center());
+    driver.tap(Cell::Brightness.bounds().center());
     let level = driver.stage.peripherals().brightness;
     let update = driver.touch(Some(Point::new(120, 120)));
     assert_eq!(update.brightness, None);
@@ -795,7 +795,7 @@ fn a_group_screen_shows_as_soon_as_what_lay_over_it_closes() {
         open_settings(&mut driver);
         driver.swipe(Point::new(380, 250), Point::new(80, 250), 250_000);
         driver.settle();
-        driver.tap(Cell::Group.bounds(466).center());
+        driver.tap(Cell::Group.bounds().center());
         driver.settle();
         let picture = |driver: &Driver| {
             let mut fb = FB::boxed();

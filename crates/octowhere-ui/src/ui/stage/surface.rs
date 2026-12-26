@@ -181,12 +181,7 @@ impl Stage {
                 &self.renderer,
                 target,
             ),
-            Surface::Panel(page) => panel::draw(
-                &self.peripherals,
-                page as i32 * panel::PAGE_WIDTH,
-                &self.renderer,
-                target,
-            ),
+            Surface::Panel(page) => panel::draw(&self.peripherals, page, &self.renderer, target),
             Surface::Page => match &self.page {
                 Some((Page::Group(_), _)) => self
                     .group_list

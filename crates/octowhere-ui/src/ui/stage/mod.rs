@@ -34,7 +34,6 @@ use super::{
     help::Help,
     identity, members,
     pager::Pager,
-    panel,
     power_off::{self, PowerOff},
     rest::{self, Fade, Rest},
     scatter,
@@ -395,7 +394,7 @@ impl Stage {
             clock_accents: clock_screen::Accents::FULL,
             sheet: Sheet::above(),
             route: None,
-            grid: Pager::row(0, 2, panel::PAGE_WIDTH),
+            grid: Pager::row(0, 2, board::LCD_WIDTH as i32),
             page: None,
             opened_row: None,
             code_landed: None,
@@ -700,10 +699,10 @@ impl Stage {
         self.sheet.offset()
     }
 
-    /// How far across the panel's pages the one that shows is: 0 for the first.
+    /// Which of the panel's two pages shows, or is being left.
     #[must_use]
-    pub fn panel_scroll(&self) -> i32 {
-        self.grid.page() as i32 * panel::PAGE_WIDTH
+    pub fn panel_page(&self) -> usize {
+        self.grid.page()
     }
 
     /// The screen the panel opened, if one shows.

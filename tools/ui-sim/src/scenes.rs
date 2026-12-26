@@ -607,7 +607,7 @@ fn slow_tap(driver: &mut Driver, x: i32, y: i32) {
 
 /// Taps a row of the settings panel, turning to its page first.
 fn tap_row(driver: &mut Driver, cell: Cell) {
-    if !octowhere_ui::ui::panel::in_view(cell.page(), driver.stage.panel_scroll()) {
+    if cell.page() != driver.stage.panel_page() {
         let (from, to) = if cell.page() == 1 {
             (380, 80)
         } else {
@@ -617,7 +617,7 @@ fn tap_row(driver: &mut Driver, cell: Cell) {
         driver.settle();
         driver.wait(ms(1_200));
     }
-    let middle = cell.bounds(driver.stage.panel_scroll()).center();
+    let middle = cell.bounds().center();
     slow_tap(driver, middle.x, middle.y);
 }
 

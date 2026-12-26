@@ -228,13 +228,9 @@ impl Stage {
     }
 
     pub(super) fn tap_panel(&mut self, point: Point, now: Micros, effects: &mut Effects) {
-        let scroll = self.panel_scroll();
-        let Some(cell) = panel::cell_at(point, scroll) else {
+        let Some(cell) = panel::cell_at(point, self.grid.page()) else {
             return;
         };
-        if !panel::in_view(cell.page(), scroll) {
-            return;
-        }
         let page = match cell {
             Cell::Zone => Page::Picker(Picker::new(&self.peripherals)),
             Cell::Brightness => {
@@ -255,7 +251,7 @@ impl Stage {
                 return;
             }
         };
-        self.open_page(page, From::Row(cell.bounds(scroll)), now);
+        self.open_page(page, From::Row(cell.bounds()), now);
     }
 
     /// Starts the compass's calibration again, and closes the panel to the compass, which shows it.
