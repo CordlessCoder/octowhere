@@ -19,7 +19,7 @@ use super::{
     picker::Picker,
     rest::{AlwaysOn, Timeout},
     reveal::{Reveal, draw_revealed},
-    screens::{PeripheralState, Radio},
+    screens::{Battery, PeripheralState, Radio},
     startup::Replay,
     text::{self, style},
 };
@@ -637,27 +637,17 @@ impl Device {
                 }
             }
             GestureEvent::Tap(point) if in_top_cap(point) => return Next::Panel,
-            GestureEvent::Tap(point)
-                if (LIST_TOP..=LIST_BOTTOM).contains(&point.y)
-                    && self.clear_box().contains(point) =>
-            {
-                return Next::Open(alloc::boxed::Box::new(Page::Clear(Clear::default())));
-            }
-            GestureEvent::Tap(point)
-                if (LIST_TOP..=LIST_BOTTOM).contains(&point.y)
-                    && self.replay_box().contains(point) =>
-            {
-                return Next::Open(alloc::boxed::Box::new(Page::Replay(
-                    ReplayChooser::default(),
-                )));
-            }
-            GestureEvent::Tap(point)
-                if (LIST_TOP..=LIST_BOTTOM).contains(&point.y)
-                    && self.sound_box().contains(point) =>
-            {
-                return Next::Open(alloc::boxed::Box::new(Page::Sound(SoundChooser::new(
-                    peripherals.volume,
-                ))));
+            GestureEvent::Tap(point) if (LIST_TOP..=LIST_BOTTOM).contains(&point.y) => {
+                let page = if self.sound_box().contains(point) {
+                    Page::Sound(SoundChooser::new(peripherals.volume))
+                } else if self.replay_box().contains(point) {
+                    Page::Replay(ReplayChooser::default())
+                } else if self.clear_box().contains(point) {
+                    Page::Clear(Clear::default())
+                } else {
+                    return Next::Stay;
+                };
+                return Next::Open(alloc::boxed::Box::new(page));
             }
             _ => {}
         }
@@ -681,28 +671,16 @@ impl Device {
             None => text(format_args!("--")),
         };
         let power = match peripherals.battery {
-            Some(battery) => match (battery.usb, battery.charging) {
-                (true, true) => text(format_args!(
-                    "CHG  {}.{:02} V",
-                    battery.millivolts / 1000,
-                    battery.millivolts % 1000 / 10
-                )),
-                (true, false) => text(format_args!(
-                    "USB  {}.{:02} V",
-                    battery.millivolts / 1000,
-                    battery.millivolts % 1000 / 10
-                )),
-                (false, true) => text(format_args!(
-                    "CHG  {}.{:02} V",
-                    battery.millivolts / 1000,
-                    battery.millivolts % 1000 / 10
-                )),
-                (false, false) => text(format_args!(
-                    "BAT  {}.{:02} V",
-                    battery.millivolts / 1000,
-                    battery.millivolts % 1000 / 10
-                )),
-            },
+            Some(battery) => text(format_args!(
+                "{}  {}.{:02} V",
+                match battery {
+                    Battery { charging: true, .. } => "CHG",
+                    Battery { usb: true, .. } => "USB",
+                    _ => "BAT",
+                },
+                battery.millivolts / 1000,
+                battery.millivolts % 1000 / 10
+            )),
             None => text(format_args!("--")),
         };
         let gnss = &peripherals.gnss;
