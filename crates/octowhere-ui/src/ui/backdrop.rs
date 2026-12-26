@@ -14,6 +14,8 @@ use embedded_graphics::{
 use octowhere_motion::trig;
 
 use super::{
+    group::layout::Shape,
+    members,
     scatter::{self, Changes, Field, Law, Look, Scatter, Tones},
     stroke,
 };
@@ -32,6 +34,86 @@ pub enum Pattern {
     Rings,
     /// Slanted bars in dim `ORANGE`: what gives something up, by a slide or a second press.
     Hazard,
+}
+
+/// What a list draws under its items.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Backdrop {
+    /// A pattern beside the screen's middle, which keeps off it by itself.
+    Beside(Pattern),
+    /// A pattern clear of every text's ink, for a screen that fills the glass.
+    Behind(Pattern),
+    /// The halftone's chevrons breathing at a level, clear of every text's ink.
+    Chevrons(u8),
+    /// The member face's grid, turned this many degrees anticlockwise so that it keeps to
+    /// true north.
+    Grid(u16),
+    /// Nothing: the items lie over whatever was drawn before them.
+    None,
+}
+
+impl Default for Backdrop {
+    /// The group's, since most lists are its screens.
+    fn default() -> Self {
+        Self::Beside(Pattern::Links)
+    }
+}
+
+/// How far a backdrop keeps from the box of what it avoids.
+pub const GAP: i32 = 2;
+
+impl Backdrop {
+    /// Whether it keeps clear of `shape`.
+    pub(super) fn avoids(self, shape: &Shape) -> bool {
+        matches!(self, Self::Behind(_) | Self::Chevrons(_)) && matches!(shape, Shape::Text(_))
+    }
+
+    /// How far past the box of what it avoids it shows again once that is gone. The halftones work
+    /// out their own damage.
+    pub(super) fn uncovers(self) -> i32 {
+        match self {
+            Self::Behind(_) => GAP,
+            _ => 0,
+        }
+    }
+
+    /// Draws it on black, clear of the boxes in `clear`.
+    pub(super) fn draw<D: CoverageTarget<Color = Color>>(
+        self,
+        clear: &[Rectangle],
+        target: &mut D,
+    ) -> Result<(), D::Error> {
+        match self {
+            Self::Beside(pattern) => draw(pattern, target),
+            Self::Behind(pattern) => {
+                draw(pattern, target)?;
+                clear
+                    .iter()
+                    .try_for_each(|clear| target.fill_solid(clear, chrome::BLACK))
+            }
+            Self::Chevrons(breath) => draw_chevrons(breath, clear, target),
+            Self::Grid(turn) => members::draw_grid(turn, target),
+            Self::None => Ok(()),
+        }
+    }
+
+    /// Marks what differs between two backdrops, each with the boxes it keeps clear of, but for
+    /// what a pattern [uncovers](Self::uncovers).
+    pub(super) fn damage(
+        (was, old): (Self, &[Rectangle]),
+        (is, new): (Self, &[Rectangle]),
+        damage: &mut chrome::Dirty,
+    ) {
+        match (was, is) {
+            (Self::Chevrons(was), Self::Chevrons(is)) => {
+                if (was, old) != (is, new) {
+                    chevron_damage((was, old), (is, new), damage);
+                }
+            }
+            _ if was == is => {}
+            _ => damage.make_full(),
+        }
+    }
 }
 
 /// What the screens' own rows and boxes take. [`Pattern::Barcode`], [`Pattern::Links`] and

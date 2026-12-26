@@ -14,7 +14,7 @@ use embedded_graphics::{prelude::Point, primitives::Rectangle};
 
 use self::{
     keyboard::{Keyboard, Outcome},
-    layout::{Backdrop, Face, List, Text, Vertical, format, line, rect},
+    layout::{Face, List, Text, Vertical, format, line, rect},
     view::{
         Answer, At, Done, End, MemberView, MeshView, PairingView, Phase, Position, Reason,
         RecoveryPhase, RecoveryView, Refused, RemovalStage, RemovalView, Request, Role, Thread,
@@ -22,7 +22,7 @@ use self::{
     },
 };
 use super::{
-    backdrop::Pattern,
+    backdrop::{Backdrop, Pattern},
     drawer::{
         parts::{self, FOOTER, TOP_HIT},
         removals::{self, Show},

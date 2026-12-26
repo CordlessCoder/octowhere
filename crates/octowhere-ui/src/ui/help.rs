@@ -5,6 +5,7 @@
 use embedded_graphics::primitives::Rectangle;
 
 use super::{
+    backdrop::Backdrop,
     drawer::{
         self,
         parts::{self, PAIR},
@@ -12,7 +13,7 @@ use super::{
     },
     gesture::{GestureEvent, Micros},
     group::{
-        layout::{Align, Backdrop, Face, Line, List, format, line, rect, upper},
+        layout::{Align, Face, Line, List, format, line, rect, upper},
         view::{
             At, Carriage, GroupView, MemberView, MeshView, MessageKind, MessageView, MessagesView,
             Position,

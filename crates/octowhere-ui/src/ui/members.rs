@@ -18,14 +18,14 @@ use octowhere_mesh::packet::MAX_DELTA;
 use octowhere_motion::trig;
 
 use super::{
+    backdrop::Backdrop,
     clock::ClockState,
     compass::CompassView,
     drawer::{age, age_due, aged, parts},
     gesture::Micros,
     group::{
         layout::{
-            Align, Arc, Backdrop, Face, Line, List, Shape, Text, Turned, Vertical, format, line,
-            rect, upper,
+            Align, Arc, Face, Line, List, Shape, Text, Turned, Vertical, format, line, rect, upper,
         },
         view::{At, GroupView, IDS, MemberView, Name, Position},
     },

@@ -15,10 +15,10 @@ use heapless::{String, Vec};
 use octowhere_motion::trig;
 
 use super::super::{
-    backdrop::{self, Pattern},
+    backdrop::{self, Backdrop},
     gesture::Micros,
     icon::Glyph,
-    members, stroke,
+    stroke,
     text::{self, style},
 };
 use crate::chrome::{
@@ -217,38 +217,6 @@ pub struct Arc {
     pub color: Color,
 }
 
-/// What a list draws under its items.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Backdrop {
-    /// A pattern beside the screen's middle, which keeps off it by itself.
-    Beside(Pattern),
-    /// A pattern clear of every text's ink by 2 px, for a screen that fills the glass.
-    Behind(Pattern),
-    /// The halftone's chevrons breathing at a level, clear of every text's ink by 2 px.
-    Chevrons(u8),
-    /// The member face's grid, turned this many degrees anticlockwise so that it keeps to
-    /// true north.
-    Grid(u16),
-    /// Nothing: the items lie over whatever was drawn before them.
-    None,
-}
-
-impl Default for Backdrop {
-    /// The group's, since most lists are its screens.
-    fn default() -> Self {
-        Self::Beside(Pattern::Links)
-    }
-}
-
-impl Backdrop {
-    /// Whether it keeps clear of `shape`.
-    fn avoids(self, shape: &Shape) -> bool {
-        matches!(self, Self::Behind(_) | Self::Chevrons(_)) && matches!(shape, Shape::Text(_))
-    }
-}
-
-/// How far a backdrop keeps from what it avoids.
-const INK_CLEAR: u32 = 2;
 /// The most boxes a backdrop keeps clear of.
 const CLEARS: usize = 48;
 
@@ -327,7 +295,7 @@ fn clears(marks: &[Mark]) -> Vec<Rectangle, CLEARS> {
     marks
         .iter()
         .filter(|mark| mark.avoided())
-        .map(|mark| mark.area().offset(INK_CLEAR as i32))
+        .map(|mark| mark.area().offset(backdrop::GAP))
         .take(CLEARS)
         .collect()
 }
@@ -479,20 +447,7 @@ impl List {
         target: &mut D,
     ) -> Result<(), D::Error> {
         debug_assert_eq!(self.items.len(), self.marks.len());
-        match self.backdrop {
-            Backdrop::Beside(pattern) => backdrop::draw(pattern, target)?,
-            Backdrop::Behind(pattern) => {
-                backdrop::draw(pattern, target)?;
-                for clear in self.clears() {
-                    target.fill_solid(&clear, chrome::BLACK)?;
-                }
-            }
-            Backdrop::Chevrons(breath) => {
-                backdrop::draw_chevrons(breath, &self.clears(), target)?;
-            }
-            Backdrop::Grid(turn) => members::draw_grid(turn, target)?,
-            Backdrop::None => {}
-        }
+        self.backdrop.draw(&self.clears(), target)?;
         for (item, mark) in self.items.iter().zip(&self.marks) {
             if !target.visible(&mark.area()) {
                 continue;
@@ -557,12 +512,7 @@ impl List {
         self.marks.clear();
         let backdrop = self.backdrop;
         let shown = core::mem::replace(&mut self.shown, backdrop);
-        // The pattern behind shows again where a text leaves it, past the text's own box.
-        let gap = if matches!(backdrop, Backdrop::Behind(_)) {
-            INK_CLEAR as i32
-        } else {
-            0
-        };
+        let gap = backdrop.uncovers();
         let mut add = |mark: Mark| {
             damage.add(mark.area().offset(if mark.avoided() { gap } else { 0 }));
         };
@@ -594,17 +544,8 @@ impl List {
     /// text is laid out.
     #[inline(never)]
     fn damage_backdrop(&self, shown: Backdrop, damage: &mut Dirty) {
-        match (shown, self.backdrop) {
-            (Backdrop::Chevrons(was), Backdrop::Chevrons(is)) => {
-                let (old, new) = (clears(&self.before), clears(&self.marks));
-                let (before, after) = ((was, &old[..]), (is, &new[..]));
-                if before != after {
-                    backdrop::chevron_damage(before, after, damage);
-                }
-            }
-            (was, is) if was == is => {}
-            _ => damage.make_full(),
-        }
+        let (before, after) = (clears(&self.before), clears(&self.marks));
+        Backdrop::damage((shown, &before), (self.backdrop, &after), damage);
     }
 }
 
@@ -746,6 +687,7 @@ pub const fn rect(x0: i32, y0: i32, x1: i32, y1: i32) -> Rectangle {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ui::backdrop::Pattern;
 
     use embedded_graphics::prelude::PointsIter as _;
 

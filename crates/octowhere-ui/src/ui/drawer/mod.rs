@@ -24,12 +24,12 @@ use self::{
     scroll::{Row, Scroll},
 };
 use super::{
-    backdrop::Pattern,
+    backdrop::{Backdrop, Pattern},
     events::{self, Event, Events, Id, Kind},
     gesture::{Drag, GestureEvent, Micros},
     group::{
         keyboard::{Keyboard, Outcome},
-        layout::{Arc, Backdrop, Face, List, format, rect},
+        layout::{Arc, Face, List, format, rect},
         view::{MeshView, MessagesView, RemovalStage, RemovalView, Text, Thread},
     },
     motion::wipe::Slab,

@@ -6,12 +6,13 @@ use embedded_graphics::{prelude::Point, primitives::Rectangle};
 use super::{Stage, Update, cut::From, lists::Lists, resting::Prior, routing::Route};
 use crate::chrome::{self, Color};
 use crate::ui::{
+    backdrop::Backdrop,
     drawer::{self, Child, Drawer},
     events,
     gesture::{GestureEvent, Micros},
     group::{
         Flow,
-        layout::{Backdrop, Face, List, rect},
+        layout::{Face, List, rect},
         view::{GroupView, Name, Request},
     },
     members::{self, Caller, NoHeading, Tap},
