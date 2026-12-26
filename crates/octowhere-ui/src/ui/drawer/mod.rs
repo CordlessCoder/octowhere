@@ -7,6 +7,7 @@ pub mod messages;
 pub mod parts;
 pub mod removals;
 mod rows;
+mod scroll;
 
 pub use messages::{Coverage, Mail};
 pub use rows::{TOAST, TOAST_COMPACT, age, age_due, aged, toast, toast_color};
@@ -20,10 +21,11 @@ use heapless::Vec;
 use self::{
     parts::{FOOTER, PAIR, TOP_HIT},
     removals::Act,
+    scroll::Row,
 };
 use super::{
     backdrop::Pattern,
-    events::{self, Events, Id, Kind},
+    events::{self, Event, Events, Id, Kind},
     gesture::{Drag, GestureEvent, Micros},
     group::{
         keyboard::{Keyboard, Outcome},
@@ -41,10 +43,9 @@ use crate::{
 };
 
 const WIDTH: i32 = board::LCD_WIDTH as i32;
-/// Where the roots' lists show their rows, and how far under its top the first row starts.
+/// Where the drawer's lists show their rows, but a conversation's whose member has gone.
 const VIEWPORT: Rectangle = rect(0, 122, WIDTH, 409);
 const VIEWPORT_HEIGHT: i32 = 287;
-const FIRST: i32 = 4;
 /// The management page's two choices.
 const MARK_ALL_READ: Rectangle = rect(82, 135, 384, 229);
 const CLEAR_READ: Rectangle = rect(82, 255, 384, 349);
@@ -246,24 +247,9 @@ impl Context<'_> {
     }
 }
 
-/// An event's row in the Events list: its id, its top from the list's, and its height.
-type Rows = Vec<(Id, i32, i32), { events::CAPACITY }>;
-
-fn rows(events: &Events) -> Rows {
-    let mut top = FIRST;
-    events
-        .ordered()
-        .map(|event| {
-            let height = rows::height(&event);
-            let row = (event.id, top, height);
-            top += height;
-            row
-        })
-        .collect()
-}
-
-fn content_height(rows: &Rows) -> i32 {
-    rows.last().map_or(0, |&(_, top, height)| top + height)
+/// The events in their rows.
+fn event_rows(events: &Events) -> impl Iterator<Item = Row<Event>> {
+    scroll::rows(events.ordered(), rows::height)
 }
 
 impl Default for Drawer {
@@ -425,18 +411,23 @@ impl Drawer {
                     Root::Events => {
                         if parts::pressed(FOOTER, point) {
                             self.child = Some(Child::Manage);
-                        } else if let Some(id) = self.row_at(point, events) {
-                            events.read(id);
-                            self.open(&Self::at_event(id, events));
+                        } else if let Some(event) =
+                            scroll::at(event_rows(events), VIEWPORT, self.scroll[0].offset, point)
+                        {
+                            events.read(event.id);
+                            self.open(&Self::at_event(event.id, events));
                         }
                     }
                     Root::Messages => {
                         if parts::pressed(FOOTER, point) && mail.writable(Thread::Group) {
                             self.open_child(Child::Recipients);
-                        } else if let Some(thread) =
-                            messages::inbox_row_at(point, self.scroll[1].offset, mail)
-                        {
-                            self.open_child(Child::Thread(thread));
+                        } else if let Some(row) = scroll::at(
+                            messages::inbox_rows(mail),
+                            VIEWPORT,
+                            self.scroll[1].offset,
+                            point,
+                        ) {
+                            self.open_child(Child::Thread(row.thread));
                         }
                     }
                 }
@@ -450,9 +441,9 @@ impl Drawer {
         let root = self.roots.page();
         if let Grab::Scroll(from) = self.grab {
             let content = if root == 0 {
-                content_height(&rows(events))
+                scroll::height(event_rows(events))
             } else {
-                messages::inbox_height(&messages::conversations(mail))
+                scroll::height(messages::inbox_rows(mail))
             };
             let max = (content - VIEWPORT_HEIGHT).max(0);
             self.scroll[root].offset = (from - drag.offset().y).clamp(0, max);
@@ -515,40 +506,25 @@ impl Drawer {
 
     /// Goes back from writing to `to`: to its conversation, or to the root without one.
     fn leave_writing(&mut self, to: Thread, mail: &Mail) {
-        if messages::thread_height(to, mail) > 0 {
+        if messages::thread_rows(to, mail).next().is_some() {
             self.open_child(Child::Thread(to));
         } else {
             self.child = None;
         }
     }
 
-    /// The event whose row `point` falls on, in the Events root.
-    fn row_at(&self, point: Point, events: &Events) -> Option<Id> {
-        if !VIEWPORT.contains(point) {
-            return None;
-        }
-        let y = point.y - VIEWPORT.top_left.y + self.scroll[0].offset;
-        rows(events)
-            .iter()
-            .find(|&&(_, top, height)| (top..top + height).contains(&y))
-            .map(|&(id, ..)| id)
-    }
-
     /// Where the row that `child` opened from shows whole in its root's list, if it does.
     #[must_use]
     pub fn row_of(&self, child: Child, events: &Events, mail: &Mail) -> Option<Rectangle> {
-        let (top, height) =
-            match (child, self.root()) {
-                (Child::Event(id), Root::Events) => rows(events)
-                    .iter()
-                    .find(|&&(row, ..)| row == id)
-                    .map(|&(_, top, height)| (top - self.scroll[0].offset, height))?,
-                (Child::Thread(thread), Root::Messages) => {
-                    let (top, height) = messages::inbox_row_of(thread, mail)?;
-                    (top - self.scroll[1].offset, height)
-                }
-                _ => return None,
-            };
+        let (top, height) = match (child, self.root()) {
+            (Child::Event(id), Root::Events) => event_rows(events)
+                .find(|(event, ..)| event.id == id)
+                .map(|(_, top, height)| (top - self.scroll[0].offset, height)),
+            (Child::Thread(thread), Root::Messages) => messages::inbox_rows(mail)
+                .find(|(row, ..)| row.thread == thread)
+                .map(|(_, top, height)| (top - self.scroll[1].offset, height)),
+            _ => None,
+        }?;
         let row = Rectangle::new(
             VIEWPORT.top_left + Point::new(0, top),
             Size::new(VIEWPORT.size.width, height as u32),
@@ -569,11 +545,13 @@ impl Drawer {
         }
         let content = match child {
             Child::Thread(thread) => Some((
-                messages::thread_height(thread, mail),
+                scroll::height(messages::thread_rows(thread, mail)),
                 messages::viewport(thread, mail).size.height as i32,
             )),
-            Child::Recipients => Some((messages::picker_height(mail), VIEWPORT_HEIGHT)),
-            Child::Phrases(_) => Some((messages::phrases_height(), VIEWPORT_HEIGHT)),
+            Child::Recipients => {
+                Some((scroll::height(messages::picker_rows(mail)), VIEWPORT_HEIGHT))
+            }
+            Child::Phrases(_) => Some((scroll::height(messages::phrase_rows()), VIEWPORT_HEIGHT)),
             Child::Review => self
                 .reviewing
                 .map(|text| (messages::review_scroll(text.as_str(), mail), 0)),
@@ -698,15 +676,22 @@ impl Drawer {
             Child::Phrases(to) => {
                 if parts::pressed(FOOTER, point) {
                     self.leave_writing(to, mail);
-                } else if let Some(phrase) = messages::phrase_at(point, self.child_scroll) {
-                    self.begin(to, phrase, mail);
+                } else if let Some(phrase) =
+                    scroll::at(messages::phrase_rows(), VIEWPORT, self.child_scroll, point)
+                {
+                    let text = phrase.and_then(|phrase| Text::new(phrase.as_bytes()));
+                    self.begin(to, text, mail);
                 }
             }
             Child::Recipients => {
                 if parts::pressed(FOOTER, point) {
                     self.child = None;
-                } else if let Some(thread) = messages::picker_row_at(point, self.child_scroll, mail)
-                {
+                } else if let Some(thread) = scroll::at(
+                    messages::picker_rows(mail),
+                    VIEWPORT,
+                    self.child_scroll,
+                    point,
+                ) {
                     self.write(thread);
                 }
             }
@@ -798,13 +783,13 @@ impl Drawer {
             if core::mem::take(&mut self.seeks_unread) {
                 self.child_scroll = messages::unread_scroll(thread, height, mail);
             }
-            let max = (messages::thread_height(thread, mail) - height).max(0);
+            let max = (scroll::height(messages::thread_rows(thread, mail)) - height).max(0);
             self.child_scroll = self.child_scroll.clamp(0, max);
             self.thread_anchor = (self.child_scroll > 0)
                 .then(|| messages::thread_anchor(thread, self.child_scroll, mail))
                 .flatten();
         }
-        let inbox = messages::inbox_height(&messages::conversations(mail));
+        let inbox = scroll::height(messages::inbox_rows(mail));
         self.scroll[1].offset = self.scroll[1]
             .offset
             .clamp(0, (inbox - VIEWPORT_HEIGHT).max(0));
@@ -831,16 +816,19 @@ impl Drawer {
             _ => {}
         }
         // The row at the top of the list keeps its place as rows above it come and go.
-        let rows = rows(events);
+        let rows: Vec<Row<Id>, { events::CAPACITY }> = event_rows(events)
+            .map(|(event, top, height)| (event.id, top, height))
+            .collect();
         let scroll = &mut self.scroll[0];
         if let Some((id, below)) = scroll.anchor
             && let Some(&(_, top, _)) = rows.iter().find(|&&(row, ..)| row == id)
         {
             scroll.offset = top - below;
         }
-        scroll.offset = scroll
-            .offset
-            .clamp(0, (content_height(&rows) - VIEWPORT_HEIGHT).max(0));
+        scroll.offset = scroll.offset.clamp(
+            0,
+            (scroll::height(rows.iter().copied()) - VIEWPORT_HEIGHT).max(0),
+        );
         scroll.anchor = rows
             .iter()
             .find(|&&(_, top, height)| top + height > scroll.offset)
@@ -1019,18 +1007,13 @@ impl Drawer {
         if events.is_empty() {
             empty(list, "NO EVENTS", "New events will appear here.");
         } else {
-            let rows = rows(events);
-            let offset = self.scroll[0].offset;
-            list.clip(Some(VIEWPORT));
-            for (event, &(_, top, height)) in events.ordered().zip(&rows) {
-                let top = VIEWPORT.top_left.y + top - offset;
-                if top < VIEWPORT.top_left.y + VIEWPORT_HEIGHT && top + height > VIEWPORT.top_left.y
-                {
-                    rows::row(list, &event, top, height, context);
-                }
-            }
-            list.clip(None);
-            parts::scroll_arc(list, content_height(&rows), VIEWPORT_HEIGHT, offset);
+            scroll::show(
+                list,
+                VIEWPORT,
+                self.scroll[0].offset,
+                event_rows(events),
+                |list, event, top, height| rows::row(list, &event, top, height, context),
+            );
         }
         parts::button(list, FOOTER, "OPTIONS", true);
     }

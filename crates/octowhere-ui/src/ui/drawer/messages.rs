@@ -6,9 +6,10 @@ use embedded_graphics::{prelude::Point, primitives::Rectangle};
 use heapless::Vec;
 
 use super::{
-    FIRST, VIEWPORT, WIDTH, empty,
+    VIEWPORT, WIDTH, empty,
     parts::{self, CENTRE, FOOTER, PAIR, TITLE_SMALLEST, TITLE_WIDTH},
     rows::{Scaled, aged},
+    scroll::{self, Row},
 };
 use crate::{
     chrome::{self, Color, FontdueRenderer},
@@ -19,7 +20,7 @@ use crate::{
             layout::{Face, Line, List, format, line, rect, upper},
             view::{
                 Carriage, GroupView, MemberView, MessageKind, MessageView, MessagesView, Name,
-                TEXT_MAX, Text, Thread,
+                TEXT_MAX, Thread,
             },
         },
         members,
@@ -310,7 +311,7 @@ fn title(list: &mut List, content: &str, font: &FontdueRenderer<'static, Color>)
 }
 
 /// The Messages root: every conversation with messages, newest first, and NEW MESSAGE.
-pub fn inbox(list: &mut List, scroll: i32, mail: &Mail, now: Micros) {
+pub fn inbox(list: &mut List, offset: i32, mail: &Mail, now: Micros) {
     parts::root_top(list, 1);
     parts::title(list, "MESSAGES", mail.font);
     let unread = mail.messages.map_or(0, MessagesView::unread);
@@ -322,36 +323,20 @@ pub fn inbox(list: &mut List, scroll: i32, mail: &Mail, now: Micros) {
     } else {
         parts::meta(list, "NO RADIO / NOTHING CAN BE SENT");
     }
-    let conversations = conversations(mail);
-    if conversations.is_empty() {
+    let mut rows = inbox_rows(mail).peekable();
+    if rows.peek().is_none() {
         empty(list, "NO MESSAGES", "Messages will appear here.");
     } else {
-        list.clip(Some(VIEWPORT));
-        for (i, conversation) in conversations.iter().enumerate() {
-            let top = VIEWPORT.top_left.y + FIRST + i as i32 * INBOX_ROW - scroll;
-            if visible(VIEWPORT, top, INBOX_ROW) {
-                inbox_row(list, conversation, top, mail, now);
-            }
-        }
-        list.clip(None);
-        parts::scroll_arc(
-            list,
-            inbox_height(&conversations),
-            VIEWPORT.size.height as i32,
-            scroll,
-        );
+        scroll::show(list, VIEWPORT, offset, rows, |list, row, top, _| {
+            inbox_row(list, &row, top, mail, now);
+        });
     }
     parts::action(list, FOOTER, "NEW MESSAGE", mail.writable(Thread::Group));
 }
 
-/// Whether a row at `top`, `height` high, shows in `viewport`.
-fn visible(viewport: Rectangle, top: i32, height: i32) -> bool {
-    top < viewport.top_left.y + viewport.size.height as i32 && top + height > viewport.top_left.y
-}
-
-#[must_use]
-pub fn inbox_height(conversations: &[Conversation]) -> i32 {
-    FIRST + conversations.len() as i32 * INBOX_ROW
+/// The inbox's conversations in their rows.
+pub fn inbox_rows(mail: &Mail) -> impl Iterator<Item = Row<Conversation>> {
+    scroll::rows(conversations(mail).into_iter(), |_| INBOX_ROW)
 }
 
 fn inbox_row(list: &mut List, conversation: &Conversation, top: i32, mail: &Mail, now: Micros) {
@@ -427,31 +412,6 @@ fn inbox_row(list: &mut List, conversation: &Conversation, top: i32, mail: &Mail
     );
 }
 
-/// A conversation's row in the inbox: its top below the viewport's, unscrolled, and its height.
-#[must_use]
-pub fn inbox_row_of(thread: Thread, mail: &Mail) -> Option<(i32, i32)> {
-    let row = conversations(mail)
-        .iter()
-        .position(|held| held.thread == thread)?;
-    Some((FIRST + INBOX_ROW * row as i32, INBOX_ROW))
-}
-
-/// The conversation whose inbox row `point` falls on.
-#[must_use]
-pub fn inbox_row_at(point: Point, scroll: i32, mail: &Mail) -> Option<Thread> {
-    if !VIEWPORT.contains(point) {
-        return None;
-    }
-    let y = point.y - VIEWPORT.top_left.y - FIRST + scroll;
-    (y >= 0)
-        .then(|| {
-            conversations(mail)
-                .get((y / INBOX_ROW) as usize)
-                .map(|held| held.thread)
-        })
-        .flatten()
-}
-
 /// A message's body, broken into lines as its row and REVIEW show it.
 fn lines(mail: &Mail, body: &str) -> Vec<core::ops::Range<usize>, { text::LINES }> {
     let style = style(
@@ -472,26 +432,14 @@ fn message_height(lines: usize) -> i32 {
     MESSAGE_ROW + below(lines)
 }
 
-/// Each message of `thread`, newest first, with its top in the list and its height.
-fn thread_rows<'m>(
+/// The messages of `thread` in their rows, newest first.
+pub fn thread_rows<'m>(
     thread: Thread,
     mail: &'m Mail,
-) -> impl Iterator<Item = (&'m MessageView, i32, i32)> {
-    let mut top = FIRST;
-    mail.newest_first(thread).map(move |message| {
-        let height = message_height(lines(mail, message.text()).len());
-        let row = (message, top, height);
-        top += height;
-        row
+) -> impl Iterator<Item = Row<&'m MessageView>> {
+    scroll::rows(mail.newest_first(thread), |message| {
+        message_height(lines(mail, message.text()).len())
     })
-}
-
-/// How tall `thread`'s list is.
-#[must_use]
-pub fn thread_height(thread: Thread, mail: &Mail) -> i32 {
-    thread_rows(thread, mail)
-        .last()
-        .map_or(0, |(_, top, height)| top + height)
 }
 
 /// What shows of an unread message: its whole row, or one line of a message too tall for the
@@ -505,10 +453,10 @@ pub enum Showing {
 /// The most of a conversation's unread rows and lines that show at once.
 pub const SHOWING: usize = 24;
 
-/// What of `thread`'s unread messages shows whole at `scroll`: each row that fits the viewport
+/// What of `thread`'s unread messages shows whole at `offset`: each row that fits the viewport
 /// and shows whole, and of each row too tall for it, each line of its body whose ink shows
 /// whole where the row's edge shrinking puts it.
-pub fn showing(thread: Thread, scroll: i32, mail: &Mail) -> Vec<Showing, SHOWING> {
+pub fn showing(thread: Thread, offset: i32, mail: &Mail) -> Vec<Showing, SHOWING> {
     let viewport = viewport(thread, mail);
     let (above, below) = (
         viewport.top_left.y,
@@ -516,8 +464,8 @@ pub fn showing(thread: Thread, scroll: i32, mail: &Mail) -> Vec<Showing, SHOWING
     );
     let mut shown = Vec::new();
     for (message, top, height) in thread_rows(thread, mail).filter(|(message, ..)| message.unread) {
-        let top = above + top - scroll;
-        if !visible(viewport, top, height) {
+        let top = above + top - offset;
+        if !scroll::visible(viewport, top, height) {
             continue;
         }
         if height <= below - above {
@@ -637,7 +585,7 @@ pub fn thread_anchor(thread: Thread, scroll: i32, mail: &Mail) -> Option<(u32, i
 /// One conversation: its messages, newest first, each with its author, age, whole body and how
 /// far it has gone, and WRITE. One whose member has gone names it in full, as it was, and says
 /// why WRITE is unavailable.
-pub fn conversation(list: &mut List, thread: Thread, scroll: i32, mail: &Mail, now: Micros) {
+pub fn conversation(list: &mut List, thread: Thread, offset: i32, mail: &Mail, now: Micros) {
     parts::back(list);
     let ended = mail.ended(thread);
     if ended {
@@ -659,22 +607,18 @@ pub fn conversation(list: &mut List, thread: Thread, scroll: i32, mail: &Mail, n
         parts::meta(list, &meta);
     }
     let viewport = viewport(thread, mail);
-    if mail.newest_first(thread).next().is_none() {
+    let mut rows = thread_rows(thread, mail).peekable();
+    if rows.peek().is_none() {
         empty(list, "NO MESSAGES", "Write the first one.");
     } else {
-        list.clip(Some(viewport));
-        for (message, top, height) in thread_rows(thread, mail) {
-            let top = viewport.top_left.y + top - scroll;
-            if visible(viewport, top, height) {
-                message_row(list, message, top, height, mail, now);
-            }
-        }
-        list.clip(None);
-        parts::scroll_arc(
+        scroll::show(
             list,
-            thread_height(thread, mail),
-            viewport.size.height as i32,
-            scroll,
+            viewport,
+            offset,
+            rows,
+            |list, message, top, height| {
+                message_row(list, message, top, height, mail, now);
+            },
         );
     }
     if ended {
@@ -751,15 +695,12 @@ fn findable(message: &MessageView, mail: &Mail) -> Option<[u8; 8]> {
 
 /// The sender the member face can show whose message `point` falls on.
 #[must_use]
-pub fn sender_at(point: Point, thread: Thread, scroll: i32, mail: &Mail) -> Option<[u8; 8]> {
-    let viewport = viewport(thread, mail);
-    if !viewport.contains(point) {
-        return None;
-    }
-    let y = point.y - viewport.top_left.y + scroll;
-    let (message, ..) =
-        thread_rows(thread, mail).find(|&(_, top, height)| (top..top + height).contains(&y))?;
-    findable(message, mail)
+pub fn sender_at(point: Point, thread: Thread, offset: i32, mail: &Mail) -> Option<[u8; 8]> {
+    let rows = thread_rows(thread, mail);
+    findable(
+        scroll::at(rows, viewport(thread, mail), offset, point)?,
+        mail,
+    )
 }
 
 fn message_row(
@@ -834,21 +775,23 @@ fn destinations(mail: &Mail) -> Vec<Thread, CONVERSATIONS> {
     list
 }
 
-#[must_use]
-pub fn picker_height(mail: &Mail) -> i32 {
-    FIRST + destinations(mail).len() as i32 * PICKER_ROW
+/// Whom SEND TO offers, in their rows.
+pub fn picker_rows(mail: &Mail) -> impl Iterator<Item = Row<Thread>> {
+    scroll::rows(destinations(mail).into_iter(), |_| PICKER_ROW)
 }
 
 /// SEND TO: the group, or one member, each by name and id, and BACK.
-pub fn picker(list: &mut List, scroll: i32, mail: &Mail) {
+pub fn picker(list: &mut List, offset: i32, mail: &Mail) {
     parts::back(list);
     parts::title(list, "SEND TO", mail.font);
     parts::meta(list, "GROUP OR ONE MEMBER");
-    list.clip(Some(VIEWPORT));
-    for (i, &thread) in destinations(mail).iter().enumerate() {
-        let top = VIEWPORT.top_left.y + FIRST + i as i32 * PICKER_ROW - scroll;
-        if visible(VIEWPORT, top, PICKER_ROW) {
-            let scaled = Scaled::new(top, PICKER_ROW);
+    scroll::show(
+        list,
+        VIEWPORT,
+        offset,
+        picker_rows(mail),
+        |list, thread, top, height| {
+            let scaled = Scaled::new(top, height);
             scaled.text(
                 list,
                 &label(thread, mail),
@@ -869,73 +812,41 @@ pub fn picker(list: &mut List, scroll: i32, mail: &Mail) {
                 scaled.rect(rect(82, top + 71, 384, top + 72)),
                 chrome::TRACK,
             );
-        }
-    }
-    list.clip(None);
-    parts::scroll_arc(
-        list,
-        picker_height(mail),
-        VIEWPORT.size.height as i32,
-        scroll,
+        },
     );
     parts::button(list, FOOTER, "BACK", true);
 }
 
-/// The destination whose row `point` falls on.
-#[must_use]
-pub fn picker_row_at(point: Point, scroll: i32, mail: &Mail) -> Option<Thread> {
-    if !VIEWPORT.contains(point) {
-        return None;
-    }
-    let y = point.y - VIEWPORT.top_left.y - FIRST + scroll;
-    (y >= 0)
-        .then(|| destinations(mail).get((y / PICKER_ROW) as usize).copied())
-        .flatten()
-}
-
-#[must_use]
-pub fn phrases_height() -> i32 {
-    FIRST + (1 + PHRASES.len() as i32) * PHRASE_ROW
+/// What WRITE offers, in its rows: a message to type, and each ready one.
+pub fn phrase_rows() -> impl Iterator<Item = Row<Option<&'static str>>> {
+    let ready = PHRASES.into_iter().map(Some);
+    scroll::rows(core::iter::once(None).chain(ready), |_| PHRASE_ROW)
 }
 
 /// WRITE: a message to type, then the ready ones, each a tap from REVIEW, and BACK.
-pub fn phrases(list: &mut List, to: Thread, scroll: i32, mail: &Mail) {
+pub fn phrases(list: &mut List, to: Thread, offset: i32, mail: &Mail) {
     parts::back(list);
     parts::title(list, "WRITE", mail.font);
     parts::meta(list, &format(format_args!("TO {}", mail.name(to))));
-    list.clip(Some(VIEWPORT));
-    let rows = core::iter::once(("TYPE A MESSAGE", Face::Heavy, 20, chrome::VIOLET)).chain(
-        PHRASES
-            .iter()
-            .map(|&phrase| (phrase, Face::Sans, 24, chrome::WHITE)),
-    );
-    for (i, (label, face, size, color)) in rows.enumerate() {
-        let top = VIEWPORT.top_left.y + FIRST + i as i32 * PHRASE_ROW - scroll;
-        if visible(VIEWPORT, top, PHRASE_ROW) {
-            let scaled = Scaled::new(top, PHRASE_ROW);
+    scroll::show(
+        list,
+        VIEWPORT,
+        offset,
+        phrase_rows(),
+        |list, phrase, top, height| {
+            let scaled = Scaled::new(top, height);
+            let (label, face, size, color) = match phrase {
+                Some(phrase) => (phrase, Face::Sans, 24, chrome::WHITE),
+                None => ("TYPE A MESSAGE", Face::Heavy, 20, chrome::VIOLET),
+            };
             scaled.text(list, label, (94, top + 17), face, size, color);
             list.fill(
                 scaled.rect(rect(82, top + 55, 384, top + 56)),
                 chrome::TRACK,
             );
-        }
-    }
-    list.clip(None);
-    parts::scroll_arc(list, phrases_height(), VIEWPORT.size.height as i32, scroll);
+        },
+    );
     parts::button(list, FOOTER, "BACK", true);
-}
-
-/// What the row `point` falls on writes: nothing yet, for a message to type, or a ready one.
-#[must_use]
-pub fn phrase_at(point: Point, scroll: i32) -> Option<Option<Text>> {
-    if !VIEWPORT.contains(point) {
-        return None;
-    }
-    let y = point.y - VIEWPORT.top_left.y - FIRST + scroll;
-    match usize::try_from(y).ok()? / PHRASE_ROW as usize {
-        0 => Some(None),
-        row => Some(Some(Text::new(PHRASES.get(row - 1)?.as_bytes())?)),
-    }
 }
 
 /// Whom the draft goes to, over the keyboard: the member's whole name and what tells it apart,
