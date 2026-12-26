@@ -174,9 +174,10 @@ until the feature set is complete, because profiling an incomplete firmware pric
   step also tracks each mark's kind and tests the glass per point, and its settled median
   rose from 1.84 to 2.28 ms; testing the glass as a column range per row and reusing the
   static lower field's work are the candidates. `b1eff0a` dropped its two small allocations a
-  call.
-  For the draw, drawing from the step's shown bitset or walking the damage's spans per grid
-  row would replace the per-point `Clip::visible`. The clear could skip undamaged rows or
+  call. Since `1b856de` the step works out the marks of the frame before again too, in place of
+  keeping them, so expect it to take up to twice as long; not measured on a board.
+  For the draw, walking the damage's spans per grid row would replace the per-point
+  `Clip::visible`. The clear could skip undamaged rows or
   run from the spans. A lean `fill_solid` for narrow rectangles (integer clamp, one row
   offset, direct stores) would help every screen. `bench/scatter` times each part
   (`scatter-bench`), and at start-up the scatter, its arithmetic and small fills alone.

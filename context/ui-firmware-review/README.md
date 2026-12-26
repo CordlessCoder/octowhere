@@ -84,6 +84,16 @@ frame figures in them are the reviewers' (list sizes on wasm32, frames from thei
   - `stage.rs` split by concern, the entry choreography in `stage/entry.rs`. The code is moved
     as it was: `Stage` keeps its fields, and the entries are still its methods (ui-runtime,
     Structure).
+- 2026-12-26, in the UI's simplification:
+  - ui-runtime, Duplication: one `parts::fit`, one `line` for fixed text, one `Lists` for a
+    screen's list and the one before it, and one `texts` that reads any list out.
+  - ui-runtime, Structure and Names: one `open_drawer`, and `Stage::own` for this device's id.
+  - ui-runtime, Magic numbers: the drawer's buttons and rows are drawn and tapped from one place.
+  - ui-faces, Duplication: the pager opens the settings and the drawer too; one `Chooser` for the
+    listed settings, which the picker shares its step and tap regions with; one `text::style`, one
+    hash, one GNSS glyph, one rule for when a charging bar appears, and one text for the POWER row.
+  - ui-faces, Names: `hint_style` and `draw_button`'s `middle` are gone, and `chrome::CENTER` and
+    `chrome::GLASS` stand in for the literals on the faces.
 
 ## Worth acting on first, besides the bugs
 

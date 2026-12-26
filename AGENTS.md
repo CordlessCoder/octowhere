@@ -72,7 +72,8 @@ initialization or peripheral mappings.
   so it also builds for the host. `src/ui/` there owns dirty tracking,
   gestures and paging, the clock and compass screens with
   the icon and cell reveal they share, the settings panel (`panel`, the grid; `sheet`, its
-  way over the faces and back; `second`, the screens it opens; `picker`, the zone picker; `text`,
+  way over the faces and back, two pages of an upright `pager`; `second`, the screens it opens;
+  `picker`, the zone picker; `text`,
   placing text by its ink), `startup`, the self-test, identity, logo card and fault screen that
   open the firmware, `scatter`, the halftone scatter of the clock, the identity, help and power off,
   `backdrop`, the pattern behind each other place's screens, `rest`, the screen timeout, the dim and the fades between levels, `shift`, the pixel
@@ -84,7 +85,8 @@ initialization or peripheral mappings.
   what happened at run time (GNSS incidents,
   messages and removals), each one entry through its life, `drawer`, the Events and Messages
   drawer an upward drag opens, its details, the conversations, drafts and their review
-  (`messages`), a removal's request, its decline and two that compete (`removals`), the
+  (`messages`), a removal's request, its decline and two that compete (`removals`), the lists
+  that scroll, drawn, measured and tapped from the iterator that places their rows (`scroll`), the
   toasts that tell of an event and the unread arc, `slide`, the deliberate slide that confirms
   leaving, removing and declining, drawn
   from lists as the group screens are and from the shared parts of the 2026-10-04 hand-off's
@@ -96,8 +98,11 @@ initialization or peripheral mappings.
   calibration's ring and power off), each picture worked out from its step
   alone, and `stage`, which holds the screen state and turns touch and readings
   into redraws and settings to store, with a module
-  each for touch routing, resting and the power key, the drawer and toasts, the faces' entries,
-  what fills the panel and the slab from one to the next (`surface`), the cuts that take the whole panel (`cut`), the start-up and the damage. `src/chrome.rs` is the font and draw-target layer, and
+  each for touch routing, resting and what the power key opens (`resting`, its `Modal`), the drawer
+  and toasts, the faces' entries, what fills the panel and the slab from one to the next
+  (`surface`), the cuts that take the whole panel (`cut`), a screen's list and the one before it,
+  by which its damage is found (`lists`), the start-up and the damage. `src/chrome.rs` is the font and draw-target
+  layer, and
   `src/framebuffer.rs` holds the pixels. The firmware re-exports its `chrome`, `framebuffer`,
   `motion` and `ui` modules. The UI keeps re-exporting the motion modules under `ui::` for
   existing screen and test paths.
