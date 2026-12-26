@@ -198,6 +198,10 @@ until the feature set is complete, because profiling an incomplete firmware pric
 - A device whose identity is lost while its group is kept, by damage to the flash, makes a new
   identity and goes on in the group, where its record does not verify. It could leave the group and
   ask to pair again.
+- ekv's `mount` passes over a page header it cannot read (`file.rs`, `if let Ok(h)`), so a flash
+  error on the newest one looks like an older database, and on the only one like none, which the
+  firmware formats: settings, identity and group go. By reading, not seen. The fork could tell a
+  flash error from a header that is not there.
 - Lay out the 512 KiB of SRAM deliberately. esp-hal's linker script gives `.data`, `.bss` and
   core 0's stack 341,760 bytes (`0x3FC88000` to `0x3FCDB700`); the stack is whatever the other
   two leave. Since 2026-09-26, 72 KiB of the heap sits in `dram2`, the RAM the ROM needs only
