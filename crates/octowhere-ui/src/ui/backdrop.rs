@@ -15,12 +15,13 @@ use octowhere_motion::trig;
 
 use super::{
     clock_screen,
+    compass_screen::{Texture, Turn},
     group::layout::Shape,
     members,
     scatter::{self, Changes, Field, Law, Look, Scatter, Tones},
     stroke,
 };
-use crate::chrome::{self, CENTER, Color, CoverageTarget, DISPLAY_SIZE, GLASS};
+use crate::chrome::{self, CENTER, Color, CoverageTarget, DISPLAY_SIZE, FontdueRenderer, GLASS};
 
 /// A pattern that stands still.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -51,6 +52,8 @@ pub enum Backdrop {
     Grid(u16),
     /// The clock's scatter at a level, clear of every [`Shape::Space`] and line of tokens.
     Scatter(u8),
+    /// The compass's field, and what turns with the heading over it.
+    Compass(Option<Texture>, Option<Turn>),
     /// Nothing: the items lie over whatever was drawn before them.
     None,
 }
@@ -88,6 +91,7 @@ impl Backdrop {
     pub(super) fn draw<D: CoverageTarget<Color = Color>>(
         self,
         clear: &[Rectangle],
+        font: &FontdueRenderer<'static, Color>,
         target: &mut D,
     ) -> Result<(), D::Error> {
         match self {
@@ -101,6 +105,10 @@ impl Backdrop {
             Self::Chevrons(breath) => draw_chevrons(breath, clear, target),
             Self::Grid(turn) => members::draw_grid(turn, target),
             Self::Scatter(level) => clock_screen::draw_scatter(level, clear, target),
+            Self::Compass(field, turn) => {
+                field.map_or(Ok(()), |field| field.draw(font, target))?;
+                turn.map_or(Ok(()), |turn| turn.draw(font, target))
+            }
             Self::None => Ok(()),
         }
     }
@@ -110,6 +118,7 @@ impl Backdrop {
     pub(super) fn damage(
         (was, old): (Self, &[Rectangle]),
         (is, new): (Self, &[Rectangle]),
+        font: &FontdueRenderer<'static, Color>,
         damage: &mut chrome::Dirty,
     ) {
         match (was, is) {
@@ -121,6 +130,11 @@ impl Backdrop {
                 clock_screen::changes().damage((was, old), (is, new), damage);
             }
             _ if was == is => {}
+            (Self::Compass(was, old), Self::Compass(is, new)) if was == is => {
+                for turn in [old, new].into_iter().flatten() {
+                    turn.mark(font, damage);
+                }
+            }
             _ => damage.make_full(),
         }
     }

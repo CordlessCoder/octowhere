@@ -21,7 +21,7 @@ use super::{
     clock::{ClockState, ZoneState},
     clock_screen,
     compass::CompassView,
-    compass_screen::{Accents, DialFootprint},
+    compass_screen::Accents,
     drawer::{self, Drawer},
     events::{self, Events},
     gesture::{GestureEvent, GestureTracker, Micros, SILENT_LIFT},
@@ -181,7 +181,6 @@ pub struct Stage {
     back: Option<Shown>,
     /// The pixels the last step changed. Boxed so the frame loop's stack never holds it.
     changed: alloc::boxed::Box<Dirty>,
-    dial_footprint: DialFootprint,
     /// When the clock page last settled into view, and what its accents re-reveal on.
     clock_settled: Option<ClockSettled>,
     clock_accents: clock_screen::Accents,
@@ -343,7 +342,6 @@ impl Stage {
             front: None,
             back: None,
             changed: alloc::boxed::Box::new(Dirty::new()),
-            dial_footprint: DialFootprint::default(),
             clock_settled: None,
             clock_accents: clock_screen::Accents::FULL,
             sheet: Sheet::above(),

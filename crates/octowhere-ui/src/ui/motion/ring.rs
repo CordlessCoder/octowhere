@@ -10,8 +10,11 @@ use embedded_graphics::{
 
 use super::STEP;
 use crate::{
-    chrome::{self, CENTER, Color, CoverageTarget, Dirty},
-    ui::{gesture::Micros, stroke},
+    chrome::{self, CENTER, Color},
+    ui::{
+        gesture::Micros,
+        group::layout::{Arc, List},
+    },
 };
 
 pub const BLOCKS: u8 = SEGMENTS.len() as u8;
@@ -75,11 +78,11 @@ pub enum Ring {
 }
 
 /// What a step of the close draws.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Close {
     Blocks,
     /// Ticks in from the dial's edge to this radius, in a colour.
-    Ticks(f32, Color),
+    Ticks(u8, Color),
 }
 
 /// How many blocks a calibration of `percent` has landed. The last lands as it completes.
@@ -98,8 +101,8 @@ pub fn close(step: u32) -> Close {
     }
 }
 
-const LONG: f32 = 172.0;
-const SHORT: f32 = 196.0;
+const LONG: u8 = 172;
+const SHORT: u8 = 196;
 
 /// Follows the calibration, to know which blocks have just landed and when it closed.
 #[derive(Clone, Copy, Debug, Default)]
@@ -155,41 +158,22 @@ impl Follow {
     }
 }
 
-/// A block as [`stroke::draw_arc`] takes it: its middle radius and its depth in quarter pixels,
-/// and its span clockwise from the right.
-fn arc((from, to, inner, outer): (i16, i16, u16, u16)) -> (u16, u8, (i16, i16)) {
-    (
-        (inner + outer) * 2,
-        ((outer - inner) * 4) as u8,
-        (from - 900, to - 900),
-    )
-}
-
-/// Draws the first `landed` blocks in `color`, but the last `fresh` of them in white.
-pub fn draw<D: CoverageTarget<Color = Color>>(landed: u8, fresh: u8, color: Color, target: &mut D) {
-    let settled = usize::from(landed.saturating_sub(fresh));
-    for (index, &segment) in SEGMENTS.iter().enumerate().take(usize::from(landed)) {
-        let color = if index < settled {
-            color
-        } else {
-            chrome::WHITE
-        };
-        let (radius, width, span) = arc(segment);
-        stroke::draw_arc(CENTER, radius, width, span, color, target);
-    }
-}
-
-/// Marks in `damage` what differs between two rings, each by its landed and fresh blocks.
-pub fn damage(before: (u8, u8), after: (u8, u8), damage: &mut Dirty) {
-    // What a block shows: nothing, its colour, or white.
-    let state = |(landed, fresh): (u8, u8), index: u8| {
-        (index < landed, index < landed.saturating_sub(fresh))
-    };
-    for (index, &segment) in (0..).zip(&SEGMENTS) {
-        if state(before, index) != state(after, index) {
-            let (radius, width, span) = arc(segment);
-            damage.add(stroke::arc_bounds(CENTER, radius, width, span));
-        }
+/// Adds the first `landed` blocks in `color`, but the last `fresh` of them in white.
+pub fn view(landed: u8, fresh: u8, color: Color, list: &mut List) {
+    let settled = landed.saturating_sub(fresh);
+    for (index, &(from, to, inner, outer)) in (0..landed).zip(&SEGMENTS) {
+        list.arc(Arc {
+            center: CENTER,
+            radius: (inner + outer) * 2,
+            width: ((outer - inner) * 4) as u8,
+            // Clockwise from the right.
+            span: (from - 900, to - 900),
+            color: if index < settled {
+                color
+            } else {
+                chrome::WHITE
+            },
+        });
     }
 }
 

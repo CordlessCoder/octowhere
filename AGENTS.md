@@ -720,11 +720,10 @@ A crash restarts the board (owner, 2026-12-25). `firmware/src/recovery.rs` has t
 ## Rendering
 
 - Damage is `chrome::Dirty`, spans of columns per pair of rows at the panel's 2 × 2 write grain
-  (`ui/dirty.rs`). `Stage::changed` holds what a step changed: on a settled face, the old and
-  new places of each part that changed; on the settled panel, the cells that changed or the
-  scrolling grid; on a group screen, the drawer and the settled member face, the items of its
-  list that differ from the last step's;
-  elsewhere, the whole panel.
+  (`ui/dirty.rs`). `Stage::changed` holds what a step changed: on a settled face, a group
+  screen, the drawer and help, the items of its list that differ from the last step's, where they
+  were and where they are; on the settled panel, the cells that changed; elsewhere, the whole
+  panel.
 - Each framebuffer repaints the previous step's damage and its own, since it last held the frame
   before that, drawing through `chrome::Clip`. The flush sends only the step's own damage, since
   the panel already shows the step before. A buffer not yet drawn is drawn in full. The spans are
@@ -749,12 +748,12 @@ A crash restarts the board (owner, 2026-12-25). `firmware/src/recovery.rs` has t
   runs, to blend later in any colour; the identity's title is one, a part a glyph.
   `FontdueRenderer::draw_outline_on_baseline` draws text's outline from its coverage grown by
   a radius; no screen uses it yet.
-- `screens::render` clears the round panel's visible circle and the 3 px past it that the
+- `screens::clear_around` clears the round panel's visible circle and the 3 px past it that the
   pixel shift can bring on, in runs of rows that may reach `CLEAR_SLACK` columns further so
   that each run is one fill; below `Clip`, one fill a row
   made most of a partial redraw's calls. The rest of the square's corners are never cleared
-  or seen. The clear also leaves the settled compass's slab and the clock's band
-  interior, wherever its page is, because those screens paint them solid.
+  or seen. The clear also leaves the largest box the list paints solid (`List::painted`), such as
+  the compass's slab or the clock's band.
   `a_frame_replaces_everything_under_it` draws over an old frame to catch a hole left unpainted.
 
 The display path is split across:

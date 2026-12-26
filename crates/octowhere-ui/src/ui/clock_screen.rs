@@ -855,7 +855,7 @@ mod tests {
         for (view, supply) in faces {
             let list = revealing(&view, supply);
             let over_band = |item: &Item| match &item.shape {
-                Shape::Text(text) if text.on != chrome::BLACK => Some(text.bounds(&font)),
+                Shape::Text(text) if text.on != Some(chrome::BLACK) => Some(text.bounds(&font)),
                 _ => None,
             };
             let mut parts: std::vec::Vec<_> = list.items().iter().filter_map(over_band).collect();

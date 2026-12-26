@@ -68,6 +68,8 @@ pub enum Align {
     Right,
     /// The pen starts on `x`, so that a caret can be placed between characters.
     Pen,
+    /// The pen's whole travel centred on `x`, so that no figure moves the others.
+    Travel,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -92,8 +94,9 @@ pub struct Text {
     pub y: i16,
     pub align: Align,
     pub vertical: Vertical,
-    /// The colour under the text, which its edges blend with.
-    pub on: Color,
+    /// The colour under the text, which its edges blend with, or `None` to blend with whatever is
+    /// there.
+    pub on: Option<Color>,
     pub reveal: Reveal,
 }
 
@@ -110,7 +113,7 @@ impl Text {
             y: 0,
             align: Align::Centre,
             vertical: Vertical::Top,
-            on: chrome::BLACK,
+            on: Some(chrome::BLACK),
             reveal: Reveal::WHOLE,
         }
     }
@@ -135,7 +138,14 @@ impl Text {
 
     #[must_use]
     pub fn on(mut self, on: Color) -> Self {
-        self.on = on;
+        self.on = Some(on);
+        self
+    }
+
+    /// Over more than one colour.
+    #[must_use]
+    pub fn over(mut self) -> Self {
+        self.on = None;
         self
     }
 
@@ -156,6 +166,7 @@ impl Text {
             Align::Centre => text::pen_x_for_ink_centre(style, &self.text, x as f32),
             Align::Right => text::pen_x_for_ink_right(style, &self.text, x),
             Align::Pen => x,
+            Align::Travel => libm::roundf(x as f32 - style.advance(&self.text) / 2.0) as i32,
         };
         let baseline = match self.vertical {
             Vertical::Top => text::baseline_for_ink_top(style, &self.text, y),
@@ -185,8 +196,13 @@ impl Text {
     ) -> Result<(), D::Error> {
         let style = self.style(font);
         let pen = self.pen(&style);
-        let target = &mut OnBackground::new(target, self.on);
-        draw_revealed(&style, &self.text, pen, self.reveal, target)
+        match self.on {
+            Some(on) => {
+                let target = &mut OnBackground::new(target, on);
+                draw_revealed(&style, &self.text, pen, self.reveal, target)
+            }
+            None => draw_revealed(&style, &self.text, pen, self.reveal, target),
+        }
     }
 }
 
@@ -603,7 +619,7 @@ impl List {
     pub fn knock_out(&mut self, ground: Color) {
         for (index, item) in self.items.iter_mut().enumerate() {
             match &mut item.shape {
-                Shape::Text(text) => (text.color, text.on) = (chrome::BLACK, ground),
+                Shape::Text(text) => (text.color, text.on) = (chrome::BLACK, Some(ground)),
                 Shape::Tokens(tokens) => tokens.color = chrome::BLACK,
                 Shape::Boxed(_, _, outline, fill) => {
                     *outline = if index == 0 { ground } else { chrome::BLACK };
@@ -630,7 +646,7 @@ impl List {
         target: &mut D,
     ) -> Result<(), D::Error> {
         debug_assert_eq!(self.items.len(), self.marks.len());
-        self.backdrop.draw(&self.clears(), target)?;
+        self.backdrop.draw(&self.clears(), font, target)?;
         for (item, mark) in self.items.iter().zip(&self.marks) {
             if !target.visible(&mark.area()) {
                 continue;
@@ -720,15 +736,20 @@ impl List {
             self.marks.push(mark);
         }
         before.iter().copied().for_each(&mut add);
-        self.damage_backdrop(shown, damage);
+        self.damage_backdrop(shown, font, damage);
     }
 
     /// Marks what the backdrop changes. It is on its own to keep its boxes off the stack while
     /// text is laid out.
     #[inline(never)]
-    fn damage_backdrop(&self, shown: Backdrop, damage: &mut Dirty) {
+    fn damage_backdrop(
+        &self,
+        shown: Backdrop,
+        font: &FontdueRenderer<'static, Color>,
+        damage: &mut Dirty,
+    ) {
         let (before, after) = (clears(&self.before), clears(&self.marks));
-        Backdrop::damage((shown, &before), (self.backdrop, &after), damage);
+        Backdrop::damage((shown, &before), (self.backdrop, &after), font, damage);
     }
 }
 

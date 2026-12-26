@@ -2,8 +2,6 @@
 //! icon, and a dial that turns with the heading. `context/SCREEN-DESIGN-BRIEF.md` describes it
 //! for design work.
 
-use core::fmt::Write as _;
-
 use embedded_graphics::{
     prelude::{Point, Size},
     primitives::Rectangle,
@@ -12,19 +10,20 @@ use octowhere_motion::trig;
 
 use super::{
     always_on,
+    backdrop::Backdrop,
     compass::{CompassSensor, CompassView},
+    group::layout::{Align, Face, List, Text, Vertical, format},
     icon::{self, Glyph, Tile},
     motion::{
-        ring::{self, Close, Ring},
+        ring::{self, Close},
         rouse,
     },
-    reveal::{Reveal, draw_revealed, revealed_bounds},
+    reveal::Reveal,
     scatter,
-    text::style,
+    text::{self, style},
 };
 use crate::chrome::{
-    self, CENTER, Color, CoverageTarget, DISPLAY, FontdueRenderer, MONO, MONO_BOLD, MONO_HEAVY,
-    OnBackground, RgbColorExt as _, Window,
+    self, CENTER, Color, CoverageTarget, DISPLAY, Dirty, FontdueRenderer, RgbColorExt as _,
 };
 
 /// How bright the always-on face's time is as an outline, on its way out.
@@ -32,9 +31,19 @@ const ROUSE_LEVEL: u8 = 101;
 /// Every state shares the slab, so a state change does not move it. It ends 16 px above the tilt
 /// line's ink. Every state fills it, which the clear before the screen relies on.
 pub(crate) const SLAB: Rectangle = Rectangle::new(Point::new(135, 204), Size::new(196, 91));
-/// Where a state's line of text sits between the caption and the slab, centred by its ink. It is
-/// as tall as the tallest such line, `INTERFERENCE`.
-const STATUS_BAND: Rectangle = Rectangle::new(Point::new(0, 180), Size::new(466, 18));
+/// The middle of the ink of a state's line of text, between the caption and the slab.
+const STATUS_MIDDLE: i32 = 189;
+/// `NO DATA` in the slab, set without kerning: each letter and its pen.
+const NO_DATA: [(&str, i32); 6] = [
+    ("N", 160),
+    ("O", 184),
+    ("D", 216),
+    ("A", 239),
+    ("T", 262),
+    ("A", 282),
+];
+/// The middle of the ink of what stands in for the digits: the slab's own middle.
+const STAND_IN: Point = Point::new(232, 249);
 /// The caption's ink top is row 159.
 const CAPTION_BASELINE: i32 = 172;
 /// The largest icon whose corners stay inside the letters' orbit at every heading.
@@ -165,7 +174,7 @@ fn noise(shade: u8, k: f32) -> Color {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct Texture {
+pub struct Texture {
     kind: TextureKind,
     phase: u8,
 }
@@ -185,7 +194,7 @@ impl Texture {
         Some(Self { kind, phase })
     }
 
-    fn draw<D: CoverageTarget<Color = Color>>(
+    pub(super) fn draw<D: CoverageTarget<Color = Color>>(
         self,
         font: &FontdueRenderer<'static, Color>,
         target: &mut D,
@@ -358,17 +367,11 @@ fn foreground(font: &FontdueRenderer<'static, Color>) -> &'static [Rectangle; 9]
     static FOREGROUND: embassy_sync::once_lock::OnceLock<[Rectangle; 9]> =
         embassy_sync::once_lock::OnceLock::new();
     FOREGROUND.get_or_init(|| {
-        let caption = |mode| {
-            let (text, color) = caption(mode);
-            let style = caption_style(font, color);
-            revealed_bounds(&style, text, caption_pen(&style, text))
-        };
-        let line = |mode| {
-            let status = status(mode).unwrap();
-            let (style, baseline) = status.style(font);
-            revealed_bounds(&style, status.text, status.pen(&style, baseline))
-        };
-        let tilt = tilt_style(font);
+        let revealed = |text: Text| text.reveal(Reveal::of(0, 1)).bounds(font);
+        let caption = |mode| revealed(caption_text(mode));
+        let line = |mode| revealed(status(mode).unwrap());
+        let tilt = tilt("P +00  R +00");
+        let style = tilt.style(font);
         [
             ICON.bounds(),
             SLAB,
@@ -378,7 +381,7 @@ fn foreground(font: &FontdueRenderer<'static, Color>) -> &'static [Rectangle; 9]
             line(Mode::Interference(0)),
             line(Mode::Calibrating(0)),
             line(Mode::HoldLevel),
-            centred_bounds(&tilt, "P +00  R +00", CENTER.x, TILT_BASELINE),
+            style.baseline_bounds(&tilt.text, tilt.pen(&style)),
         ]
         .map(|area| area.offset(HALO))
     })
@@ -633,161 +636,95 @@ fn swept(progress: u8) -> u8 {
         .count() as u8
 }
 
-/// Draws `text` centred on `x` along the baseline at `baseline`. It skips the text outright when
-/// no part of its line can land.
-fn centred<D: CoverageTarget<Color = Color>>(
-    style: &FontdueRenderer<'static, Color>,
-    text: &str,
-    x: i32,
-    baseline: i32,
-    target: &mut D,
-) -> Result<(), D::Error> {
-    let advance = style.advance(text);
-    let left = libm::roundf(x as f32 - advance / 2.0) as i32;
-    // Wide enough for any overhang, and from above a capital to below a descender.
-    let size = style.font_size as i32;
-    let line = Rectangle::new(
-        Point::new(left - size / 2, baseline - size - 2),
-        Size::new(advance as u32 + size as u32 + 2, (size * 2) as u32),
-    );
-    if !target.visible(&line) {
-        return Ok(());
-    }
-    style.draw_on_baseline(text, Point::new(left, baseline), target)
-}
-
-/// What each part of the screen shows. Two frames that agree on a part draw it identically.
-#[derive(Clone, Debug, Eq, PartialEq)]
-struct Parts {
-    texture: Option<Texture>,
-    /// The calibration's ring, as it fills and as it closes.
-    ring: Option<Ring>,
-    /// The heading the dial turns to, and how many of its bearings the sweep has passed.
-    dial: Option<(u16, u8)>,
-    /// The glyph, its colour, and how many rows of its modules show.
-    icon: (&'static Glyph, Color, u8),
-    caption: (&'static str, Color, Reveal),
-    slab: Slab,
-    readout: Readout,
-    /// The line leaving and the line arriving, each with how much of it shows.
-    status: [Option<(Status, Reveal)>; 2],
-    /// The tilt, or with no data the sensor that stopped.
-    foot: Option<heapless::String<24>>,
-}
-
-/// The slab's colour, or its two while a wipe runs: the new one down to `split` rows from the
-/// slab's top, and the old one below.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct Slab {
-    new: Color,
-    old: Color,
-    split: u32,
-}
-
-impl Slab {
-    fn whole(color: Color) -> Self {
-        Self {
-            new: color,
-            old: color,
-            split: SLAB.size.height,
+/// Builds the screen into `list`.
+pub fn view(
+    view: &CompassView,
+    accents: Accents,
+    font: &FontdueRenderer<'static, Color>,
+    list: &mut List,
+) {
+    let mode = Mode::of(view);
+    let marks = swept(accents.dial);
+    let heading = mode.heading().filter(|_| marks > 0);
+    let closing = accents.closing.map(ring::close);
+    list.set_backdrop(Backdrop::Compass(
+        Texture::of(mode, accents.texture).filter(|_| closing.is_none()),
+        match closing {
+            None => heading.map(|heading| Turn::Dial(heading, marks)),
+            Some(Close::Blocks) => None,
+            // Held too steep for a heading, it has no ticks to turn to.
+            Some(Close::Ticks(inner, color)) => {
+                heading.map(|heading| Turn::Ticks(heading, inner, color))
+            }
+        },
+    ));
+    match (mode, closing) {
+        (_, Some(Close::Blocks)) => ring::view(ring::BLOCKS, 0, chrome::WHITE, list),
+        (Mode::Calibrating(percent), None) => {
+            let landed = ring::landed(percent);
+            ring::view(landed, accents.fresh, chrome::ORANGE, list);
         }
+        _ => {}
     }
+    list.tile(ICON, mode.icon(), mode.icon_color(), accents.icon_rows);
+    let revealed = |text: Text, progress: u8| {
+        let reveal = Reveal::of(progress, text.text.len());
+        text.reveal(reveal)
+    };
+    list.text(revealed(caption_text(mode), accents.caption));
 
-    /// The two parts of the slab and their colours, the second empty when it is one colour.
-    fn parts(self) -> [(Rectangle, Color); 2] {
-        let top = Rectangle::new(SLAB.top_left, Size::new(SLAB.size.width, self.split));
-        let bottom = Rectangle::new(
-            SLAB.top_left + Point::new(0, self.split as i32),
-            Size::new(SLAB.size.width, SLAB.size.height - self.split),
+    let change = accents.change;
+    let from = change.from.unwrap_or(mode);
+    // While the wipe runs, a fill for the rows of each step, so that a step damages its own.
+    let wiped = usize::from(change.wipe) == WIPE_ROWS.len();
+    let parts = if wiped {
+        &WIPE_ROWS[WIPE_ROWS.len() - 1..]
+    } else {
+        &WIPE_ROWS
+    };
+    let mut top = 0;
+    for (step, &bottom) in (0..).zip(parts) {
+        let rows = Rectangle::new(
+            SLAB.top_left + Point::new(0, top as i32),
+            Size::new(SLAB.size.width, bottom - top),
         );
-        [(top, self.new), (bottom, self.old)]
+        let shown = if step < change.wipe { mode } else { from };
+        list.fill(rows, shown.color());
+        top = bottom;
+    }
+    match mode {
+        Mode::NoData => {
+            for (letter, pen) in NO_DATA {
+                let letter = Text::new(letter, Face::Title, 28, chrome::BLACK)
+                    .at(pen, 259)
+                    .align(Align::Pen)
+                    .vertical(Vertical::Baseline);
+                list.text(letter.on(mode.color()));
+            }
+        }
+        Mode::HoldLevel => list.text(no_heading()),
+        Mode::Heading(value) | Mode::Interference(value) => {
+            readout(value, "\u{b0}", font, list);
+        }
+        Mode::Calibrating(percent) => readout(percent.into(), "%", font, list),
     }
 
-    /// The colour of the slab's row `y`.
-    fn row(self, y: i32) -> Color {
-        if y < SLAB.top_left.y + self.split as i32 {
-            self.new
-        } else {
-            self.old
+    let old = status(from).filter(|_| change.from.is_some());
+    for (line, progress) in [(old, change.old_line), (status(mode), change.new_line)] {
+        if let Some(line) = line.map(|line| revealed(line, progress)) {
+            list.text(line);
         }
     }
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-enum Readout {
-    NoData,
-    Dashes,
-    Digits(heapless::String<4>, &'static str),
-}
-
-impl Parts {
-    fn of(view: &CompassView, accents: Accents) -> Self {
-        let mode = Mode::of(view);
-        let readout = match mode {
-            Mode::NoData => Readout::NoData,
-            Mode::HoldLevel => Readout::Dashes,
-            Mode::Heading(value) | Mode::Interference(value) => {
-                Readout::Digits(three_digits(value), "\u{b0}")
-            }
-            Mode::Calibrating(percent) => Readout::Digits(three_digits(percent.into()), "%"),
-        };
-        let mut foot = heapless::String::new();
-        _ = match (mode, view.stopped) {
-            (Mode::NoData, None) => Ok(()),
-            (Mode::NoData, Some(CompassSensor::Motion)) => foot.write_str("MOTION SENSOR STOPPED"),
-            (Mode::NoData, Some(CompassSensor::Magnetometer)) => {
-                foot.write_str("MAGNETOMETER STOPPED")
-            }
-            _ => write!(foot, "P {:+03}  R {:+03}", view.pitch_deg, view.roll_deg),
-        };
-        let foot = (!foot.is_empty()).then_some(foot);
-        let (caption, caption_color) = caption(mode);
-        let marks = swept(accents.dial);
-        let change = accents.change;
-        let from = change.from.unwrap_or(mode);
-        let slab = if change.wipe as usize >= WIPE_ROWS.len() {
-            Slab::whole(mode.color())
-        } else {
-            Slab {
-                new: mode.color(),
-                old: from.color(),
-                split: WIPE_ROWS[usize::from(change.wipe) - 1],
-            }
-        };
-        let line = |status: Option<Status>, progress: u8| {
-            status
-                .map(|status| (status, Reveal::of(progress, status.text.len())))
-                .filter(|(_, reveal)| reveal.cells() > 0)
-        };
-        Self {
-            texture: Texture::of(mode, accents.texture).filter(|_| accents.closing.is_none()),
-            ring: match (mode, accents.closing) {
-                (_, Some(step)) => Some(Ring::Closing(step)),
-                (Mode::Calibrating(percent), None) => Some(Ring::Filling {
-                    landed: ring::landed(percent),
-                    fresh: accents.fresh,
-                }),
-                _ => None,
-            },
-            dial: mode
-                .heading()
-                .filter(|_| marks > 0)
-                .map(|heading| (heading, marks)),
-            icon: (mode.icon(), mode.icon_color(), accents.icon_rows),
-            caption: (
-                caption,
-                caption_color,
-                Reveal::of(accents.caption, caption.len()),
-            ),
-            slab,
-            readout,
-            status: [
-                line(status(from), change.old_line).filter(|_| change.from.is_some()),
-                line(status(mode), change.new_line),
-            ],
-            foot,
-        }
-    }
+    let foot = match (mode, view.stopped) {
+        (Mode::NoData, None) => return,
+        (Mode::NoData, Some(CompassSensor::Motion)) => tilt("MOTION SENSOR STOPPED"),
+        (Mode::NoData, Some(CompassSensor::Magnetometer)) => tilt("MAGNETOMETER STOPPED"),
+        _ => tilt(&format(format_args!(
+            "P {:+03}  R {:+03}",
+            view.pitch_deg, view.roll_deg
+        ))),
+    };
+    list.glyphs(&foot, font);
 }
 
 /// The caption over the state line.
@@ -800,21 +737,20 @@ pub fn caption(mode: Mode) -> (&'static str, Color) {
     }
 }
 
-fn three_digits(value: u16) -> heapless::String<4> {
-    let mut digits = heapless::String::new();
-    _ = write!(digits, "{value:03}");
-    digits
+fn caption_text(mode: Mode) -> Text {
+    let (text, color) = caption(mode);
+    Text::new(text, Face::Heavy, 18, color)
+        .at(CENTER.x, CAPTION_BASELINE)
+        .align(Align::Travel)
+        .vertical(Vertical::Baseline)
 }
 
-fn caption_style(
-    font: &FontdueRenderer<'static, Color>,
-    color: Color,
-) -> FontdueRenderer<'static, Color> {
-    style(font, color, 18, MONO_HEAVY)
-}
-
-fn tilt_style(font: &FontdueRenderer<'static, Color>) -> FontdueRenderer<'static, Color> {
-    style(font, chrome::GRAY, 23, MONO)
+/// The tilt under the slab, or with no data the sensor that stopped.
+fn tilt(text: &str) -> Text {
+    Text::new(text, Face::Mono, 23, chrome::GRAY)
+        .at(CENTER.x, TILT_BASELINE)
+        .align(Align::Travel)
+        .vertical(Vertical::Baseline)
 }
 
 fn letter_style(
@@ -824,19 +760,35 @@ fn letter_style(
     style(font, color, 40, DISPLAY)
 }
 
-fn numerals(font: &FontdueRenderer<'static, Color>) -> FontdueRenderer<'static, Color> {
-    style(font, chrome::BLACK, 86, MONO_HEAVY)
+/// The slab's digits and their unit. The slab may be two colours, so they blend with what is there.
+fn readout(value: u16, unit: &str, font: &FontdueRenderer<'static, Color>, list: &mut List) {
+    list.glyphs(&digits(&format(format_args!("{value:03}"))), font);
+    list.text(suffix(unit, font));
 }
 
-fn suffix(font: &FontdueRenderer<'static, Color>) -> FontdueRenderer<'static, Color> {
-    style(font, chrome::BLACK, 40, MONO_BOLD)
+fn digits(digits: &str) -> Text {
+    Text::new(digits, Face::Heavy, 86, chrome::BLACK)
+        .at(READOUT.x, READOUT.y)
+        .align(Align::Pen)
+        .vertical(Vertical::Baseline)
+        .over()
 }
 
-fn suffix_pen(style: &FontdueRenderer<'static, Color>, unit: &str) -> Point {
-    Point::new(
-        super::text::pen_x_for_ink_centre(style, unit, SUFFIX_CENTRE),
-        SUFFIX_BASELINE,
-    )
+fn suffix(unit: &str, font: &FontdueRenderer<'static, Color>) -> Text {
+    let text = Text::new(unit, Face::Bold, 40, chrome::BLACK);
+    let pen = text::pen_x_for_ink_centre(&text.style(font), unit, SUFFIX_CENTRE);
+    text.at(pen, SUFFIX_BASELINE)
+        .align(Align::Pen)
+        .vertical(Vertical::Baseline)
+        .over()
+}
+
+/// What stands in for the digits with no heading.
+fn no_heading() -> Text {
+    Text::new("---", Face::Heavy, 86, chrome::BLACK)
+        .at(STAND_IN.x, STAND_IN.y)
+        .vertical(Vertical::Middle)
+        .over()
 }
 
 /// Draws `step` of the face taking over from `before`, the always-on face it wakes from, before
@@ -844,13 +796,12 @@ fn suffix_pen(style: &FontdueRenderer<'static, Color>, unit: &str) -> Point {
 pub fn draw_rousing<D: CoverageTarget<Color = Color>>(
     before: &always_on::View,
     view: &CompassView,
-    accents: Accents,
     step: u32,
     font: &FontdueRenderer<'static, Color>,
     target: &mut D,
 ) -> Result<(), D::Error> {
     super::screens::clear(target)?;
-    let color = Parts::of(view, accents).slab.new;
+    let color = Mode::of(view).color();
     if step == 0 {
         always_on::draw_time(before, chrome::WHITE, font, target)?;
         return rouse::fill(&always_on::blocks(before), color, target);
@@ -861,321 +812,95 @@ pub fn draw_rousing<D: CoverageTarget<Color = Color>>(
 }
 
 /// Draws `step` of the face giving way to `after`, the always-on face, before
-/// [`rouse::UNTURNED`]: the dial back out to its ring, and then the wake's steps, last first.
+/// [`rouse::UNTURNED`]: the dial back out to its ring, as [`resting`] has it in `list`, and then
+/// the wake's steps, last first.
 pub fn draw_resting<D: CoverageTarget<Color = Color>>(
     after: &always_on::View,
     view: &CompassView,
+    list: &List,
     step: u32,
     font: &FontdueRenderer<'static, Color>,
     target: &mut D,
 ) -> Result<(), D::Error> {
     if step >= rouse::UNRINGED {
         let step = rouse::UNTURNED - 1 - step;
-        return draw_rousing(after, view, Accents::FULL, step, font, target);
+        return draw_rousing(after, view, step, font, target);
     }
     super::screens::clear(target)?;
-    let accents = Accents {
-        closing: Some(ring::OPENING[step as usize]),
+    list.draw(font, target)
+}
+
+/// The accents of `step` of the face giving way to the always-on face.
+#[must_use]
+pub fn resting(step: u32) -> Accents {
+    Accents {
+        closing: ring::OPENING.get(step as usize).copied(),
         ..Accents::FULL
-    };
-    draw(view, accents, font, target)
-}
-
-pub fn draw<D>(
-    view: &CompassView,
-    accents: Accents,
-    font: &FontdueRenderer<'static, Color>,
-    target: &mut D,
-) -> Result<(), D::Error>
-where
-    D: CoverageTarget<Color = Color>,
-{
-    let parts = Parts::of(view, accents);
-    if let Some(texture) = parts.texture {
-        texture.draw(font, target)?;
-    }
-    {
-        match (parts.ring, parts.dial) {
-            (Some(Ring::Filling { landed, fresh }), _) => {
-                ring::draw(landed, fresh, chrome::ORANGE, target);
-            }
-            (Some(Ring::Closing(step)), dial) => match (ring::close(step), dial) {
-                (Close::Blocks, _) => {
-                    ring::draw(ring::BLOCKS, 0, chrome::WHITE, target);
-                }
-                (Close::Ticks(inner, color), Some((heading, _))) => {
-                    draw_ticks(heading, inner, color, font, target);
-                }
-                // Held too steep for a heading, it has no ticks to turn to.
-                (Close::Ticks(..), None) => {}
-            },
-            (None, Some((heading, marks))) => draw_dial(heading, marks, font, target)?,
-            (None, None) => {}
-        }
-    }
-    let (glyph, color, rows) = parts.icon;
-    if target.visible(&ICON.bounds()) {
-        ICON.draw(glyph, color, rows, target)?;
-    }
-
-    let field = &mut OnBackground::new(&mut *target, chrome::BLACK);
-    let (caption, caption_color, reveal) = parts.caption;
-    let style = caption_style(font, caption_color);
-    draw_revealed(&style, caption, caption_pen(&style, caption), reveal, field)?;
-
-    for (part, color) in parts.slab.parts() {
-        if part.is_zero_sized() || !target.visible(&part) {
-            continue;
-        }
-        target.fill_solid(&part, color)?;
-        let slab = &mut Window::new(&mut *target, Point::zero(), part);
-        draw_readout(&parts.readout, font, &mut OnBackground::new(slab, color))?;
-    }
-
-    let field = &mut OnBackground::new(&mut *target, chrome::BLACK);
-    for (status, reveal) in parts.status.into_iter().flatten() {
-        let (style, baseline) = status.style(font);
-        draw_revealed(
-            &style,
-            status.text,
-            status.pen(&style, baseline),
-            reveal,
-            field,
-        )?;
-    }
-    if let Some(foot) = &parts.foot {
-        centred(&tilt_style(font), foot, CENTER.x, TILT_BASELINE, field)?;
-    }
-    Ok(())
-}
-
-fn caption_pen(style: &FontdueRenderer<'static, Color>, caption: &str) -> Point {
-    Point::new(centred_left(style, caption, CENTER.x), CAPTION_BASELINE)
-}
-
-/// Marks in `damage` every pixel that differs between the screen drawn for `before` and for
-/// `after`: the old and new places of each part that changed.
-pub fn damage(
-    before: (&CompassView, Accents),
-    after: (&CompassView, Accents),
-    font: &FontdueRenderer<'static, Color>,
-    footprint: &mut DialFootprint,
-    damage: &mut chrome::Dirty,
-) {
-    let (old, new) = (Parts::of(before.0, before.1), Parts::of(after.0, after.1));
-    if old == new {
-        return;
-    }
-    if old.texture != new.texture {
-        damage.add(chrome::DISPLAY_BBOX);
-    }
-    match (old.ring, new.ring) {
-        (old, new) if old == new => {}
-        (
-            Some(Ring::Filling { landed, fresh }),
-            Some(Ring::Filling {
-                landed: now_landed,
-                fresh: now_fresh,
-            }),
-        ) => ring::damage((landed, fresh), (now_landed, now_fresh), damage),
-        _ => damage.add(ring::bounds()),
-    }
-    if old.dial != new.dial {
-        // The old place first: the last step worked it out as its new one.
-        for dial in [old.dial, new.dial].into_iter().flatten() {
-            footprint.mark(dial, font, damage);
-        }
-    }
-    damage.add(ICON.changed(old.icon, new.icon));
-    if old.caption != new.caption {
-        for (text, color, _) in [old.caption, new.caption] {
-            let style = caption_style(font, color);
-            damage.add(revealed_bounds(&style, text, caption_pen(&style, text)));
-        }
-    }
-    if old.slab != new.slab {
-        // Whole rows of the slab whose colour changed, which the readout is redrawn across.
-        let mut rows = SLAB.rows().filter(|&y| old.slab.row(y) != new.slab.row(y));
-        if let (Some(first), Some(last)) = (rows.clone().next(), rows.next_back()) {
-            damage.add(Rectangle::with_corners(
-                Point::new(SLAB.top_left.x, first),
-                Point::new(SLAB.top_left.x + SLAB.size.width as i32 - 1, last),
-            ));
-        }
-    }
-    if old.readout != new.readout {
-        readout_damage(&old.readout, &new.readout, font, damage);
-    }
-    if old.status != new.status {
-        for (status, _) in old.status.into_iter().chain(new.status).flatten() {
-            let (style, baseline) = status.style(font);
-            damage.add(revealed_bounds(
-                &style,
-                status.text,
-                status.pen(&style, baseline),
-            ));
-        }
-    }
-    if old.foot != new.foot {
-        let style = tilt_style(font);
-        match (&old.foot, &new.foot) {
-            (Some(was), Some(now)) => style.glyph_damage(
-                (
-                    was,
-                    Point::new(centred_left(&style, was, CENTER.x), TILT_BASELINE),
-                ),
-                (
-                    now,
-                    Point::new(centred_left(&style, now, CENTER.x), TILT_BASELINE),
-                ),
-                damage,
-            ),
-            (was, now) => {
-                for foot in [was, now].into_iter().flatten() {
-                    damage.add(centred_bounds(&style, foot, CENTER.x, TILT_BASELINE));
-                }
-            }
-        }
     }
 }
 
-/// Where the dial last drew, kept so that a turn marks the old place without working it out
-/// again.
-pub struct DialFootprint {
-    /// The heading.
-    key: Option<u16>,
-    /// Half the dial's pixels. The other half is this turned by half a turn.
-    half: alloc::boxed::Box<chrome::Dirty>,
+/// What turns with the heading, in whole degrees.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Turn {
+    /// The dial, with this many of its bearings swept in.
+    Dial(u16, u8),
+    /// Its ticks alone, in from the edge to this radius, as the calibration's ring closes.
+    Ticks(u16, u8, Color),
 }
 
-impl Default for DialFootprint {
-    fn default() -> Self {
-        Self {
-            key: None,
-            half: alloc::boxed::Box::new(chrome::Dirty::new()),
-        }
-    }
-}
-
-impl DialFootprint {
-    /// Marks the pixels a whole dial turned to `heading` covers, which a partly swept one stays
-    /// inside.
-    fn mark(
-        &mut self,
-        (heading, _): (u16, u8),
+impl Turn {
+    pub(super) fn draw<D: CoverageTarget<Color = Color>>(
+        self,
         font: &FontdueRenderer<'static, Color>,
-        damage: &mut chrome::Dirty,
-    ) {
-        if self.key != Some(heading) {
-            self.half.clear();
-            half_dial(heading, font, &mut self.half);
-            self.key = Some(heading);
-        }
-        damage.extend(&self.half);
-        damage.extend_reflected(&self.half);
-    }
-}
-
-/// The pixels the first two quarters of a dial turned to `heading` cover, taking each letter as
-/// the larger of it and the one opposite.
-fn half_dial(heading: u16, font: &FontdueRenderer<'static, Color>, half: &mut chrome::Dirty) {
-    let turn = f32::from(heading);
-    let (cx, cy) = (CENTER.x as f32, CENTER.y as f32);
-    for tick in 0..9 {
-        let (mut corners, _) = tick_shape(tick, turn);
-        for _ in 0..2 {
-            half.add_polygon(&corners, 1);
-            // A quarter turn clockwise about the centre, y down.
-            corners = corners.map(|(x, y)| (cx - (y - cy), cy + (x - cx)));
+        target: &mut D,
+    ) -> Result<(), D::Error> {
+        match self {
+            Self::Dial(heading, marks) => draw_dial(heading, marks, font, target),
+            Self::Ticks(heading, inner, color) => {
+                draw_ticks(heading, inner.into(), color, font, target);
+                Ok(())
+            }
         }
     }
-    let style = letter_style(font, chrome::WHITE);
-    for quarter in 0..2 {
-        let (at, _, _) = letter_place(quarter, turn);
-        let reach = style
-            .rotated_reach(LETTERS[quarter])
-            .max(style.rotated_reach(LETTERS[quarter + 2]));
-        half.add_disc((at.x as f32, at.y as f32), reach);
+
+    /// Marks the pixels it can cover, for a dial those of a whole one.
+    pub(super) fn mark(self, font: &FontdueRenderer<'static, Color>, damage: &mut Dirty) {
+        let Self::Dial(heading, _) = self else {
+            damage.add(ring::bounds());
+            return;
+        };
+        let turn = f32::from(heading);
+        let (cx, cy) = (CENTER.x as f32, CENTER.y as f32);
+        for tick in 0..9 {
+            let (mut corners, _) = tick_shape(tick, turn);
+            for _ in 0..4 {
+                damage.add_polygon(&corners, 1);
+                // A quarter turn clockwise about the centre, y down.
+                corners = corners.map(|(x, y)| (cx - (y - cy), cy + (x - cx)));
+            }
+        }
+        let style = letter_style(font, chrome::WHITE);
+        for (quarter, letter) in LETTERS.into_iter().enumerate() {
+            let (at, _, _) = letter_place(quarter, turn);
+            damage.add_disc((at.x as f32, at.y as f32), style.rotated_reach(letter));
+        }
     }
-}
-
-/// The pixels that differ between two readouts on the same slab.
-fn readout_damage(
-    old: &Readout,
-    new: &Readout,
-    font: &FontdueRenderer<'static, Color>,
-    damage: &mut chrome::Dirty,
-) {
-    let (Readout::Digits(old_digits, old_unit), Readout::Digits(new_digits, new_unit)) = (old, new)
-    else {
-        damage.add(SLAB);
-        return;
-    };
-    let suffix = suffix(font);
-    suffix.glyph_damage(
-        (old_unit, suffix_pen(&suffix, old_unit)),
-        (new_unit, suffix_pen(&suffix, new_unit)),
-        damage,
-    );
-    numerals(font).glyph_damage((old_digits, READOUT), (new_digits, READOUT), damage);
-}
-
-fn centred_left(style: &FontdueRenderer<'static, Color>, text: &str, x: i32) -> i32 {
-    libm::roundf(x as f32 - style.advance(text) / 2.0) as i32
-}
-
-/// The ink [`centred`] covers.
-fn centred_bounds(
-    style: &FontdueRenderer<'static, Color>,
-    text: &str,
-    x: i32,
-    baseline: i32,
-) -> Rectangle {
-    style.baseline_bounds(text, Point::new(centred_left(style, text, x), baseline))
 }
 
 /// The line of text a state puts above the slab.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct Status {
-    text: &'static str,
-    color: Color,
-    size: u32,
-    index: usize,
-}
-
-fn status(mode: Mode) -> Option<Status> {
-    let (text, color, size, index) = match mode {
-        Mode::Interference(_) => ("INTERFERENCE", chrome::ORANGE, 23, MONO_BOLD),
-        Mode::Calibrating(_) => ("TURN ALL WAYS", chrome::GRAY, 20, MONO),
-        Mode::HoldLevel => ("HOLD LEVEL", chrome::GRAY, 20, MONO),
+fn status(mode: Mode) -> Option<Text> {
+    let (text, face, size, color) = match mode {
+        Mode::Interference(_) => ("INTERFERENCE", Face::Bold, 23, chrome::ORANGE),
+        Mode::Calibrating(_) => ("TURN ALL WAYS", Face::Mono, 20, chrome::GRAY),
+        Mode::HoldLevel => ("HOLD LEVEL", Face::Mono, 20, chrome::GRAY),
         Mode::Heading(_) | Mode::NoData => return None,
     };
-    Some(Status {
-        text,
-        color,
-        size,
-        index,
-    })
-}
-
-impl Status {
-    /// Its style, and the baseline that centres its ink in the status band.
-    fn style(
-        self,
-        font: &FontdueRenderer<'static, Color>,
-    ) -> (FontdueRenderer<'static, Color>, i32) {
-        let style = style(font, self.color, self.size, self.index);
-        let ink = style.baseline_bounds(self.text, Point::zero());
-        let baseline = STATUS_BAND.top_left.y
-            + (STATUS_BAND.size.height as i32 - ink.size.height as i32) / 2
-            - ink.top_left.y;
-        (style, baseline)
-    }
-
-    /// Where its pen starts on `baseline`, centred on the panel.
-    fn pen(self, style: &FontdueRenderer<'static, Color>, baseline: i32) -> Point {
-        Point::new(centred_left(style, self.text, CENTER.x), baseline)
-    }
+    Some(
+        Text::new(text, face, size, color)
+            .at(CENTER.x, STATUS_MIDDLE)
+            .align(Align::Travel)
+            .vertical(Vertical::Middle),
+    )
 }
 
 const LETTERS: [&str; 4] = ["N", "E", "S", "W"];
@@ -1284,53 +1009,10 @@ where
     Ok(())
 }
 
-/// The readout's stand-in while there is no heading.
-const DASHES: &str = "---";
-/// `NO DATA`'s letters and the columns of their pens, which centre its ink in the slab.
-const NO_DATA: [(&str, i32); 6] = [
-    ("N", 160),
-    ("O", 184),
-    ("D", 216),
-    ("A", 239),
-    ("T", 262),
-    ("A", 282),
-];
-const NO_DATA_BASELINE: i32 = 259;
-
-/// Where the dashes' pen starts so that their ink, taken as one group, is centred in the slab.
-fn dashes_origin(numerals: &FontdueRenderer<'static, Color>) -> Point {
-    SLAB.center() - numerals.baseline_bounds(DASHES, Point::zero()).center()
-}
-
-fn no_data_style(font: &FontdueRenderer<'static, Color>) -> FontdueRenderer<'static, Color> {
-    style(font, chrome::BLACK, 28, DISPLAY)
-}
-
-fn draw_readout<D: CoverageTarget<Color = Color>>(
-    readout: &Readout,
-    font: &FontdueRenderer<'static, Color>,
-    slab: &mut D,
-) -> Result<(), D::Error> {
-    let numerals = numerals(font);
-    match readout {
-        Readout::NoData => {
-            let style = no_data_style(font);
-            NO_DATA.into_iter().try_for_each(|(letter, x)| {
-                style.draw_on_baseline(letter, Point::new(x, NO_DATA_BASELINE), slab)
-            })
-        }
-        Readout::Dashes => numerals.draw_on_baseline(DASHES, dashes_origin(&numerals), slab),
-        Readout::Digits(digits, unit) => {
-            numerals.draw_on_baseline(digits, READOUT, slab)?;
-            let suffix = suffix(font);
-            suffix.draw_on_baseline(unit, suffix_pen(&suffix, unit), slab)
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ui::group::layout::Shape;
 
     fn view(live: bool, percent: u8, heading: Option<u16>, disturbed: bool) -> CompassView {
         CompassView {
@@ -1387,6 +1069,9 @@ mod tests {
         assert_eq!(Texture::of(Mode::Heading(47), 0), None);
     }
 
+    /// Where a state's line of text sits, as tall as the tallest, `INTERFERENCE`.
+    const STATUS_BAND: Rectangle = Rectangle::new(Point::new(0, 180), Size::new(466, 18));
+
     #[test]
     fn c1_field_keeps_the_readout_and_status_on_black() {
         assert!(!texture_place(SLAB));
@@ -1407,6 +1092,11 @@ mod tests {
         )
     }
 
+    fn ink(text: &Text, font: &FontdueRenderer<'static, Color>) -> Rectangle {
+        let style = text.style(font);
+        style.baseline_bounds(&text.text, text.pen(&style))
+    }
+
     fn inside(inner: Rectangle, outer: Rectangle) -> bool {
         outer.intersection(&inner) == inner
     }
@@ -1414,15 +1104,16 @@ mod tests {
     #[test]
     fn every_readout_fits_the_slab() {
         let font = renderer();
-        let (numerals, suffix) = (numerals(&font), suffix(&font));
         for (digits, unit) in [
             ("000", "\u{b0}"),
             ("359", "\u{b0}"),
             ("000", "%"),
             ("100", "%"),
         ] {
-            let ink = numerals.baseline_bounds(digits, READOUT);
-            let mark = suffix.baseline_bounds(unit, suffix_pen(&suffix, unit));
+            let (ink, mark) = (
+                ink(&super::digits(digits), &font),
+                ink(&suffix(unit, &font), &font),
+            );
             assert!(!mark.is_zero_sized(), "{unit} has no glyph");
             assert!(
                 inside(ink, SLAB),
@@ -1437,9 +1128,19 @@ mod tests {
                 "{unit} overlaps {digits}: {ink:?} {mark:?}"
             );
         }
-        let style = no_data_style(&font);
-        for (letter, x) in NO_DATA {
-            let ink = style.baseline_bounds(letter, Point::new(x, NO_DATA_BASELINE));
+        let mut list = List::default();
+        super::view(
+            &view(false, 0, None, false),
+            Accents::FULL,
+            &font,
+            &mut list,
+        );
+        let letters = list.items().iter().filter_map(|item| match &item.shape {
+            Shape::Text(text) if text.on == Some(Mode::NoData.color()) => Some(ink(text, &font)),
+            _ => None,
+        });
+        assert_eq!(letters.clone().count(), 6);
+        for ink in letters {
             assert!(inside(ink, SLAB), "NO DATA spills out of the slab: {ink:?}");
         }
     }
@@ -1447,8 +1148,7 @@ mod tests {
     #[test]
     fn the_dashes_are_centred_in_the_slab() {
         let font = renderer();
-        let numerals = numerals(&font);
-        let ink = numerals.baseline_bounds(DASHES, dashes_origin(&numerals));
+        let ink = ink(&no_heading(), &font);
         let offset = ink.center() - SLAB.center();
         assert!(
             offset.x.abs() <= 1 && offset.y.abs() <= 1,
@@ -1461,9 +1161,8 @@ mod tests {
         let font = renderer();
         for mode in [Mode::Interference(0), Mode::Calibrating(0), Mode::HoldLevel] {
             let status = status(mode).unwrap();
-            let (style, baseline) = status.style(&font);
-            let text = status.text;
-            let ink = centred_bounds(&style, text, CENTER.x, baseline);
+            let text = &status.text;
+            let ink = ink(&status, &font);
             let band = STATUS_BAND;
             assert!(
                 ink.top_left.y >= band.top_left.y

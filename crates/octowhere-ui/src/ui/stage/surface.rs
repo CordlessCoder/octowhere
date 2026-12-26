@@ -11,7 +11,7 @@ use crate::{
     board,
     chrome::{self, Color, CoverageTarget, Window},
     ui::{
-        always_on, compass_screen,
+        always_on,
         drawer::Root,
         group::layout::List,
         motion::wipe::{self, Slab},
@@ -168,18 +168,9 @@ impl Stage {
             return;
         }
         let list = self.list(surface);
-        let painted = match surface {
-            Surface::Face(Screen::Compass) => Some(compass_screen::SLAB),
-            _ => list.and_then(List::painted),
-        };
-        screens::clear_around(painted, target).expect("clearing the panel failed");
+        screens::clear_around(list.and_then(List::painted), target)
+            .expect("clearing the panel failed");
         match surface {
-            Surface::Face(Screen::Compass) => compass_screen::draw(
-                &self.peripherals.compass,
-                self.accents,
-                &self.renderer,
-                target,
-            ),
             Surface::Panel(page) => panel::draw(&self.peripherals, page, &self.renderer, target),
             Surface::Page if !matches!(self.page, Some((Page::Group(_), _)) | None) => {
                 self.page.as_ref().map_or(Ok(()), |(page, _)| {

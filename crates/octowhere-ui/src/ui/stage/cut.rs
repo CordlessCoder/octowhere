@@ -423,6 +423,9 @@ impl Stage {
             ..cut
         });
         self.fading = true;
+        if let Kind::Rest { from } = cut.kind {
+            self.show_resting(from, step, now);
+        }
     }
 
     /// Draws the step of the sequence running, if one is, or returns `None`.
@@ -500,7 +503,6 @@ impl Stage {
                     compass_screen::draw_rousing(
                         before,
                         &self.peripherals.compass,
-                        self.accents,
                         step,
                         &self.renderer,
                         target,
@@ -544,7 +546,7 @@ impl Stage {
             }
             Kind::Rest { from } => {
                 let after = self.drawn_always_on.as_ref()?;
-                self.draw_resting(from, after, step, target);
+                self.draw_resting(from, after, step, target)?;
             }
             Kind::Code => {
                 screens::clear(target)
@@ -573,7 +575,13 @@ impl Stage {
     }
 
     /// Draws `step` of the way from `from` to `after`, the always-on face.
-    fn draw_resting<D>(&self, from: Surface, after: &always_on::View, step: u32, target: &mut D)
+    fn draw_resting<D>(
+        &self,
+        from: Surface,
+        after: &always_on::View,
+        step: u32,
+        target: &mut D,
+    ) -> Option<()>
     where
         D: CoverageTarget<Color = Color>,
         D::Error: core::fmt::Debug,
@@ -589,6 +597,7 @@ impl Stage {
             Surface::Face(Screen::Compass) => compass_screen::draw_resting(
                 after,
                 &self.peripherals.compass,
+                self.list(from)?,
                 step,
                 &self.renderer,
                 target,
@@ -623,5 +632,6 @@ impl Stage {
             }
         }
         .expect("drawing the way to the always-on face failed");
+        Some(())
     }
 }

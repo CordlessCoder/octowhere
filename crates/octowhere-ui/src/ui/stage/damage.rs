@@ -7,9 +7,7 @@ use super::{
     surface::{Crossing, Surface},
 };
 use crate::ui::{
-    clock_screen,
-    compass::CompassView,
-    compass_screen,
+    clock_screen, compass_screen,
     gesture::Micros,
     group::layout::List,
     motion::wipe::Slab,
@@ -31,7 +29,6 @@ pub(super) struct Shown {
     reason = "the stage holds at most two of them"
 )]
 enum Own {
-    Compass(CompassView, compass_screen::Accents),
     Panel(PeripheralState, usize),
     Page(Page, second::Accents, PeripheralState),
 }
@@ -126,6 +123,12 @@ impl Stage {
                 &self.renderer,
                 list,
             ),
+            Surface::Face(Screen::Compass) => compass_screen::view(
+                &self.peripherals.compass,
+                self.accents,
+                &self.renderer,
+                list,
+            ),
             Surface::Face(Screen::Members) => self.build_members(list, now),
             Surface::Page => {
                 if let Some((Page::Group(flow), _)) = &self.page {
@@ -154,7 +157,7 @@ impl Stage {
                     help.view(list, &self.help_context(now));
                 }
             }
-            Surface::Face(Screen::Compass) | Surface::Panel(_) => {}
+            Surface::Panel(_) => {}
         }
     }
 
@@ -162,7 +165,6 @@ impl Stage {
     /// returns what it is drawn from now.
     fn track_own(&mut self, surface: Surface, before: Option<Own>) -> Option<Own> {
         let now = match surface {
-            Surface::Face(Screen::Compass) => Own::Compass(self.peripherals.compass, self.accents),
             Surface::Panel(page) => Own::Panel(self.peripherals, page),
             Surface::Page => match &self.page {
                 Some((Page::Group(_), _)) | None => return None,
@@ -172,15 +174,6 @@ impl Stage {
         };
         let changed = &mut self.changed;
         match (before, &now) {
-            (Some(Own::Compass(view, accents)), Own::Compass(now, now_accents)) => {
-                compass_screen::damage(
-                    (&view, accents),
-                    (now, *now_accents),
-                    &self.renderer,
-                    &mut self.dial_footprint,
-                    changed,
-                );
-            }
             (Some(Own::Panel(before, _)), Own::Panel(after, page)) => {
                 for cell in panel::cells(*page) {
                     if panel::cell_changed(cell, &before, after) {
@@ -201,5 +194,16 @@ impl Stage {
             _ => changed.make_full(),
         }
         Some(now)
+    }
+
+    /// Follows the readings the compass shows as `step` of its way to the always-on face leaves
+    /// it. What else rests stays as it was.
+    pub(super) fn show_resting(&mut self, surface: Surface, step: u32, now: Micros) {
+        if surface != Surface::Face(Screen::Compass) {
+            return;
+        }
+        self.accents = compass_screen::resting(step);
+        let shown = self.front.take();
+        self.front = Some(self.build(shown, surface, now));
     }
 }
