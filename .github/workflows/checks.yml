@@ -72,6 +72,9 @@ jobs:
           version: 1.98.1.0
           ldproxy: false
           override: false
+        env:
+          # espup looks the release up on GitHub, whose anonymous limit the runners share.
+          GITHUB_TOKEN: ${{ github.token }}
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: firmware
