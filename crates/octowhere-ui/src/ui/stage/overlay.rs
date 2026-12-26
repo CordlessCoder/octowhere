@@ -47,16 +47,44 @@ pub(super) struct Toast {
 }
 
 /// What the member face is built from besides the time, which its list's due time covers.
-#[derive(PartialEq)]
+#[derive(Default)]
 pub(super) struct MembersFrom {
-    pub(super) group: Option<GroupView>,
-    pub(super) gnss: Gnss,
-    pub(super) heading: Option<u16>,
-    pub(super) without: Option<NoHeading>,
-    pub(super) radio: bool,
-    pub(super) removed_by: Option<Name>,
-    pub(super) caller: Option<Caller>,
-    pub(super) selected: Option<[u8; 8]>,
+    group: Option<GroupView>,
+    gnss: Gnss,
+    heading: Option<u16>,
+    without: Option<NoHeading>,
+    radio: bool,
+    removed_by: Option<Name>,
+    caller: Option<Caller>,
+    selected: Option<[u8; 8]>,
+}
+
+impl MembersFrom {
+    /// Copies `context` in place, since the group is kilobytes.
+    fn keep(&mut self, context: &members::Context) {
+        self.group = context.group.copied();
+        self.gnss = *context.gnss;
+        self.heading = context.heading;
+        self.without = context.without;
+        self.radio = context.radio;
+        self.removed_by = context.removed_by;
+        self.caller = context.caller.cloned();
+        self.selected = context.selected;
+    }
+
+    fn context(&self, now: Micros) -> members::Context<'_> {
+        members::Context {
+            group: self.group.as_ref(),
+            gnss: &self.gnss,
+            heading: self.heading,
+            without: self.without,
+            radio: self.radio,
+            removed_by: self.removed_by,
+            caller: self.caller.as_ref(),
+            selected: self.selected,
+            now,
+        }
+    }
 }
 
 /// An empty list on the heap, built outside the step so its frame never holds one.
@@ -422,34 +450,10 @@ impl Stage {
         }
         let mut list = self.members_spare.take().unwrap_or_else(new_list);
         self.member = members::build(&self.members_context(now), &self.renderer, &mut list);
-        let without = self.without_heading();
-        let removed_by = self.mesh.removals.removed_by.map(|(_, name, _)| name);
-        let caller = self.caller.clone();
         // The member the build chose draws the same face as the one it was asked for.
-        match &mut self.members_from {
-            Some(from) => {
-                from.group = self.mesh.group;
-                from.gnss = self.peripherals.gnss;
-                from.heading = self.true_heading;
-                from.without = without;
-                from.radio = self.mesh.radio;
-                from.removed_by = removed_by;
-                from.caller.clone_from(&caller);
-                from.selected = self.member;
-            }
-            None => {
-                self.members_from = Some(alloc::boxed::Box::new(MembersFrom {
-                    group: self.mesh.group,
-                    gnss: self.peripherals.gnss,
-                    heading: self.true_heading,
-                    without,
-                    radio: self.mesh.radio,
-                    removed_by,
-                    caller,
-                    selected: self.member,
-                }));
-            }
-        }
+        let mut from = self.members_from.take().unwrap_or_default();
+        from.keep(&self.members_context(now));
+        self.members_from = Some(from);
         self.members_list.replace(list)
     }
 
@@ -459,15 +463,7 @@ impl Stage {
         let (Some(list), Some(from)) = (&self.members_list, &self.members_from) else {
             return false;
         };
-        list.due().is_none_or(|due| now < due)
-            && from.group == self.mesh.group
-            && from.gnss == self.peripherals.gnss
-            && from.heading == self.true_heading
-            && from.without == self.without_heading()
-            && from.radio == self.mesh.radio
-            && from.removed_by == self.mesh.removals.removed_by.map(|(_, name, _)| name)
-            && from.caller == self.caller
-            && from.selected == self.member
+        list.due().is_none_or(|due| now < due) && from.context(now) == self.members_context(now)
     }
 
     /// Builds the member face it kept again, and checks it came out the same. The one kept may

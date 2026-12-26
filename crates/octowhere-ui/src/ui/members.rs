@@ -95,6 +95,7 @@ const DISTANCE_WIDTH: u32 = 100;
 const DISTANCE_SIZES: (u8, u8) = (39, 26);
 
 /// What the face is drawn from.
+#[derive(PartialEq)]
 pub struct Context<'a> {
     pub group: Option<&'a GroupView>,
     pub gnss: &'a Gnss,
