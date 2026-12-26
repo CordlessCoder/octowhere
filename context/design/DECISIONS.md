@@ -334,3 +334,6 @@ Recorded 2026-09-26. These override the hand-off where they differ.
     are the agent's own choices, which the owner has not reviewed: help takes the chevrons too, since
     the power key opens both and the proposal's picture showed them there; and COMPASS's START AGAIN?
     counts as giving something up. The design has not seen it, and it has not run on a board.
+53. **The choices in entries 38 to 52 are approved** (owner, 2026-12-26, from the simulator). It covers
+    the ones those entries mark as the agent's own and not reviewed. None of it has run on a board, so
+    the motion's timing, the sounds' loudness and the colours' brightness are still to be judged there.
