@@ -5,8 +5,7 @@ use embedded_graphics::{
     Pixel,
     pixelcolor::{Gray8, Rgb565, Rgb888, raw::RawU16},
     prelude::{
-        Dimensions, DrawTarget, GrayColor, PixelColor, Point, PointsIter, RawData, RgbColor, Size,
-        Transform,
+        Dimensions, DrawTarget, GrayColor, PixelColor, Point, RawData, RgbColor, Size, Transform,
     },
     primitives::Rectangle,
 };
@@ -121,13 +120,6 @@ impl<T: CoverageTarget> DrawTarget for OnBackground<'_, T> {
         I: IntoIterator<Item = Pixel<Self::Color>>,
     {
         self.parent.draw_iter(pixels)
-    }
-
-    fn fill_contiguous<I>(&mut self, area: &Rectangle, colors: I) -> Result<(), Self::Error>
-    where
-        I: IntoIterator<Item = Self::Color>,
-    {
-        self.parent.fill_contiguous(area, colors)
     }
 
     fn fill_solid(&mut self, area: &Rectangle, color: Self::Color) -> Result<(), Self::Error> {
@@ -316,27 +308,6 @@ impl<T: DrawTarget> DrawTarget for Window<'_, T> {
         )
     }
 
-    fn fill_contiguous<I>(&mut self, area: &Rectangle, colors: I) -> Result<(), Self::Error>
-    where
-        I: IntoIterator<Item = Self::Color>,
-    {
-        let area = area.translate(self.offset);
-        if self.clip.contains(area.top_left)
-            && area
-                .bottom_right()
-                .is_none_or(|corner| self.clip.contains(corner))
-        {
-            return self.parent.fill_contiguous(&area, colors);
-        }
-        let clip = self.clip;
-        self.parent.draw_iter(
-            area.points()
-                .zip(colors)
-                .filter(|(point, _)| clip.contains(*point))
-                .map(|(point, color)| Pixel(point, color)),
-        )
-    }
-
     fn fill_solid(&mut self, area: &Rectangle, color: Self::Color) -> Result<(), Self::Error> {
         let area = area.translate(self.offset).intersection(&self.clip);
         if area.is_zero_sized() {
@@ -450,19 +421,6 @@ impl<T: DrawTarget> DrawTarget for Clip<'_, T> {
             pixels
                 .into_iter()
                 .filter(|Pixel(point, _)| damage.contains(*point)),
-        )
-    }
-
-    fn fill_contiguous<I>(&mut self, area: &Rectangle, colors: I) -> Result<(), Self::Error>
-    where
-        I: IntoIterator<Item = Self::Color>,
-    {
-        let damage = self.damage;
-        self.parent.draw_iter(
-            area.points()
-                .zip(colors)
-                .filter(|(point, _)| damage.contains(*point))
-                .map(|(point, color)| Pixel(point, color)),
         )
     }
 

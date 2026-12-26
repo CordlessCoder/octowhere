@@ -69,7 +69,7 @@ initialization or peripheral mappings.
   bounded log, links changed live, and nodes powered off and on. Needs nightly, as the node
   does.
 - `crates/octowhere-ui/` owns screen state, drawing and touch handling. It has no board dependency,
-  so it also builds for the host. `src/ui/` there owns dirty tracking, geometry,
+  so it also builds for the host. `src/ui/` there owns dirty tracking,
   gestures and paging, the clock and compass screens with
   the icon and cell reveal they share, the settings panel (`panel`, the grid; `sheet`, its
   way over the faces and back; `second`, the screens it opens; `picker`, the zone picker; `text`,

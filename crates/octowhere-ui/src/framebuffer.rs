@@ -10,7 +10,6 @@ use embedded_graphics_core::prelude::*;
 use embedded_graphics_core::primitives::Rectangle;
 
 use crate::chrome::RgbColorExt;
-use crate::ui::geometry::for_each_visible_color;
 
 /// A colour type a framebuffer can store, as big-endian bytes.
 pub trait PixelFormat: ToBytes + PixelColor + RgbColorExt
@@ -193,20 +192,6 @@ where
         for Pixel(coord, color) in pixels.into_iter() {
             self.set_pixel(coord.x as usize, coord.y as usize, color);
         }
-        Ok(())
-    }
-
-    #[inline]
-    fn fill_contiguous<I>(&mut self, area: &Rectangle, colors: I) -> Result<(), Self::Error>
-    where
-        I: IntoIterator<Item = Self::Color>,
-    {
-        for_each_visible_color(
-            Size::new(WIDTH as u32, HEIGHT as u32),
-            *area,
-            colors,
-            |x, y, color| self.set_pixel(x, y, color),
-        );
         Ok(())
     }
 

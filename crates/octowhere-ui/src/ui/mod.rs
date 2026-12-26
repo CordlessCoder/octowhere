@@ -9,7 +9,6 @@ pub mod dirty;
 pub mod drawer;
 pub mod ease;
 pub mod events;
-pub(crate) mod geometry;
 pub mod gesture;
 pub mod group;
 pub mod help;
