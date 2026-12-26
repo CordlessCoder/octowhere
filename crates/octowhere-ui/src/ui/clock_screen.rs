@@ -1168,15 +1168,7 @@ pub fn damage(
         (&new.hours, new.time.part(0, 2)),
         damage,
     );
-    if old.icon != new.icon {
-        let ((old_glyph, old_color, old_rows), (new_glyph, new_color, new_rows)) =
-            (old.icon, new.icon);
-        if (old_glyph, old_color) == (new_glyph, new_color) {
-            damage.add(TILE.rows(old_rows.min(new_rows), old_rows.max(new_rows)));
-        } else {
-            damage.add(TILE.bounds());
-        }
-    }
+    damage.add(TILE.changed(old.icon, new.icon));
     if old.label != new.label {
         for (label, _) in [old.label, new.label] {
             damage.add(revealed_bounds(&label_style(font), label, LABEL));

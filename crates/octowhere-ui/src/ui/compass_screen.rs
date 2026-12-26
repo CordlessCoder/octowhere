@@ -985,15 +985,7 @@ pub fn damage(
             footprint.mark(dial, font, damage);
         }
     }
-    if old.icon != new.icon {
-        let ((old_glyph, old_color, old_rows), (new_glyph, new_color, new_rows)) =
-            (old.icon, new.icon);
-        if (old_glyph, old_color) == (new_glyph, new_color) {
-            damage.add(ICON.rows(old_rows.min(new_rows), old_rows.max(new_rows)));
-        } else {
-            damage.add(ICON.bounds());
-        }
-    }
+    damage.add(ICON.changed(old.icon, new.icon));
     if old.caption != new.caption {
         for (text, color, _) in [old.caption, new.caption] {
             let style = caption_style(font, color);

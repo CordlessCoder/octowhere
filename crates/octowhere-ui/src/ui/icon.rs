@@ -57,6 +57,21 @@ impl Tile {
         )
     }
 
+    /// What changes between two drawings of the tile, each a glyph, its colour and how many of its
+    /// rows show: the rows between them, or the whole tile.
+    #[must_use]
+    pub fn changed(
+        self,
+        (glyph, color, rows): (&Glyph, Color, u8),
+        (new_glyph, new_color, new_rows): (&Glyph, Color, u8),
+    ) -> Rectangle {
+        if (glyph, color) == (new_glyph, new_color) {
+            self.rows(rows.min(new_rows), rows.max(new_rows))
+        } else {
+            self.bounds()
+        }
+    }
+
     /// A frame in `color` around black, with the first `rows` rows of `glyph`'s modules in
     /// `color`.
     pub fn draw<D: DrawTarget<Color = Color>>(
