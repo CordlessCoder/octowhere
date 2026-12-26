@@ -1014,7 +1014,17 @@ pub struct NmeaParser {
     pair_ack: PairAckParser,
     raw: RawNmeaParser,
     state: GnssState,
+    /// What the last GGA measured, for the RMC that follows it in the same burst.
+    measured: Option<Measured>,
     gsv: [GsvState; 5],
+}
+
+/// What GGA tells of a fix that RMC does not, and when.
+struct Measured {
+    time: nmea0183::datetime::Time,
+    altitude: Option<AltitudeMm>,
+    satellites: SatelliteCount,
+    hdop: DopMilli,
 }
 
 impl NmeaParser {
@@ -1038,6 +1048,7 @@ impl NmeaParser {
             pair_ack: PairAckParser::new(),
             raw: RawNmeaParser::new(),
             state: GnssState::default(),
+            measured: None,
             gsv: [GsvState::EMPTY; 5],
         }
     }
@@ -1110,18 +1121,22 @@ impl NmeaParser {
             return;
         }
 
+        let measured = self
+            .measured
+            .as_ref()
+            .filter(|measured| measured.time == rmc.datetime.time);
         self.state.utc = Some(convert_datetime(&rmc.datetime));
         self.state.fix = Some(GnssFix {
             latitude: latitude_e7(&rmc.latitude),
             longitude: longitude_e7(&rmc.longitude),
-            altitude: None,
+            altitude: measured.and_then(|measured| measured.altitude),
             speed: Some(SpeedMmPerSecond::new((rmc.speed.as_mps() * 1_000.0) as u32)),
             course: rmc
                 .course
                 .as_ref()
                 .map(|course| CourseMilliDegrees::new((course.degrees * 1_000.0) as u32)),
-            satellites: None,
-            hdop: None,
+            satellites: measured.map(|measured| measured.satellites),
+            hdop: measured.map(|measured| measured.hdop),
             quality: rmc_quality(&rmc.mode),
         });
     }
@@ -1201,6 +1216,7 @@ impl NmeaParser {
 
     fn update_gga(&mut self, gga: &GGA) {
         let quality = gps_quality(&gga.gps_quality);
+        self.measured = None;
         if quality == FixQuality::NoFix {
             self.state.fix = None;
             self.state.signal.satellites_used = SatelliteCount::default();
@@ -1208,20 +1224,27 @@ impl NmeaParser {
         }
         self.state.signal.satellites_used = SatelliteCount::new(gga.sat_in_use);
 
-        let previous = self.state.fix.unwrap_or_default();
-        self.state.fix = Some(GnssFix {
-            latitude: latitude_e7(&gga.latitude),
-            longitude: longitude_e7(&gga.longitude),
+        let measured = Measured {
+            time: gga.time.clone(),
             altitude: gga
                 .altitude
                 .as_ref()
                 .map(|altitude| AltitudeMm::new((altitude.meters * 1_000.0) as i32)),
+            satellites: SatelliteCount::new(gga.sat_in_use),
+            hdop: dop_milli(gga.hdop),
+        };
+        let previous = self.state.fix.unwrap_or_default();
+        self.state.fix = Some(GnssFix {
+            latitude: latitude_e7(&gga.latitude),
+            longitude: longitude_e7(&gga.longitude),
+            altitude: measured.altitude,
             speed: previous.speed,
             course: previous.course,
-            satellites: Some(SatelliteCount::new(gga.sat_in_use)),
-            hdop: Some(dop_milli(gga.hdop)),
+            satellites: Some(measured.satellites),
+            hdop: Some(measured.hdop),
             quality,
         });
+        self.measured = Some(measured);
     }
 }
 
@@ -2156,6 +2179,29 @@ mod tests {
         assert_eq!(fix.altitude.map(|value| value.get()), Some(545_400));
         assert_eq!(fix.satellites.map(|value| value.get()), Some(8));
         assert_eq!(fix.hdop.map(|value| value.get()), Some(900));
+    }
+
+    /// The module sends GGA first in a burst and RMC last.
+    #[test]
+    fn rmc_keeps_what_the_same_seconds_gga_measured() {
+        let mut parser = NmeaParser::new();
+        let mut feed = |body: &str| {
+            let checksum = body.bytes().fold(0, |sum, byte| sum ^ byte);
+            for byte in std::format!("${body}*{checksum:02X}\r\n").bytes() {
+                parser.push(byte).unwrap();
+            }
+            parser.state().fix.unwrap()
+        };
+        feed("GNGGA,084640.000,5242.525210,N,00852.753092,W,1,15,1.08,11.394,M,58.233,M,,");
+        let fix = feed("GNRMC,084640.000,A,5242.525210,N,00852.753092,W,0.51,90.00,220926,,,A,V");
+        assert_eq!(fix.altitude.map(|value| value.get()), Some(11_394));
+        assert_eq!(fix.satellites.map(|value| value.get()), Some(15));
+        assert_eq!(fix.hdop.map(|value| value.get()), Some(1_080));
+        assert_eq!(fix.course.map(|value| value.get()), Some(90_000));
+
+        // The next second's GGA was lost, so nothing measured then is known.
+        let fix = feed("GNRMC,084641.000,A,5242.525210,N,00852.753092,W,0.51,90.00,220926,,,A,V");
+        assert_eq!((fix.altitude, fix.satellites, fix.hdop), (None, None, None));
     }
 
     #[test]
