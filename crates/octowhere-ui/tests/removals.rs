@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{Buffers, differing};
+use common::{Buffers, differing, unannounced};
 use embedded_graphics::prelude::Point;
 use octowhere_ui::{
     chrome::FB,
@@ -580,4 +580,31 @@ fn a_refusals_request_gone_when_tapped_is_shown_unavailable() {
     );
     tap(&mut driver, Point::new(132, 115));
     assert!(group_shows(&driver, "GROUP"), "{:?}", group_shown(&driver));
+}
+
+#[test]
+fn a_removals_row_says_when_its_switch_and_its_time_to_decline_change() {
+    let mut driver = start();
+    incoming(&mut driver, 150 * SECOND);
+    tap(&mut driver, BACK);
+    assert!(
+        drawer_shown(&driver)
+            .iter()
+            .any(|line| line.starts_with("Switch in 02:")),
+        "{:?}",
+        drawer_shown(&driver)
+    );
+    assert_eq!(unannounced(&mut driver, 140 * SECOND), []);
+    // After it, what the row says once the time to decline runs out.
+    driver.wait(70 * SECOND);
+    let until = driver.now() as i64 + 30 * SECOND as i64 + 500_000;
+    if let Some(current) = &mut sim(&mut driver).view_mut().removals.current
+        && let RemovalStage::Switched { decline, .. } = &mut current.stage
+    {
+        *decline = Decline::Until(until);
+    }
+    driver.wait(SECOND);
+    assert!(drawer_shows(&driver, "Decline available."));
+    assert_eq!(unannounced(&mut driver, 40 * SECOND), []);
+    assert!(drawer_shows(&driver, "Decline unavailable."));
 }

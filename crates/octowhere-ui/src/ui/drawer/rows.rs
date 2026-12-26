@@ -541,6 +541,9 @@ pub fn row(list: &mut List, event: &Event, top: i32, height: i32, context: &Cont
     let scaled = Scaled::new(top, height);
     let time = row_time(event, context.now, list);
     away_due(list, event, context);
+    if let Kind::Removal(removal) = &event.kind {
+        removals::lines_due(list, removal, context.own(), context.now);
+    }
     scaled.text(
         list,
         look.state,

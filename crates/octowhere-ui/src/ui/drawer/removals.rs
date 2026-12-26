@@ -184,6 +184,20 @@ pub fn look(removal: &RemovalView, own: u8, now: Micros) -> Look {
     }
 }
 
+/// Notes in `list` when the lines [`look`] gives `removal`'s row next change.
+pub fn lines_due(list: &mut List, removal: &RemovalView, own: u8, now: Micros) {
+    match removal.stage {
+        RemovalStage::Pending {
+            switch: Some(at), ..
+        } => _ = switch_in(at, now, list),
+        RemovalStage::Switched {
+            decline: Decline::Until(until),
+            ..
+        } if declinable(removal, own, now) => list.changes_at(until.max(0) as Micros + 1),
+        _ => {}
+    }
+}
+
 /// How the notice that this device was removed reads in its row and its toast.
 #[must_use]
 pub fn removed_look(by: u8, name: &Name) -> Look {
