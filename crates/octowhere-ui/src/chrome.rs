@@ -185,21 +185,12 @@ impl CoverageTarget for FB {
     // PERF: storing uniform runs as words, two pixels a word, or eight bytes of coverage at a
     // time all measured slower in the fault screen's frame than this, though faster alone.
     fn paint_row(&mut self, x: i32, y: i32, coverage: &[u8], color: Color, background: Color) {
-        const WIDTH: i32 = board::LCD_WIDTH as i32;
-        if !(0..board::LCD_HEIGHT as i32).contains(&y) {
-            return;
-        }
-        let start = x.max(0);
-        let end = x.saturating_add(coverage.len() as i32).min(WIDTH);
-        if start >= end {
-            return;
-        }
-        let coverage = &coverage[(start - x) as usize..(end - x) as usize];
-        let row = (y * WIDTH) as usize;
-        let pixels = &mut self.buffer_mut()[(row + start as usize) * 2..(row + end as usize) * 2];
         let raw = |color: Color| RawU16::from(color).into_inner().to_be_bytes();
         let (full, empty) = (raw(color), raw(background));
-        for (pixel, &covered) in pixels.as_chunks_mut::<2>().0.iter_mut().zip(coverage) {
+        let Some((pixels, coverage)) = self.row(x, y, coverage) else {
+            return;
+        };
+        for (pixel, &covered) in pixels.iter_mut().zip(coverage) {
             *pixel = match covered {
                 0 => empty,
                 u8::MAX => full,
@@ -209,7 +200,58 @@ impl CoverageTarget for FB {
     }
 }
 
+/// The part of a row of `coverage` starting at column `x` that lies in `columns`, and the column
+/// it starts at.
+#[inline(always)]
+fn clip_row(x: i32, coverage: &[u8], columns: core::ops::Range<i32>) -> Option<(i32, &[u8])> {
+    let start = x.max(columns.start);
+    let end = x.saturating_add(coverage.len() as i32).min(columns.end);
+    (start < end).then(|| (start, &coverage[(start - x) as usize..(end - x) as usize]))
+}
+
 impl FB {
+    /// The pixels a row of `coverage` from (`x`, `y`) on reaches, and the coverage of each.
+    #[inline(always)]
+    fn row<'c>(
+        &mut self,
+        x: i32,
+        y: i32,
+        coverage: &'c [u8],
+    ) -> Option<(&mut [[u8; 2]], &'c [u8])> {
+        const WIDTH: i32 = board::LCD_WIDTH as i32;
+        if !(0..board::LCD_HEIGHT as i32).contains(&y) {
+            return None;
+        }
+        let (start, coverage) = clip_row(x, coverage, 0..WIDTH)?;
+        let from = (y * WIDTH + start) as usize;
+        let pixels = &mut self.buffer_mut()[from * 2..(from + coverage.len()) * 2];
+        Some((pixels.as_chunks_mut().0, coverage))
+    }
+
+    /// Skips uncovered pixels, stores `color` over fully covered ones, and stores what `mix`
+    /// returns for the rest, given the pixel's bytes.
+    #[inline(always)]
+    fn blend_row_with(
+        &mut self,
+        x: i32,
+        y: i32,
+        coverage: &[u8],
+        color: Color,
+        mix: impl Fn(&[u8], u8) -> Color,
+    ) {
+        let full = RawU16::from(color).into_inner().to_be_bytes();
+        let Some((pixels, coverage)) = self.row(x, y, coverage) else {
+            return;
+        };
+        for (pixel, &covered) in pixels.iter_mut().zip(coverage) {
+            match covered {
+                0 => {}
+                u8::MAX => *pixel = full,
+                _ => *pixel = RawU16::from(mix(pixel, covered)).into_inner().to_be_bytes(),
+            }
+        }
+    }
+
     /// The colour stored at `point`, or `None` outside the panel.
     #[must_use]
     pub fn pixel(&self, point: Point) -> Option<Color> {
@@ -220,52 +262,6 @@ impl FB {
         let at = ((point.y * width + point.x) * 2) as usize;
         let bytes = [self.buffer()[at], self.buffer()[at + 1]];
         Some(Rgb565::from(RawU16::new(u16::from_be_bytes(bytes))))
-    }
-}
-
-trait BlendRowWith {
-    /// Clips the row to the framebuffer, skips uncovered pixels, stores `color` over fully covered
-    /// ones, and stores what `mix` returns for the rest, given the pixel's bytes.
-    fn blend_row_with(
-        &mut self,
-        x: i32,
-        y: i32,
-        coverage: &[u8],
-        color: Color,
-        mix: impl Fn(&[u8], u8) -> Color,
-    );
-}
-
-impl BlendRowWith for FB {
-    #[inline(always)]
-    fn blend_row_with(
-        &mut self,
-        x: i32,
-        y: i32,
-        coverage: &[u8],
-        color: Color,
-        mix: impl Fn(&[u8], u8) -> Color,
-    ) {
-        const WIDTH: i32 = board::LCD_WIDTH as i32;
-        if !(0..board::LCD_HEIGHT as i32).contains(&y) {
-            return;
-        }
-        let start = x.max(0);
-        let end = x.saturating_add(coverage.len() as i32).min(WIDTH);
-        if start >= end {
-            return;
-        }
-        let coverage = &coverage[(start - x) as usize..(end - x) as usize];
-        let row = (y * WIDTH) as usize;
-        let pixels = &mut self.buffer_mut()[(row + start as usize) * 2..(row + end as usize) * 2];
-        let full = RawU16::from(color).into_inner().to_be_bytes();
-        for (pixel, &covered) in pixels.as_chunks_mut::<2>().0.iter_mut().zip(coverage) {
-            match covered {
-                0 => {}
-                u8::MAX => *pixel = full,
-                _ => *pixel = RawU16::from(mix(pixel, covered)).into_inner().to_be_bytes(),
-            }
-        }
     }
 }
 
@@ -331,17 +327,8 @@ impl<T: CoverageTarget> Window<'_, T> {
         if y < top.y || y >= top.y + self.clip.size.height as i32 {
             return None;
         }
-        let start = x.max(top.x);
-        let end = x
-            .saturating_add(coverage.len() as i32)
-            .min(top.x + self.clip.size.width as i32);
-        (start < end).then(|| {
-            (
-                start,
-                y,
-                &coverage[(start - x) as usize..(end - x) as usize],
-            )
-        })
+        let columns = top.x..top.x + self.clip.size.width as i32;
+        clip_row(x, coverage, columns).map(|(start, coverage)| (start, y, coverage))
     }
 }
 
@@ -560,15 +547,13 @@ impl<T: CoverageTarget<Color = Color>> CoverageTarget for Knockout<'_, T> {
     }
 
     fn blend_row(&mut self, x: i32, y: i32, coverage: &[u8], color: Self::Color) {
-        const WIDTH: i32 = board::LCD_WIDTH as i32;
         if !self.rows.contains(&y) || self.skip.contains(&y) {
             return;
         }
-        let (start, end) = (x.max(0), x.saturating_add(coverage.len() as i32).min(WIDTH));
-        if start >= end {
+        let Some((start, coverage)) = clip_row(x, coverage, 0..board::LCD_WIDTH as i32) else {
             return;
-        }
-        let coverage = &coverage[(start - x) as usize..(end - x) as usize];
+        };
+        let end = start + coverage.len() as i32;
         let painted = &mut self.painted[y as usize];
         let from = i32::from(*painted);
         if from < start {
@@ -741,15 +726,12 @@ impl DrawTarget for Recording {
 impl CoverageTarget for Recording {
     /// Rows off the panel, and a row's uncovered ends, are left out.
     fn blend_row(&mut self, x: i32, y: i32, coverage: &[u8], _: Color) {
-        const WIDTH: i32 = board::LCD_WIDTH as i32;
         if !(0..board::LCD_HEIGHT as i32).contains(&y) {
             return;
         }
-        let (start, end) = (x.max(0), x.saturating_add(coverage.len() as i32).min(WIDTH));
-        if start >= end {
+        let Some((start, coverage)) = clip_row(x, coverage, 0..board::LCD_WIDTH as i32) else {
             return;
-        }
-        let coverage = &coverage[(start - x) as usize..(end - x) as usize];
+        };
         let Some(first) = coverage.iter().position(|&c| c != 0) else {
             return;
         };
