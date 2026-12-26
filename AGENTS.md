@@ -393,7 +393,10 @@ branch, based on a committed revision rather than on uncommitted work, and build
 `async_main`, as `fontdue-target-bench` does, so the branch still builds normally. Report the
 branch and the command that reruns it alongside the numbers. The branches below predate the
 firmware's move into `firmware/` (2026-10-04), so each builds from its own root, as the
-repository did then. Existing ones: `bench/f32-division`,
+repository did then. A commit without `c5df59e` builds only with the old fonts put back under
+`assets/`: their licences keep them out of this repository, and its history was rewritten without
+them. The owner has them. Never commit them or push a commit from before the rewrite.
+Existing ones: `bench/f32-division`,
 and `bench/fontdue`, which adds IRAM placement (`fontdue-iram`), a serial glyph dump
 (`fontdue-bench-dump`, compared by `tools/compare-glyph-dumps.py`) and a compressed line store
 decode bench (`fontdue-line-store`) to the font benchmark; `bench/opt-level`, which times the

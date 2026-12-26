@@ -218,7 +218,9 @@ Recorded 2026-09-26. These override the hand-off where they differ.
     Light for Fraktion Sans Light, all under the SIL Open Font License. Martian Mono is cut so
     that its capitals' height and its pen step are KH Interference's, which keeps the layouts;
     `INTERFERENCE` on the compass went from 24 px to 23 px to stay in its band. Earlier entries
-    name the faces of their day. Maratype stays, on entry 13's clearance.
+    name the faces of their day. Maratype stays, on entry 13's clearance. The history was
+    rewritten without the old files (owner, 2026-12-26), so earlier commits do not build as they
+    are.
 38. **Sound, and where its setting is** (built 2026-12-24; the owner asked for sound, and has not
     yet reviewed or heard this). The device rings for messages, removals, pairings, faults, the
     start-up and the power-off, never for a touch. `SCREEN-DESIGN-BRIEF.md`, "Sounds", has the
