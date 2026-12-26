@@ -31,7 +31,8 @@ as a scenario needs. It models:
 - a link between each pair of devices, in each direction, with its own loss and strength;
 - packets that occupy the channel for their real airtime, collide, and are captured by a receiver
   when 6 dB stronger than the rest;
-- a channel check that sees another packet only a few symbols after it starts;
+- a channel check that sees another packet only a few symbols after it starts, and never one that
+  started before the receiver did;
 - crystals that drift, storage that fails, and devices that restart from what they stored.
 
 Every random choice comes from one seed, so a failure can be run again exactly.

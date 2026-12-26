@@ -202,8 +202,8 @@ impl World {
     }
 
     /// Whether `node`'s radio, receiving, finds the channel clear: no packet on its channel by
-    /// a link to it that started long enough ago to detect, and none arrived that it has not
-    /// read.
+    /// a link to it that started long enough ago to detect and since it began receiving, and none
+    /// arrived that it has not read.
     pub fn is_clear(&self, node: usize) -> bool {
         let now = self.now();
         let nodes = self.nodes.borrow();
@@ -211,9 +211,13 @@ impl World {
         if radio.received.is_some() {
             return false;
         }
+        let Mode::Receiving(since) = radio.mode else {
+            return true;
+        };
         let links = self.links.borrow();
         !self.air.borrow().iter().any(|sent| {
             sent.sender != node
+                && sent.start >= since
                 && sent.channel == radio.channel
                 && sent.start + DETECT_US <= now
                 && now < sent.end

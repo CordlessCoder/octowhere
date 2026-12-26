@@ -555,3 +555,29 @@ pub fn grouped(count: u8, utc: u32) -> Vec<Start> {
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A board's modem tells of a packet under way from its preamble or header, so a receiver
+    /// that came on after both sees nothing.
+    #[test]
+    fn a_receiver_started_during_a_packet_finds_the_channel_clear() {
+        let mut sim = Sim::new(1);
+        let (sender, receiver) = (sim.add_radio(), sim.add_radio());
+        sim.link_all(Link::default());
+        let channel = (869_480_000, 0x12);
+        let receive_since = |sim: &Sim, since| {
+            let radio = &mut sim.world.nodes.borrow_mut()[receiver].radio;
+            (radio.channel, radio.mode) = (channel, Mode::Receiving(since));
+        };
+        sim.transmit(sender, &[0; 64], channel);
+        receive_since(&sim, 0);
+        sim.run_to(20_000);
+        assert!(!sim.world.is_clear(receiver));
+        receive_since(&sim, 20_000);
+        sim.run_to(40_000);
+        assert!(sim.world.is_clear(receiver));
+    }
+}

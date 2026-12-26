@@ -54,7 +54,8 @@ initialization or peripheral mappings.
   board's seams.
 - `crates/octowhere-sim/` runs several nodes on the host, each `octowhere-node`'s node
   unchanged, on virtual time: a simulated air between their radios by a link matrix, with
-  collisions, half-duplex radios and a channel check that sees a packet a few symbols in; clocks with their own drift; stores that can fail a write
+  collisions, half-duplex radios and a channel check that sees a packet a few symbols in, but
+  not one that began before the receiver did; clocks with their own drift; stores that can fail a write
   and restart a node from what they hold; and seeded random sources, so that a run repeats.
   Scenarios are its tests (`tests/scenarios.rs`), which read each node's log lines;
   `OCTOWHERE_SIM_LOG=1` prints them as they come. `tests/security.rs` stages the open items of
