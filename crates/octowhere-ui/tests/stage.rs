@@ -1028,7 +1028,7 @@ fn the_time_types_in_again_when_a_fix_or_zone_replaces_it_and_not_on_a_tick() {
 
 use octowhere_ui::ui::{
     panel,
-    screens::{Battery, Gnss, PeripheralState},
+    screens::{Battery, Gnss, GnssHealth, PeripheralState},
     settings::{Choices, Page},
     stage::{Store, Update},
 };
@@ -1839,6 +1839,34 @@ fn open_replay_chooser(steps: i32) -> Driver<'static> {
         );
     }
     driver
+}
+
+/// A toast that REPLAY is tapped under is told of again once the start-up has played.
+#[test]
+fn a_toast_waits_for_a_replay_to_finish() {
+    // A demonstration, which plays for longer than a toast shows.
+    let mut driver = open_replay_chooser(1);
+    driver.settle();
+    driver.sensors(Sensors {
+        gnss: Gnss {
+            health: GnssHealth {
+                recovering: true,
+                failed_resets: 3,
+                ..GnssHealth::default()
+            },
+            ..Gnss::default()
+        },
+        ..Sensors::default()
+    });
+    assert!(driver.stage.toast().is_some());
+    tap(&mut driver, 233, 258);
+    assert!(driver.stage.starting_up());
+    common::sleeps_between_changes(&mut driver, 6_000_000, "under a replay");
+    while driver.stage.starting_up() {
+        driver.wait(100_000);
+    }
+    driver.wait(500_000);
+    assert!(driver.stage.toast().is_some());
 }
 
 /// It shows the last choice above the first and the first below the last.

@@ -14,7 +14,7 @@ use octowhere_ui::{
         stage::{Input, Stage},
     },
 };
-use octowhere_ui_script::Driver;
+use octowhere_ui_script::{Driver, FRAME};
 
 /// Two framebuffers drawn in turn as the frame loop draws them: each repaints the damage of the
 /// step before as well as its own, since it last saw the frame before that.
@@ -86,6 +86,21 @@ impl Buffers {
             }
         }
         &self.fbs[index]
+    }
+}
+
+/// Steps on for `time`, and fails if the stage stands still with its next change already past: the
+/// frame loop, which sleeps until that change, would then run without stopping.
+pub fn sleeps_between_changes(driver: &mut Driver, time: Micros, what: &str) {
+    let end = driver.now() + time;
+    while driver.now() < end {
+        driver.step(Input::default());
+        let due = driver.stage.next_change();
+        assert!(
+            driver.stage.is_changing() || due.is_none_or(|due| due + 2 * FRAME > driver.now()),
+            "{what}: due {due:?} at {}",
+            driver.now()
+        );
     }
 }
 

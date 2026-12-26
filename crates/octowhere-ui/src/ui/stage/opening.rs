@@ -130,6 +130,7 @@ impl Stage {
             Replay::Failing(part) => Startup::demo(part, now),
         };
         self.cut = None;
+        self.hold_toast();
         self.show(Screen::Clock);
         self.startup_due = startup.next_change(now);
         self.startup_view = startup.view(now);

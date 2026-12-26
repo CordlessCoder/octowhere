@@ -1073,7 +1073,9 @@ impl Stage {
             self.true_heading,
             members::true_heading(&self.peripherals.compass, self.declination),
         );
-        self.show_surfaces(now);
+        if self.startup.is_none() {
+            self.show_surfaces(now);
+        }
         self.track_overlay(now);
         self.step_cut(now);
 

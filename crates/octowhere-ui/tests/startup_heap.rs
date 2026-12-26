@@ -9,7 +9,11 @@ use std::{
 use embedded_graphics::prelude::Point;
 use octowhere_ui::{
     chrome::FB,
-    ui::startup::{Outcome, Part},
+    ui::{
+        screens::Screen,
+        settings::Page,
+        startup::{Outcome, Part},
+    },
 };
 use octowhere_ui_script::Driver;
 
@@ -63,8 +67,37 @@ fn held_after_startup(skip_after: Option<u64>) -> isize {
     LIVE.load(Ordering::Relaxed) - before
 }
 
+/// How much the tap that replays the start-up frees, which holds buffers of its own.
+fn freed_by_a_replay() -> isize {
+    let mut driver = Driver::on(Screen::Clock);
+    let mut drag = |from: Point, to: Point| {
+        driver.swipe(from, to, 300_000);
+        driver.settle();
+        driver.wait(400_000);
+    };
+    // The settings' second page, its last row, and that page's end.
+    drag(Point::new(233, 80), Point::new(233, 420));
+    drag(Point::new(380, 250), Point::new(80, 250));
+    driver.tap(Point::new(233, 366));
+    driver.wait(400_000);
+    assert!(matches!(driver.stage.page(), Some(Page::Device(_))));
+    for _ in 0..2 {
+        driver.swipe(Point::new(233, 440), Point::new(233, 80), 300_000);
+    }
+    driver.wait(400_000);
+    driver.tap(Point::new(233, 298));
+    driver.wait(400_000);
+    let before = LIVE.load(Ordering::Relaxed);
+    driver.tap(Point::new(233, 258));
+    assert!(driver.stage.starting_up());
+    before - LIVE.load(Ordering::Relaxed)
+}
+
+/// One test, since another would allocate beside it.
 #[test]
-fn a_skipped_start_up_leaves_no_more_on_the_heap_than_one_played_through() {
+fn the_start_up_holds_its_own_buffers_alone() {
+    let freed = freed_by_a_replay();
+    assert!(freed > 12_000, "a replay freed {freed} bytes");
     let played = held_after_startup(None);
     let skipped = held_after_startup(Some(1_500_000));
     assert!(
