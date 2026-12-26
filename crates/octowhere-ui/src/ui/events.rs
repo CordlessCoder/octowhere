@@ -211,17 +211,6 @@ impl Event {
     }
 }
 
-/// Why a dismissal did nothing.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Kept {
-    Protected(Protected),
-    /// What it shows still holds, a conversation's unread messages or a removal the mesh shows,
-    /// which would only bring it back.
-    Live,
-    /// No event has the id, or no longer has it.
-    Gone,
-}
-
 /// A conversation with unread messages, kept apart from the history and smaller than an
 /// [`Event`], since there can be many.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -441,30 +430,16 @@ impl Events {
         self.list.retain(|event| !Self::clearable(&sources, event));
     }
 
-    /// Removes one settled event, read or not, as its detail's DISMISS does. Its eligibility is
-    /// checked now, by its id.
-    pub fn dismiss(&mut self, id: Id) -> Result<(), Kept> {
-        if self
-            .conversations
-            .iter()
-            .any(|conversation| conversation.id == id)
-        {
-            return Err(Kept::Live);
+    /// Removes one settled event, read or not, as its detail's DISMISS does, and returns whether
+    /// it did. One still live stays, since what it shows would only bring it back.
+    pub fn dismiss(&mut self, id: Id) -> bool {
+        let settled = self.list.iter().position(|event| {
+            event.id == id && event.protected().is_none() && !self.sources.hold(event)
+        });
+        if let Some(index) = settled {
+            self.list.remove(index);
         }
-        let index = self
-            .list
-            .iter()
-            .position(|event| event.id == id)
-            .ok_or(Kept::Gone)?;
-        let event = &self.list[index];
-        if let Some(protected) = event.protected() {
-            return Err(Kept::Protected(protected));
-        }
-        if self.sources.hold(event) {
-            return Err(Kept::Live);
-        }
-        self.list.remove(index);
-        Ok(())
+        settled.is_some()
     }
 
     fn get_mut(&mut self, id: Id) -> Option<&mut Event> {
@@ -1100,7 +1075,7 @@ mod tests {
         assert_eq!(event.kind, Kind::Restarted(crash));
         assert!(event.unread);
         assert_eq!(event.protected(), None);
-        assert_eq!(events.dismiss(id), Ok(()));
+        assert!(events.dismiss(id));
         assert_eq!(events.len(), 0);
     }
 
@@ -1146,20 +1121,14 @@ mod tests {
         let running = events
             .removals(&shown(Some(removal(1, 2, PENDING)), None), Some(0), 1)
             .unwrap();
-        assert_eq!(
-            events.dismiss(fault),
-            Err(Kept::Protected(Protected::Unresolved))
-        );
-        assert_eq!(
-            events.dismiss(running),
-            Err(Kept::Protected(Protected::Unfinished))
-        );
+        assert!(!events.dismiss(fault));
+        assert!(!events.dismiss(running));
         events.mark_all_read();
         assert_eq!(events.unread(), 0);
         assert!(!events.can_clear_read());
         events.clear_read();
         assert_eq!(events.len(), 2);
-        assert_eq!(events.dismiss(99), Err(Kept::Gone));
+        assert!(!events.dismiss(99));
     }
 
     #[test]
@@ -1274,7 +1243,7 @@ mod tests {
             .ordered()
             .find(|event| matches!(event.kind, Kind::Removed { .. }))
             .unwrap();
-        assert_eq!(events.dismiss(removed.id), Err(Kept::Live));
+        assert!(!events.dismiss(removed.id));
     }
 
     #[test]
@@ -1282,11 +1251,7 @@ mod tests {
         let mut events = Events::default();
         let mut store = store(1..2, true);
         let id = events.messages(&store, Some(0), 10).expect("told");
-        assert_eq!(
-            events.dismiss(id),
-            Err(Kept::Live),
-            "it has unread messages"
-        );
+        assert!(!events.dismiss(id), "it has unread messages");
         store.get_mut(1).unwrap().unread = false;
         assert_eq!(events.messages(&store, Some(0), 20), None);
         assert_eq!(events.history(), 1);
@@ -1465,9 +1430,9 @@ mod tests {
             None
         );
         // Shown still, it would only come back.
-        assert_eq!(events.dismiss(id), Err(Kept::Live));
+        assert!(!events.dismiss(id));
         events.removals(&shown(None, None), Some(0), 4_000);
-        assert_eq!(events.dismiss(id), Ok(()));
+        assert!(events.dismiss(id));
     }
 
     #[test]

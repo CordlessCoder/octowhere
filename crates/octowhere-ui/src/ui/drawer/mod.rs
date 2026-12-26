@@ -678,7 +678,7 @@ impl Drawer {
                     _ => {
                         if rows::dismiss_button(&event)
                             .is_some_and(|area| parts::pressed(area, point))
-                            && events.dismiss(id).is_ok()
+                            && events.dismiss(id)
                         {
                             self.child = None;
                         }
