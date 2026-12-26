@@ -12,7 +12,7 @@ use embedded_graphics::{
     primitives::Rectangle,
 };
 
-use crate::chrome::{self, Color, CoverageTarget, DISPLAY_SIZE, Dirty};
+use crate::chrome::{self, CENTER, Color, CoverageTarget, DISPLAY_SIZE, Dirty, GLASS};
 
 /// Where a scatter's marks lie and how they look. The density law and the two marks are fixed.
 #[derive(Clone, Debug, PartialEq)]
@@ -128,8 +128,6 @@ const TONE_FLOOR: f32 = 0.15;
 const TONE_RANGE: f32 = 0.6;
 const TONE_SPREAD: f32 = 0.6;
 const TONE_SEED: u32 = 0x746f_6e65;
-/// The glass's radius about the panel's centre. A mark shows only if it lies wholly inside.
-const GLASS: i32 = DISPLAY_SIZE.width as i32 / 2;
 /// The most grid points a scatter has across and down, and in all.
 const SPAN: usize = DISPLAY_SIZE.width as usize / PITCH as usize + 2;
 const MOST_POINTS: usize = SPAN * SPAN;
@@ -143,7 +141,7 @@ impl Scatter {
         color: chrome::PURPLE,
         tones: None,
         fields: &[Field {
-            center: Point::new(233, 233),
+            center: CENTER,
             radius: 228.0,
             seed: 0x6f63_7477,
             law: Law::Radial,

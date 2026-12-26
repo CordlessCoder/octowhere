@@ -18,10 +18,10 @@ use super::{
     text::style,
 };
 use crate::chrome::{
-    self, Color, CoverageTarget, DISPLAY, FontdueRenderer, MONO, MONO_BOLD, MONO_HEAVY, SANS,
+    self, CENTER, Color, CoverageTarget, DISPLAY, FontdueRenderer, MONO, MONO_BOLD, MONO_HEAVY,
+    SANS,
 };
 
-const CENTER: Point = Point::new(233, 233);
 const DIGITS_PX: u32 = 136;
 /// Each digit's pen, where the clock face's digits sit: Mono ExtraBold, or Bold for the unknown time's
 /// dashes.

@@ -25,8 +25,8 @@ use super::{
     text::{self, style},
 };
 use crate::chrome::{
-    self, Color, CoverageTarget, DISPLAY, FontdueRenderer, Knockout, MONO, MONO_BOLD, MONO_HEAVY,
-    OnBackground, Window,
+    self, CENTER, Color, CoverageTarget, DISPLAY, FontdueRenderer, GLASS, Knockout, MONO,
+    MONO_BOLD, MONO_HEAVY, OnBackground, Window,
 };
 
 /// How many parts the self-test waits for.
@@ -83,7 +83,7 @@ impl Part {
             Self::Touch => &[0b00100, 0b00100, 0b11011, 0b00100, 0b00100],
             Self::Motion => &[0b10000, 0b10000, 0b10000, 0b10000, 0b11111],
             Self::Magnet => &[0b11011, 0b11011, 0b11011, 0b11111, 0b01110],
-            Self::Gnss => &GNSS,
+            Self::Gnss => &icon::GNSS,
             Self::Radio => &[0b00100, 0b01010, 0b10001, 0b00100, 0b00100],
         }
     }
@@ -541,9 +541,6 @@ fn landed((outcome, at): (Outcome, Micros)) -> Micros {
         at
     }
 }
-
-pub(super) const CENTER: Point = Point::new(233, 233);
-pub(super) const GNSS: Glyph = [0b00100, 0b01010, 0b10101, 0b01010, 0b00100];
 
 /// Everything the sequence shows that is not its own: the time, and the version.
 pub struct Context<'a> {
@@ -1343,8 +1340,6 @@ const FRAGMENTS: [Rectangle; 3] = [
     Rectangle::new(Point::new(176, 102), Size::new(105, 55)),
     Rectangle::new(Point::new(344, 100), Size::new(71, 59)),
 ];
-/// The glass's radius, which the surface is clipped to.
-const GLASS: i32 = 233;
 /// How far what is left lifts by the exit's end, easing in from its third frame.
 const LIFT: f32 = 340.0;
 

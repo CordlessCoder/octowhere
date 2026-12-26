@@ -10,8 +10,8 @@ use embedded_graphics::{
 
 use super::STEP;
 use crate::{
-    chrome::{self, Color, CoverageTarget, Dirty},
-    ui::{compass_screen::CENTER, gesture::Micros, stroke},
+    chrome::{self, CENTER, Color, CoverageTarget, Dirty},
+    ui::{gesture::Micros, stroke},
 };
 
 pub const BLOCKS: u8 = SEGMENTS.len() as u8;

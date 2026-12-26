@@ -12,6 +12,7 @@ use crate::chrome::{self, Color};
 /// Five rows of five modules, bit 4 the leftmost.
 pub type Glyph = [u8; 5];
 
+pub const GNSS: Glyph = [0b00100, 0b01010, 0b10101, 0b01010, 0b00100];
 pub const NO_DATA: Glyph = [0b11100, 0b11000, 0b00100, 0b00011, 0b00111];
 
 /// Where an icon sits and how large its modules are.

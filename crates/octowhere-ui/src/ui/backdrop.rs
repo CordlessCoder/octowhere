@@ -16,7 +16,7 @@ use super::{
     scatter::{self, Changes, Field, Law, Look, Scatter, Tones},
     stroke,
 };
-use crate::chrome::{self, Color, CoverageTarget, DISPLAY_SIZE};
+use crate::chrome::{self, CENTER, Color, CoverageTarget, DISPLAY_SIZE, GLASS};
 
 /// A pattern that stands still.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -43,8 +43,6 @@ const ORANGES: [Color; 3] = chrome::HAZARD;
 
 const WIDTH: i32 = DISPLAY_SIZE.width as i32;
 const HEIGHT: i32 = DISPLAY_SIZE.height as i32;
-/// The glass's centre and radius.
-const GLASS: i32 = WIDTH / 2;
 
 /// Draws `pattern` on black.
 pub fn draw<D: CoverageTarget<Color = Color>>(
@@ -429,7 +427,7 @@ const CHEVRONS: Scatter = Scatter {
         dense: CHEVRON_PEAK,
     }),
     fields: &[Field {
-        center: Point::new(GLASS, GLASS),
+        center: CENTER,
         radius: 222.0,
         seed: 0x63_6876,
         law: Law::Chevrons {

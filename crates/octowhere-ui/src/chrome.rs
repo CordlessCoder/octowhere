@@ -20,6 +20,11 @@ pub type Color = embedded_graphics::pixelcolor::Rgb565;
 
 pub const DISPLAY_SIZE: Size = Size::new(board::LCD_WIDTH as u32, board::LCD_HEIGHT as u32);
 pub const DISPLAY_BBOX: Rectangle = Rectangle::new(Point::new_equal(0), DISPLAY_SIZE);
+/// The round glass's radius, and the panel's middle.
+pub const GLASS: i32 = board::LCD_WIDTH as i32 / 2;
+pub const CENTER: Point = Point::new_equal(GLASS);
+// The compass turns half its dial's damage about the middle for the rest.
+const _: () = assert!(board::LCD_WIDTH == board::LCD_HEIGHT && board::LCD_WIDTH.is_multiple_of(2));
 
 pub type FB = crate::framebuffer::Framebuffer<
     {

@@ -4,13 +4,13 @@ use common::{Buffers, differing, differing_as_shown};
 use embedded_graphics::prelude::{Point, Size};
 use embedded_graphics::primitives::Rectangle;
 use octowhere_ui::{
-    chrome::{self, Color, Dirty, FB, Window},
+    chrome::{self, CENTER, Color, Dirty, FB, Window},
     tz::DATABASE,
     ui::{
         clock::{ClockState, DateTime, ZoneMode, ZoneState},
         clock_screen::Accents as ClockAccents,
         compass::CompassView,
-        compass_screen::{Accents, CENTER as COMPASS_CENTER},
+        compass_screen::Accents,
         gesture::{LIFT_GRACE, Micros, SILENT_LIFT},
         motion::{STEP, build, ring},
         screens::Screen,
@@ -79,7 +79,7 @@ fn a_cover_on_the_clock_changes_nothing() {
 #[test]
 fn a_tap_on_the_compass_does_nothing() {
     let mut driver = settled_on_compass();
-    let updates = driver.stroke(&[COMPASS_CENTER + Point::new(30, -40)]);
+    let updates = driver.stroke(&[CENTER + Point::new(30, -40)]);
     assert!(updates.iter().all(|update| !update.recalibrate));
     driver.tap(Point::new(233, 73));
     assert!(!driver.stage.is_changing());

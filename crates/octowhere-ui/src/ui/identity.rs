@@ -21,14 +21,15 @@ use embedded_graphics::{
 use super::{
     charging::{self, MAX_BARS, Span},
     clock::ClockView,
+    icon,
     scatter::{Field, Law, Look, Scatter, Shown, Tones},
     screens, smooth,
-    startup::{self, CENTER, Context},
+    startup::{self, Context},
     text::{self, style},
 };
 use crate::chrome::{
-    self, Color, CoverageTarget, Dirty, FontdueRenderer, MARATYPE, MONO, MONO_HEAVY, OnBackground,
-    Part, Recording,
+    self, CENTER, Color, CoverageTarget, Dirty, FontdueRenderer, MARATYPE, MONO, MONO_HEAVY,
+    OnBackground, Part, Recording,
 };
 
 /// The identity's frames, then the card's.
@@ -777,7 +778,7 @@ fn draw_row<D: CoverageTarget<Color = Color>>(
             }
         }
         if shown(3) {
-            modules(&mut line, startup::GNSS[band], 5, GNSS_LEFT, GNSS_MODULE);
+            modules(&mut line, icon::GNSS[band], 5, GNSS_LEFT, GNSS_MODULE);
         }
         for y in 0..DIGIT_MODULE.1 as i32 {
             target.blend_row(left, ROW_TOP + band as i32 * 5 + y, &line, chrome::LIME);

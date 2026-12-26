@@ -24,11 +24,10 @@ use super::{
     text::{self, style},
 };
 use crate::chrome::{
-    self, Color, CoverageTarget, DISPLAY, FontdueRenderer, MONO, MONO_BOLD, MONO_HEAVY,
+    self, CENTER, Color, CoverageTarget, DISPLAY, FontdueRenderer, MONO, MONO_BOLD, MONO_HEAVY,
     OnBackground, SANS, Window,
 };
 
-const CENTER: Point = Point::new(233, 233);
 const DIGITS_PX: u32 = 136;
 /// The pens that centre the digits' ink on columns 103 and 185, and the seconds' on 401 and
 /// 425, in Mono ExtraBold or in the withheld time's Bold dashes.
@@ -46,7 +45,7 @@ const TILE: Tile = Tile {
 /// its ends round with the page.
 const BAND_ROWS: core::ops::Range<i32> = 198..318;
 /// The band reaches past the glass by the pixel shift's reach, so it meets the edge shifted.
-const BAND_RADIUS: f32 = 233.0 + super::shift::REACH as f32;
+const BAND_RADIUS: f32 = (chrome::GLASS + super::shift::REACH) as f32;
 const BAND: Rectangle = Rectangle::new(Point::new(0, 198), Size::new(466, 120));
 /// Where each line's ink and reveal blocks can land, whatever it shows, with a pixel spare.
 /// A part whose region the damage misses is skipped without laying its text out.
@@ -119,7 +118,6 @@ const DENSE: f32 = 0.8;
 const BUILD_MIDDLE: i32 = 138;
 const BUILD_SMALL: Rectangle = Rectangle::new(Point::new(258, 198), Size::new(208, 120));
 const BUILD_HAIR_LEVEL: u8 = 101;
-const GNSS: Glyph = [0b00100, 0b01010, 0b10101, 0b01010, 0b00100];
 const RTC: Glyph = [0b11111, 0b10001, 0b10101, 0b10001, 0b11111];
 const STOPPED: Glyph = [0b01010, 0b01010, 0b01010, 0b01010, 0b01010];
 const NO_ZONE: Glyph = [0b01110, 0b10001, 0b00110, 0b00000, 0b00100];
@@ -240,7 +238,7 @@ impl Mode {
             Self::NoData => (&icon::NO_DATA, chrome::RED),
             Self::Stopped => (&STOPPED, chrome::ORANGE),
             Self::NoZone => (&NO_ZONE, chrome::WHITE),
-            Self::Local { gnss: true } => (&GNSS, chrome::BLUE),
+            Self::Local { gnss: true } => (&icon::GNSS, chrome::BLUE),
             Self::Local { gnss: false } => (&RTC, chrome::GRAY),
         }
     }

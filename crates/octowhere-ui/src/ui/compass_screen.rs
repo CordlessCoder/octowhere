@@ -23,16 +23,10 @@ use super::{
     text::style,
 };
 use crate::chrome::{
-    self, Color, CoverageTarget, DISPLAY, FontdueRenderer, MONO, MONO_BOLD, MONO_HEAVY,
+    self, CENTER, Color, CoverageTarget, DISPLAY, FontdueRenderer, MONO, MONO_BOLD, MONO_HEAVY,
     OnBackground, RgbColorExt as _, Window,
 };
 
-pub const CENTER: Point = Point::new(233, 233);
-// The dial's damage is worked out for half of it and turned about the panel's centre for the rest.
-const _: () = assert!(
-    CENTER.x * 2 == crate::board::LCD_WIDTH as i32
-        && CENTER.y * 2 == crate::board::LCD_HEIGHT as i32
-);
 /// How bright the always-on face's time is as an outline, on its way out.
 const ROUSE_LEVEL: u8 = 101;
 /// Every state shares the slab, so a state change does not move it. It ends 16 px above the tilt
