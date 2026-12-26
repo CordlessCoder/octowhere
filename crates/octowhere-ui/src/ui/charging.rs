@@ -302,6 +302,14 @@ fn centred(at: f32, width: u32, length: u32) -> Mark {
     Mark { left, width }
 }
 
+/// Whether an inner bar with its middle at `place`, as a share of the length, shows by frame
+/// `bands`: from the frame of the logo's bar nearest it.
+fn popped(place: f32, bands: u8) -> bool {
+    POPS.iter()
+        .min_by(|a, b| (a.0 - place).abs().total_cmp(&(b.0 - place).abs()))
+        .is_some_and(|&(_, frame)| bands >= frame + SEED_FROM - LOGO_SEED)
+}
+
 /// The gauge's marks across a fill `length` px long at frame `bands`. Marks may overlap, and
 /// the gauge is their union. In the loop each slice moves straight between its open place and
 /// its joined one, all of a beat's slices together, rounded once, so none turns back mid-move
@@ -345,11 +353,7 @@ pub fn marks(length: u32, bands: u8) -> heapless::Vec<Mark, MAX_SLICES> {
         }
         for i in 1..last {
             let middle = (poses.open[i] as f32 + poses.widths[i] as f32 / 2.0) / length as f32;
-            let nearest = POPS
-                .iter()
-                .min_by(|a, b| (a.0 - middle).abs().total_cmp(&(b.0 - middle).abs()))
-                .map_or(0, |&(_, frame)| frame);
-            if bands >= nearest + SEED_FROM - LOGO_SEED {
+            if popped(middle, bands) {
                 _ = out.push(poses.slice(i, poses.open[i]));
             }
         }
@@ -423,11 +427,7 @@ pub fn build_in(frame: u32, rest: &[Span], out: &mut heapless::Vec<Span, MAX_BAR
     }
     for bar in &rest[1..rest.len() - 1] {
         let place = (bar.left + bar.width / 2.0) / length;
-        let nearest = POPS
-            .iter()
-            .min_by(|a, b| (a.0 - place).abs().total_cmp(&(b.0 - place).abs()))
-            .map_or(0, |&(_, frame)| frame);
-        if bands >= nearest + SEED_FROM - LOGO_SEED && out.push(*bar).is_err() {
+        if popped(place, bands) && out.push(*bar).is_err() {
             return;
         }
     }
