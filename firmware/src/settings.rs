@@ -11,7 +11,7 @@ use core::sync::atomic::{AtomicU32, Ordering};
 
 use defmt::warn;
 use ekv::{Config, Database, MountError, ReadError, flash::PageID};
-use embassy_sync::blocking_mutex::raw::NoopRawMutex;
+use embassy_sync_09::blocking_mutex::raw::NoopRawMutex;
 use embassy_time::{Duration, Timer};
 use esp_bootloader_esp_idf::partitions::{self, DataPartitionSubType, PartitionType};
 use esp_storage::{FlashStorage, FlashStorageError};

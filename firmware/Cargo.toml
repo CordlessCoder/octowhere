@@ -44,8 +44,10 @@ tca9554 = "0.2.0"
 heapless = { version = "0.9.3", features = ["nightly"] }
 esp-storage = { version = "0.10.0", features = ["esp32s3"] }
 # The fork keeps a database whole when the power is cut during a save. It sits on main as of
-# 4134521: 1.0.0 needs embassy-sync 0.6, and later commits need 0.9.
-ekv = { git = "https://github.com/CordlessCoder/ekv", rev = "db9cccb", features = ["crc", "max-chunk-size-512"] }
+# 48c0e35: 1.0.0 needs embassy-sync 0.6.
+ekv = { git = "https://github.com/CordlessCoder/ekv", rev = "682edc7", features = ["crc", "max-chunk-size-512"] }
+# ekv's mutexes. The rest stays on 0.8, which `embassy-embedded-hal`'s shared I2C bus needs.
+embassy-sync-09 = { package = "embassy-sync", version = "0.9" }
 octowhere-mesh = { path = "../crates/octowhere-mesh", features = ["defmt"] }
 octowhere-node = { path = "../crates/octowhere-node", features = ["defmt", "run"] }
 octowhere-sound = { path = "../crates/octowhere-sound", features = ["defmt"] }
