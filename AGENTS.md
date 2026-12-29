@@ -365,9 +365,9 @@ and a feature names one. The check rebuilds a temporary manifest with a stable c
 
 Measure the flash image with `espflash save-image`, not the section totals. `xtensa-esp-elf-size`
 counts bytes that alignment padding absorbs, and the two disagree by a wide margin on this target.
-The image is currently 1,970,048 bytes, 12.58% of the 15,663,104-byte app partition that
-`partitions.csv` gives it (the plain build at `4248ff8`; it was 1,963,760 at `2d4c90e`, before
-the kerning, 1,844,992 at `6cc9087`, 1,841,904 at `a5b7a23`,
+The image is currently 1,971,168 bytes, 12.58% of the 15,663,104-byte app partition that
+`partitions.csv` gives it (the plain build at `3159546`; it was 1,970,048 at `4248ff8`,
+1,963,760 at `2d4c90e`, before the kerning, 1,844,992 at `6cc9087`, 1,841,904 at `a5b7a23`,
 1,841,408 at `9d0f999`, which dropped the slots, 1,846,208 at `0d2c723`, 1,840,576 at `a691310`,
 1,840,544 at `96bcb72`,
 1,839,344 at `407e1bf`, before
