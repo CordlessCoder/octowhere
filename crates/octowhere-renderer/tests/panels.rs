@@ -61,6 +61,11 @@ fn reaches_every_edge<const N: usize, const W: usize, const H: usize, const BAND
     Knockout::<_, W, H>::new(&mut *fb, -2..H as i32 + 2, 0..0, Rgb565::BLUE).finish();
     assert_all(&fb, Rgb565::BLUE, "knocked out");
 
+    let mut text = Knockout::<_, W, H>::new(&mut *fb, 0..H as i32, 0..0, Rgb565::BLACK);
+    past(&mut |x, y, row| text.blend_row(x, y, row, Rgb565::YELLOW));
+    text.finish();
+    assert_all(&fb, Rgb565::YELLOW, "drawn through the knockout");
+
     let mut recording = Recording::<W, H>::with_capacity(0);
     past(&mut |x, y, row| recording.blend_row(x, y, row, Rgb565::WHITE));
     let part = recording.part();
