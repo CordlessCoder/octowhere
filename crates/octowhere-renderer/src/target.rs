@@ -256,16 +256,17 @@ impl<T: CoverageTarget> CoverageTarget for Window<'_, T> {
 }
 
 /// A view of `parent` that draws only where `damage` marks.
-pub struct Clip<'a, T, const WIDTH: usize, const BANDS: usize, const K: usize> {
+pub struct Clip<'a, T, const WIDTH: usize, const HEIGHT: usize, const BANDS: usize, const K: usize>
+{
     parent: &'a mut T,
-    damage: &'a RowSpans<WIDTH, BANDS, K>,
+    damage: &'a RowSpans<WIDTH, HEIGHT, BANDS, K>,
     bounds: Rectangle,
 }
 
-impl<'a, T: DrawTarget, const WIDTH: usize, const BANDS: usize, const K: usize>
-    Clip<'a, T, WIDTH, BANDS, K>
+impl<'a, T: DrawTarget, const WIDTH: usize, const HEIGHT: usize, const BANDS: usize, const K: usize>
+    Clip<'a, T, WIDTH, HEIGHT, BANDS, K>
 {
-    pub fn new(parent: &'a mut T, damage: &'a RowSpans<WIDTH, BANDS, K>) -> Self {
+    pub fn new(parent: &'a mut T, damage: &'a RowSpans<WIDTH, HEIGHT, BANDS, K>) -> Self {
         let bounds = damage.bounding_box().intersection(&parent.bounding_box());
         Self {
             parent,
@@ -275,16 +276,16 @@ impl<'a, T: DrawTarget, const WIDTH: usize, const BANDS: usize, const K: usize>
     }
 }
 
-impl<T: DrawTarget, const WIDTH: usize, const BANDS: usize, const K: usize> Dimensions
-    for Clip<'_, T, WIDTH, BANDS, K>
+impl<T: DrawTarget, const WIDTH: usize, const HEIGHT: usize, const BANDS: usize, const K: usize>
+    Dimensions for Clip<'_, T, WIDTH, HEIGHT, BANDS, K>
 {
     fn bounding_box(&self) -> Rectangle {
         self.bounds
     }
 }
 
-impl<T: DrawTarget, const WIDTH: usize, const BANDS: usize, const K: usize> DrawTarget
-    for Clip<'_, T, WIDTH, BANDS, K>
+impl<T: DrawTarget, const WIDTH: usize, const HEIGHT: usize, const BANDS: usize, const K: usize>
+    DrawTarget for Clip<'_, T, WIDTH, HEIGHT, BANDS, K>
 {
     type Color = T::Color;
     type Error = T::Error;
@@ -314,8 +315,8 @@ impl<T: DrawTarget, const WIDTH: usize, const BANDS: usize, const K: usize> Draw
     }
 }
 
-impl<T: CoverageTarget, const WIDTH: usize, const BANDS: usize, const K: usize> CoverageTarget
-    for Clip<'_, T, WIDTH, BANDS, K>
+impl<T: CoverageTarget, const WIDTH: usize, const HEIGHT: usize, const BANDS: usize, const K: usize>
+    CoverageTarget for Clip<'_, T, WIDTH, HEIGHT, BANDS, K>
 {
     fn visible(&self, area: &Rectangle) -> bool {
         self.damage.intersects(area) && self.parent.visible(area)

@@ -41,7 +41,12 @@ pub const DAMAGE_SPANS: usize = 4;
 /// What starting another flush region costs, in pixels sent. A flush rectangle grows over a
 /// neighbouring span while that wastes no more than this.
 pub const FLUSH_OVERHEAD: u32 = 128;
-pub type Dirty = RowSpans<{ LCD_WIDTH as usize }, { LCD_HEIGHT as usize / 2 }, DAMAGE_SPANS>;
+pub type Dirty = RowSpans<
+    { LCD_WIDTH as usize },
+    { LCD_HEIGHT as usize },
+    { LCD_HEIGHT as usize / 2 },
+    DAMAGE_SPANS,
+>;
 
 // `scale` is the size in px per em the outlines are flattened for; larger text shows the facets.
 // At 24 the compass readout matches a much finer flattening. Raising it costs rasterization time

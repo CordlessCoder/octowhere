@@ -68,8 +68,9 @@ the trigonometry that the compass and the drawing share.
   [`node.rs`](../crates/octowhere-node/src/node.rs).
 - **`octowhere-ui`** depends on the node only for its `view`: the state the mesh publishes for the
   screens, and the requests they make of it. The part that runs a node is behind the `run` feature.
-- **`octowhere-renderer`** is what the screens draw through. It takes a panel of any size and knows
-  none of octowhere's fonts, colours or layouts, so other projects can draw with it too.
+- **`octowhere-renderer`** is what the screens draw through. It takes the panel's size, up to 510
+  pixels wide, and knows none of octowhere's fonts, colours or layouts, so other projects can draw
+  with it too.
 - **`firmware`** is its own Cargo workspace, because it needs another toolchain and target. It
   holds the tasks, the board's side of each trait, and the display's DMA path.
 

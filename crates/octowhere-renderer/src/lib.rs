@@ -3,7 +3,8 @@
 //!
 //! Nothing here knows a board, a screen or a font. Whoever uses it gives the panel's size as const
 //! parameters, the fonts as a slice baked by `fontdue_macros`, and the largest raster its glyphs
-//! need, and usually names the result once with type aliases.
+//! need, and usually names the result once with type aliases. [`RowSpans`] compiles only for sizes
+//! even both ways and at most 510 wide, and [`Recording`] for at most 511 each way.
 //!
 //! A redraw goes through [`Clip`], which lands only on damaged pixels. A panel with one
 //! framebuffer repaints each step's damage and sends it before the next step draws. With two in

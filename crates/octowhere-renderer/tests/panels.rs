@@ -12,7 +12,7 @@ const WIDTH: usize = 428;
 const HEIGHT: usize = 142;
 const BYTES: usize = buffer_size::<Rgb565>(WIDTH, HEIGHT);
 type Frame = Framebuffer<BYTES, WIDTH, HEIGHT, Rgb565>;
-type Damage = RowSpans<WIDTH, { HEIGHT / 2 }, 4>;
+type Damage = RowSpans<WIDTH, HEIGHT, { HEIGHT / 2 }, 4>;
 
 fontdue_macros::fontdue_font_from_file!(
     FONT,
@@ -53,7 +53,7 @@ fn reaches_every_edge<const N: usize, const W: usize, const H: usize, const BAND
     past(&mut |x, y, row| fb.blend_row(x, y, row, Rgb565::RED));
     assert_all(&fb, Rgb565::RED, "blended");
 
-    let damage = RowSpans::<W, BANDS, 2>::new_full();
+    let damage = RowSpans::<W, H, BANDS, 2>::new_full();
     let mut clip = Clip::new(&mut *fb, &damage);
     past(&mut |x, y, row| clip.blend_row(x, y, row, Rgb565::GREEN));
     assert_all(&fb, Rgb565::GREEN, "clipped");

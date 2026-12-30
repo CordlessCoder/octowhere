@@ -31,8 +31,22 @@ impl Span {
     }
 }
 
+/// The damage of a panel `WIDTH` by `HEIGHT`, both even, `WIDTH` at most 510. `BANDS` is half of
+/// `HEIGHT`, which the type cannot work out for itself:
+///
+/// ```
+/// # use octowhere_renderer::RowSpans;
+/// let damage = RowSpans::<240, 136, { 136 / 2 }, 4>::new();
+/// ```
+///
+/// An odd height does not compile, since the last row would never be drawn:
+///
+/// ```compile_fail,E0080
+/// # use octowhere_renderer::RowSpans;
+/// let damage = RowSpans::<240, 135, { 135 / 2 }, 4>::new();
+/// ```
 #[derive(Debug)]
-pub struct RowSpans<const WIDTH: usize, const BANDS: usize, const K: usize> {
+pub struct RowSpans<const WIDTH: usize, const HEIGHT: usize, const BANDS: usize, const K: usize> {
     spans: [[Span; K]; BANDS],
     counts: [u8; BANDS],
     /// The first and last bands that hold a span; `first > last` when none does.
@@ -43,15 +57,22 @@ pub struct RowSpans<const WIDTH: usize, const BANDS: usize, const K: usize> {
     whole: Span,
 }
 
-impl<const WIDTH: usize, const BANDS: usize, const K: usize> RowSpans<WIDTH, BANDS, K> {
-    pub const HEIGHT: usize = BANDS * GRAIN as usize;
-    const _CHECK: () = assert!(
-        K >= 1
-            && K <= MAX_K
-            && WIDTH.is_multiple_of(GRAIN as usize)
-            && WIDTH / GRAIN as usize <= u8::MAX as usize,
-        "K must be 1 to 7, and WIDTH even and at most 510"
-    );
+impl<const WIDTH: usize, const HEIGHT: usize, const BANDS: usize, const K: usize>
+    RowSpans<WIDTH, HEIGHT, BANDS, K>
+{
+    const _CHECK: () = {
+        assert!(
+            K >= 1
+                && K <= MAX_K
+                && WIDTH.is_multiple_of(GRAIN as usize)
+                && WIDTH / GRAIN as usize <= u8::MAX as usize,
+            "K must be 1 to 7, and WIDTH even and at most 510"
+        );
+        assert!(
+            HEIGHT == BANDS * GRAIN as usize,
+            "HEIGHT must be even, and BANDS half of it"
+        );
+    };
 
     #[must_use]
     pub const fn new() -> Self {
@@ -123,7 +144,7 @@ impl<const WIDTH: usize, const BANDS: usize, const K: usize> RowSpans<WIDTH, BAN
 
     /// The damaged column ranges of pixel row `y`, left to right.
     pub fn spans(&self, y: i32) -> impl Iterator<Item = (i32, i32)> + '_ {
-        let spans = if (0..Self::HEIGHT as i32).contains(&y) {
+        let spans = if (0..HEIGHT as i32).contains(&y) {
             self.band_spans((y / GRAIN) as usize)
         } else {
             &[]
@@ -141,7 +162,7 @@ impl<const WIDTH: usize, const BANDS: usize, const K: usize> RowSpans<WIDTH, BAN
         len: usize,
         mut part: impl FnMut(i32, usize, usize),
     ) {
-        if !(0..Self::HEIGHT as i32).contains(&y) {
+        if !(0..HEIGHT as i32).contains(&y) {
             return;
         }
         let end = x.saturating_add(len as i32);
@@ -344,7 +365,7 @@ impl<const WIDTH: usize, const BANDS: usize, const K: usize> RowSpans<WIDTH, BAN
         let (left, right) = (area.top_left.x, bottom_right.x + 1);
         let (top, bottom) = (
             area.top_left.y.max(0),
-            (bottom_right.y + 1).min(Self::HEIGHT as i32),
+            (bottom_right.y + 1).min(HEIGHT as i32),
         );
         let mut y = top;
         while y < bottom {
@@ -402,7 +423,7 @@ impl<const WIDTH: usize, const BANDS: usize, const K: usize> RowSpans<WIDTH, BAN
     /// any gap, when the pixels that adds beyond the span's own cost less than a region.
     /// Rectangles may overlap. Every corner lands on the grain.
     #[must_use]
-    pub fn rectangles(&self, overhead: u32) -> Rectangles<'_, WIDTH, BANDS, K> {
+    pub fn rectangles(&self, overhead: u32) -> Rectangles<'_, WIDTH, HEIGHT, BANDS, K> {
         let used = self.used();
         let none = Open {
             span: Span::default(),
@@ -424,7 +445,9 @@ impl<const WIDTH: usize, const BANDS: usize, const K: usize> RowSpans<WIDTH, BAN
 
 const MAX_K: usize = 7;
 
-impl<const WIDTH: usize, const BANDS: usize, const K: usize> Clone for RowSpans<WIDTH, BANDS, K> {
+impl<const WIDTH: usize, const HEIGHT: usize, const BANDS: usize, const K: usize> Clone
+    for RowSpans<WIDTH, HEIGHT, BANDS, K>
+{
     fn clone(&self) -> Self {
         let mut copy = Self::new();
         copy.clone_from(self);
@@ -443,7 +466,9 @@ impl<const WIDTH: usize, const BANDS: usize, const K: usize> Clone for RowSpans<
     }
 }
 
-impl<const WIDTH: usize, const BANDS: usize, const K: usize> Default for RowSpans<WIDTH, BANDS, K> {
+impl<const WIDTH: usize, const HEIGHT: usize, const BANDS: usize, const K: usize> Default
+    for RowSpans<WIDTH, HEIGHT, BANDS, K>
+{
     fn default() -> Self {
         Self::new()
     }
@@ -489,8 +514,14 @@ impl Open {
     }
 }
 
-pub struct Rectangles<'a, const WIDTH: usize, const BANDS: usize, const K: usize> {
-    spans: &'a RowSpans<WIDTH, BANDS, K>,
+pub struct Rectangles<
+    'a,
+    const WIDTH: usize,
+    const HEIGHT: usize,
+    const BANDS: usize,
+    const K: usize,
+> {
+    spans: &'a RowSpans<WIDTH, HEIGHT, BANDS, K>,
     overhead: u32,
     band: usize,
     end: usize,
@@ -500,7 +531,9 @@ pub struct Rectangles<'a, const WIDTH: usize, const BANDS: usize, const K: usize
     readied: usize,
 }
 
-impl<const WIDTH: usize, const BANDS: usize, const K: usize> Rectangles<'_, WIDTH, BANDS, K> {
+impl<const WIDTH: usize, const HEIGHT: usize, const BANDS: usize, const K: usize>
+    Rectangles<'_, WIDTH, HEIGHT, BANDS, K>
+{
     fn close(&mut self, index: usize) {
         self.ready[self.readied] = self.open[index].rectangle();
         self.readied += 1;
@@ -552,8 +585,8 @@ impl<const WIDTH: usize, const BANDS: usize, const K: usize> Rectangles<'_, WIDT
     }
 }
 
-impl<const WIDTH: usize, const BANDS: usize, const K: usize> Iterator
-    for Rectangles<'_, WIDTH, BANDS, K>
+impl<const WIDTH: usize, const HEIGHT: usize, const BANDS: usize, const K: usize> Iterator
+    for Rectangles<'_, WIDTH, HEIGHT, BANDS, K>
 {
     type Item = Rectangle;
 

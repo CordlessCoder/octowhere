@@ -2,7 +2,7 @@
 name = "octowhere-renderer"
 version = "0.1.0"
 edition = "2024"
-description = "Framebuffer, damage and antialiased text for RGB565 panels of any size"
+description = "Framebuffer, damage and antialiased text for small RGB565 panels"
 
 [features]
 # `Framebuffer::alloc` into a caller's allocator. Needs a nightly compiler.

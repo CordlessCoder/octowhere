@@ -1,7 +1,7 @@
 use embedded_graphics::{prelude::*, primitives::Rectangle};
 use octowhere_renderer::RowSpans;
 
-type Spans = RowSpans<16, 8, 2>;
+type Spans = RowSpans<16, 16, 8, 2>;
 
 fn covered(rects: &[Rectangle]) -> Vec<Point> {
     let mut points: Vec<Point> = rects.iter().flat_map(|rect| rect.points()).collect();
@@ -70,7 +70,7 @@ fn a_polygon_marks_every_pixel_it_touches() {
 
 #[test]
 fn rectangles_cover_every_damaged_pixel_at_any_overhead() {
-    type Wide = RowSpans<64, 32, 3>;
+    type Wide = RowSpans<64, 64, 32, 3>;
     let mut seed = 0x2545_f491_u32;
     let mut next = |below: u32| {
         seed ^= seed << 13;
