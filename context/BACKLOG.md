@@ -593,10 +593,10 @@ What is established:
 Candidates to measure:
 
 - Glyph coverage blending. `lerp_u8` in
-  [`crates/octowhere-ui/src/chrome.rs`](../crates/octowhere-ui/src/chrome.rs) runs three scalar
+  [`crates/octowhere-renderer/src/color.rs`](../crates/octowhere-renderer/src/color.rs) runs three scalar
   channel lerps per covered pixel. The SIMD extension could blend many at once.
 - Framebuffer fills and copies in
-  [`crates/octowhere-ui/src/framebuffer.rs`](../crates/octowhere-ui/src/framebuffer.rs), and flush
+  [`crates/octowhere-renderer/src/framebuffer.rs`](../crates/octowhere-renderer/src/framebuffer.rs), and flush
   staging in [`firmware/src/drivers/framebuffer.rs`](../firmware/src/drivers/framebuffer.rs). 128-bit loads and stores
   help only where PSRAM bandwidth is not the limit, so measure the bandwidth first.
 - fontdue rasterisation. The rotated-label path is the fontdue session's call, using the numbers

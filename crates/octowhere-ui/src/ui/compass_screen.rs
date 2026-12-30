@@ -6,7 +6,7 @@ use embedded_graphics::{
     prelude::{Point, Size},
     primitives::Rectangle,
 };
-use octowhere_motion::trig;
+use octowhere_trig as trig;
 
 use super::{
     always_on,
@@ -1073,7 +1073,7 @@ mod tests {
 
     fn renderer() -> FontdueRenderer<'static, Color> {
         FontdueRenderer::new(
-            chrome::FontdueRendererCtx::new_rc(),
+            chrome::FontdueRendererCtx::new_rc(chrome::RASTER_CELLS),
             20,
             chrome::WHITE,
             chrome::FONTS,

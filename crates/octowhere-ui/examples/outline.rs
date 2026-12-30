@@ -72,7 +72,7 @@ fn main() {
     );
     std::fs::create_dir_all(&out).expect("creating the output directory");
     let base = FontdueRenderer::new(
-        chrome::FontdueRendererCtx::new_rc(),
+        chrome::FontdueRendererCtx::new_rc(chrome::RASTER_CELLS),
         12,
         chrome::GRAY,
         chrome::FONTS,

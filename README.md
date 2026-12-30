@@ -122,9 +122,11 @@ and the tests.
 | [`crates/octowhere-mesh`](crates/octowhere-mesh) | The protocol: packets, sealing, members, pairing, messages, key changes |
 | [`crates/octowhere-node`](crates/octowhere-node) | The node that runs the protocol over time, on any radio and clock |
 | [`crates/octowhere-sim`](crates/octowhere-sim) | Many nodes on a simulated air, and the scenarios that test them |
-| [`crates/octowhere-ui`](crates/octowhere-ui) | The screens, gestures and renderer |
+| [`crates/octowhere-ui`](crates/octowhere-ui) | The screens and gestures |
+| [`crates/octowhere-renderer`](crates/octowhere-renderer) | The framebuffer, partial redraws and text, for small panels |
 | [`crates/octowhere-ui-script`](crates/octowhere-ui-script) | Drives the screens on a simulated clock, for tests and recordings |
 | [`crates/octowhere-motion`](crates/octowhere-motion) | Compass calibration, sensor fusion, magnetic declination |
+| [`crates/octowhere-trig`](crates/octowhere-trig) | Trigonometry in `f32`, on the FPU |
 | [`crates/octowhere-sound`](crates/octowhere-sound) | The device's sounds, as notes and the samples that play them |
 | [`crates/tz`](crates/tz) | The time zone at a position, and local time from UTC |
 | [`crates/co5300`](crates/co5300), [`crates/lc76g`](crates/lc76g), [`crates/octowhere-peripherals`](crates/octowhere-peripherals) | Drivers for the panel, the GNSS module, and the touch, power, clock, magnetometer and audio chips |

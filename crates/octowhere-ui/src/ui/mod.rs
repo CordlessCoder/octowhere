@@ -24,7 +24,6 @@ pub mod clock_screen;
 pub mod compass_screen;
 mod compass_texture;
 mod control;
-pub mod dirty;
 pub mod drawer;
 pub mod ease;
 pub mod events;

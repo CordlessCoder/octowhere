@@ -977,7 +977,7 @@ mod tests {
     #[test]
     fn a_long_preview_is_cut_with_an_ellipsis() {
         let font = FontdueRenderer::new(
-            FontdueRendererCtx::new_rc(),
+            FontdueRendererCtx::new_rc(chrome::RASTER_CELLS),
             20,
             chrome::WHITE,
             chrome::FONTS,

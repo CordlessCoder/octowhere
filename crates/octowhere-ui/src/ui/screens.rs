@@ -6,8 +6,8 @@ use embedded_graphics::{
     primitives::Rectangle,
 };
 
-use octowhere_motion::trig;
 use octowhere_sound::Volume;
+use octowhere_trig as trig;
 
 use super::{
     clock::ClockView,

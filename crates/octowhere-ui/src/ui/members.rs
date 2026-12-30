@@ -15,7 +15,7 @@ use embedded_graphics::{
 };
 use heapless::Vec;
 use octowhere_mesh::packet::MAX_DELTA;
-use octowhere_motion::trig;
+use octowhere_trig as trig;
 
 use super::{
     backdrop::Backdrop,
@@ -1544,7 +1544,7 @@ mod tests {
 
     fn font() -> FontdueRenderer<'static, Color> {
         FontdueRenderer::new(
-            chrome::FontdueRendererCtx::new_rc(),
+            chrome::FontdueRendererCtx::new_rc(chrome::RASTER_CELLS),
             20,
             chrome::WHITE,
             chrome::FONTS,

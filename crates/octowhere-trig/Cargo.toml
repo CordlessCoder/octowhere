@@ -1,0 +1,8 @@
+[package]
+name = "octowhere-trig"
+version = "0.1.0"
+edition = "2024"
+description = "Trigonometry and square roots in f32, on the FPU"
+
+[dependencies]
+libm = "0.2.16"

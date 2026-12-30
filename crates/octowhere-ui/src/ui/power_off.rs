@@ -160,7 +160,12 @@ mod tests {
 
     #[test]
     fn the_backdrop_keeps_clear_of_all_but_the_rules() {
-        let font = FontdueRenderer::new(FontdueRendererCtx::new_rc(), 20, chrome::WHITE, FONTS);
+        let font = FontdueRenderer::new(
+            FontdueRendererCtx::new_rc(chrome::RASTER_CELLS),
+            20,
+            chrome::WHITE,
+            FONTS,
+        );
         let mut list = List::default();
         PowerOff::default().view(0, &mut list);
         list.damage(&font, &mut Dirty::new());

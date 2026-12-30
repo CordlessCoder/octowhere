@@ -30,8 +30,9 @@ initialization or peripheral mappings.
   no board dependency and builds for the host. `cargo run -p octowhere-sound --example wav --
   <directory>` writes each as a WAV file. The stage decides when one rings
   (`ui/stage/sound.rs`), and `firmware/src/sound.rs` plays it.
-- `crates/octowhere-motion/` owns compass calibration, sensor fusion, IMU unit conversion,
-  trigonometry in `f32` (`trig`), and
+- `crates/octowhere-trig/` holds trigonometry and square roots in `f32`, on the FPU, for every
+  crate that runs on the board.
+- `crates/octowhere-motion/` owns compass calibration, sensor fusion, IMU unit conversion and
   the magnetic declination from the World Magnetic Model 2025 (`declination`), which holds
   until 2030. It has no board or renderer dependency and builds for the host.
 - `crates/octowhere-mesh/` owns the location mesh in `context/LORA-PROTOCOL.md`: its rounds
@@ -69,9 +70,15 @@ initialization or peripheral mappings.
   key is down and 0.6 s after, so that presses keep their length on a device's clock; with a
   bounded log, links changed live, and nodes powered off and on. Needs nightly, as the node
   does.
+- `crates/octowhere-renderer/` owns what the screens draw through: the framebuffer, the damage
+  (`dirty`), the draw targets that clip and blend coverage (`target`), `Recording`, and text
+  (`text`). Other projects draw through it too, on panels of other sizes, so octowhere's geometry,
+  fonts and palette stay out of it: it takes the panel's size as const parameters, and
+  `octowhere-ui`'s `chrome` names each type at this panel's. `tests/panels.rs` draws on the
+  others: wide and tall, and three at once with one framebuffer each.
 - `crates/octowhere-ui/` owns screen state, drawing and touch handling. It has no board dependency,
-  so it also builds for the host. `src/chrome.rs` is the font and draw-target layer, and
-  `src/framebuffer.rs` holds the pixels. The firmware re-exports its `chrome`, `framebuffer`,
+  so it also builds for the host. `src/chrome.rs` is the renderer at the panel's size, with the
+  fonts and the palette. The firmware re-exports its `chrome`, `framebuffer`,
   `motion` and `ui` modules, and the UI keeps re-exporting the motion modules under `ui::` for
   existing screen and test paths. `src/ui/mod.rs` says how to add a screen. In `src/ui/`:
   - What screens are made of: `list`, the items a settled screen shows, which draw it and give its
@@ -105,7 +112,7 @@ initialization or peripheral mappings.
   - `motion`, the sequences of 33 ms cuts, each picture worked out from its step alone: the slab
     from one screen to the next, the faces building in and the way back to dark or the always-on
     face, a notice, a flood, a pairing's code and its end, the calibration's ring and power off.
-  - `dirty`, the damage; `gesture` and `pager`; `rest`, the screen timeout, the dim and the fades
+  - `gesture` and `pager`; `rest`, the screen timeout, the dim and the fades
     between levels; and `shift`, the pixel shift's positions against burn-in and the column split
     the flush shares.
 - `crates/octowhere-ui-script/` steps a stage on a simulated clock for tests, renders and the
@@ -264,6 +271,7 @@ cargo nextest run -p octowhere-node --locked --features phantom
 cargo nextest run -p octowhere-tz --locked --no-default-features
 cargo clippy -p octowhere-tz --all-targets --locked --no-default-features -- -D warnings
 cargo clippy -p ui-web --target wasm32-unknown-unknown --locked -- -D warnings
+cargo clippy -p octowhere-renderer --target thumbv8m.main-none-eabihf --locked -- -D warnings
 tools/ui-web/build.sh && node tools/ui-web/check.mjs
 cargo nextest run -p sx127xlora --locked --features sync
 cargo nextest run -p sx127xlora --locked --features sync,half_duplex
@@ -724,7 +732,7 @@ A crash restarts the board (owner, 2026-12-25). `firmware/src/recovery.rs` has t
 ## Rendering
 
 - Damage is `chrome::Dirty`, spans of columns per pair of rows at the panel's 2 × 2 write grain
-  (`ui/dirty.rs`). `Stage::changed` holds what a step changed: on a settled screen,
+  (`RowSpans`). `Stage::changed` holds what a step changed: on a settled screen,
   the items of its list that differ from the last step's, where they were and where they are;
   while a slab crosses, those and the columns it moved over; elsewhere, the whole panel. A face's
   list, and the settings panel's, is kept until something it is built from changes: a reading a
@@ -769,7 +777,7 @@ The display path is split across:
 - [`firmware/src/drivers/qspi_bus.rs`](firmware/src/drivers/qspi_bus.rs), its `Bus` on
   esp-hal's SPI DMA, which streams pixels through two DMA buffers, filling one while the other
   goes out.
-- [`crates/octowhere-ui/src/framebuffer.rs`](crates/octowhere-ui/src/framebuffer.rs), which
+- [`crates/octowhere-renderer/src/framebuffer.rs`](crates/octowhere-renderer/src/framebuffer.rs), which
   stores draw-target pixels. The firmware allocates it in PSRAM.
 - [`firmware/src/drivers/framebuffer.rs`](firmware/src/drivers/framebuffer.rs), whose `Flush` trait streams the
   framebuffer to the panel and aligns partial flushes to the controller's pixel granularity.
@@ -1060,15 +1068,16 @@ local crate owns its own, and the host side shares the root's lockfile.
 
 Three forks are load-bearing. `fontdue` and `fontdue-macros` are forked for the
 `fontdue_font_from_file!` compile-time font macro, `FontRepr`, and the `raster` module, none of
-which exist upstream. They are git dependencies of `crates/octowhere-ui`, whose manifest holds the
-pin, and the firmware reaches them as `octowhere::fontdue`. `tca9554` is forked to replace the
+which exist upstream. They are git dependencies of `crates/octowhere-renderer` and
+`crates/octowhere-ui`, whose manifests must pin the same revision, or the fonts do not compile, and
+the firmware reaches them as `octowhere::fontdue`. `tca9554` is forked to replace the
 atomic register masks with a mutex-guarded cache and a `RawMutex` type parameter, and is a patch
 in the firmware's manifest. Dropping either will not compile. `ekv` is forked so that losing power
 during a save cannot leave a database that does not mount, which the firmware would format. Upstream
 compiles in its place, and brings that back.
 
-`octowhere-ui`, `octowhere-tz`, `octowhere-motion`, `octowhere-mesh`, `octowhere-node`,
-`octowhere-peripherals`, `co5300`,
+`octowhere-ui`, `octowhere-renderer`, `octowhere-tz`, `octowhere-motion`, `octowhere-trig`,
+`octowhere-mesh`, `octowhere-node`, `octowhere-peripherals`, `co5300`,
 `lc76g`, `sx127x-lora` and `sx127x-common` are local path crates. `octowhere-tz` lives in
 `crates/tz`, and the firmware reaches it as `octowhere::tz`.
 `crates/sx127x-lora` publishes the package name `sx127xlora`, so the manifest key and the directory
@@ -1079,7 +1088,7 @@ that runs on the board uses `f32` and libm's `f` functions, even where it ports 
 script written in doubles; a test against the script's output checks the result instead
 (owner). The compass calibration fit in `octowhere-motion` keeps `f64` on purpose and says
 why. libm's `sinf`, `cosf`, `sincosf`, `tanf`, `asinf` and `hypotf` compute in `f64` inside, and
-its `sqrtf` in integers, so `clippy.toml` refuses them; use `octowhere_motion::trig`.
+its `sqrtf` in integers, so `clippy.toml` refuses them; use `octowhere_trig`.
 
 `firmware/src/lib.rs` deliberately carries `#![expect(unused)]` while the firmware is being built. `PERF:` comments
 mark measured or suspected hot spots and open questions; they are context, not a task list.

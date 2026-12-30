@@ -3,9 +3,11 @@
 //! Vectors are in the screen's frame: x toward the right edge, y toward the top edge, z out of the
 //! glass. The accelerometer reads the reaction to gravity, so at rest it points up.
 
+use octowhere_trig as trig;
+
+use crate::vector::length;
 #[cfg(test)]
 use crate::vector::{cross, heading_deg, normalize};
-use crate::{trig, vector::length};
 
 pub type Vec3 = [f32; 3];
 

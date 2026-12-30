@@ -12,7 +12,7 @@ use embedded_graphics::{
     primitives::Rectangle,
 };
 use heapless::{String, Vec};
-use octowhere_motion::trig;
+use octowhere_trig as trig;
 
 use super::{
     backdrop::{self, Backdrop},
@@ -967,7 +967,7 @@ mod tests {
 
     fn font() -> FontdueRenderer<'static, Color> {
         FontdueRenderer::new(
-            chrome::FontdueRendererCtx::new_rc(),
+            chrome::FontdueRendererCtx::new_rc(chrome::RASTER_CELLS),
             20,
             chrome::WHITE,
             chrome::FONTS,

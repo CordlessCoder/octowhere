@@ -706,7 +706,7 @@ mod tests {
             })
             .expect("a key with that label");
         let font = crate::chrome::FontdueRenderer::new(
-            crate::chrome::FontdueRendererCtx::new_rc(),
+            crate::chrome::FontdueRendererCtx::new_rc(chrome::RASTER_CELLS),
             20,
             chrome::WHITE,
             chrome::FONTS,
@@ -739,7 +739,7 @@ mod tests {
 
     fn font() -> FontdueRenderer<'static, Color> {
         crate::chrome::FontdueRenderer::new(
-            crate::chrome::FontdueRendererCtx::new_rc(),
+            crate::chrome::FontdueRendererCtx::new_rc(chrome::RASTER_CELLS),
             20,
             chrome::WHITE,
             chrome::FONTS,

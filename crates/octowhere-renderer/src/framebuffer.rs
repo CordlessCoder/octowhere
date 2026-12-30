@@ -1,15 +1,21 @@
-//! A framebuffer the size of the panel, holding pixels in the panel's byte order.
+//! A framebuffer of any size, holding pixels in the panel's byte order.
 
 use alloc::boxed::Box;
 use core::marker::PhantomData;
-use embedded_graphics::pixelcolor::raw::ToBytes;
-use embedded_graphics::pixelcolor::{Gray8, Rgb565, Rgb888};
-use embedded_graphics_core::draw_target::DrawTarget;
-use embedded_graphics_core::geometry::{OriginDimensions, Size};
-use embedded_graphics_core::prelude::*;
-use embedded_graphics_core::primitives::Rectangle;
 
-use crate::chrome::RgbColorExt;
+use embedded_graphics::{
+    pixelcolor::{
+        Gray8, Rgb565, Rgb888,
+        raw::{RawU16, ToBytes},
+    },
+    prelude::*,
+    primitives::Rectangle,
+};
+
+use crate::{
+    RgbColorExt,
+    target::{CoverageTarget, clip_row},
+};
 
 /// A colour type a framebuffer can store, as big-endian bytes.
 pub trait PixelFormat: ToBytes + PixelColor + RgbColorExt
@@ -107,6 +113,20 @@ where
         N == Self::BUFFER_SIZE,
         "Invalid N: it must be equal to the output of buffer_size for the given width and height"
     );
+
+    /// A black framebuffer, for a static. Anywhere else it is built on the stack.
+    #[expect(
+        clippy::new_without_default,
+        reason = "a default would be built on the stack"
+    )]
+    #[must_use]
+    pub const fn new() -> Self {
+        let _: () = Self::CHECK_N;
+        Self {
+            buf: [0; N],
+            color: PhantomData,
+        }
+    }
 
     #[cfg(feature = "allocator-api")]
     #[must_use]
@@ -211,6 +231,104 @@ where
             color.to_be_bytes().as_ref(),
         );
         Ok(())
+    }
+}
+
+impl<const N: usize, const WIDTH: usize, const HEIGHT: usize> CoverageTarget
+    for Framebuffer<N, WIDTH, HEIGHT, Rgb565>
+{
+    fn blend_row(&mut self, x: i32, y: i32, coverage: &[u8], color: Rgb565) {
+        self.blend_row_with(x, y, coverage, color, |pixel, covered| {
+            let under = Rgb565::from(RawU16::new(u16::from_be_bytes([pixel[0], pixel[1]])));
+            under.lerp(&color, covered)
+        });
+    }
+
+    fn blend_row_over(
+        &mut self,
+        x: i32,
+        y: i32,
+        coverage: &[u8],
+        color: Rgb565,
+        background: Rgb565,
+    ) {
+        self.blend_row_with(x, y, coverage, color, |_, covered| {
+            background.lerp(&color, covered)
+        });
+    }
+
+    // PERF: storing uniform runs as words, two pixels a word, or eight bytes of coverage at a
+    // time all measured slower in the fault screen's frame than this, though faster alone.
+    fn paint_row(&mut self, x: i32, y: i32, coverage: &[u8], color: Rgb565, background: Rgb565) {
+        let raw = |color: Rgb565| RawU16::from(color).into_inner().to_be_bytes();
+        let (full, empty) = (raw(color), raw(background));
+        let Some((pixels, coverage)) = self.row(x, y, coverage) else {
+            return;
+        };
+        for (pixel, &covered) in pixels.iter_mut().zip(coverage) {
+            *pixel = match covered {
+                0 => empty,
+                u8::MAX => full,
+                _ => raw(background.lerp(&color, covered)),
+            };
+        }
+    }
+}
+
+impl<const N: usize, const WIDTH: usize, const HEIGHT: usize>
+    Framebuffer<N, WIDTH, HEIGHT, Rgb565>
+{
+    /// The pixels a row of `coverage` from (`x`, `y`) on reaches, and the coverage of each.
+    #[inline(always)]
+    fn row<'c>(
+        &mut self,
+        x: i32,
+        y: i32,
+        coverage: &'c [u8],
+    ) -> Option<(&mut [[u8; 2]], &'c [u8])> {
+        if !(0..HEIGHT as i32).contains(&y) {
+            return None;
+        }
+        let (start, coverage) = clip_row(x, coverage, 0..WIDTH as i32)?;
+        let from = y as usize * WIDTH + start as usize;
+        let pixels = &mut self.buffer_mut()[from * 2..(from + coverage.len()) * 2];
+        Some((pixels.as_chunks_mut().0, coverage))
+    }
+
+    /// Skips uncovered pixels, stores `color` over fully covered ones, and stores what `mix`
+    /// returns for the rest, given the pixel's bytes.
+    #[inline(always)]
+    fn blend_row_with(
+        &mut self,
+        x: i32,
+        y: i32,
+        coverage: &[u8],
+        color: Rgb565,
+        mix: impl Fn(&[u8], u8) -> Rgb565,
+    ) {
+        let full = RawU16::from(color).into_inner().to_be_bytes();
+        let Some((pixels, coverage)) = self.row(x, y, coverage) else {
+            return;
+        };
+        for (pixel, &covered) in pixels.iter_mut().zip(coverage) {
+            match covered {
+                0 => {}
+                u8::MAX => *pixel = full,
+                _ => *pixel = RawU16::from(mix(pixel, covered)).into_inner().to_be_bytes(),
+            }
+        }
+    }
+
+    /// The colour stored at `point`, or `None` outside the panel.
+    #[must_use]
+    pub fn pixel(&self, point: Point) -> Option<Rgb565> {
+        let (width, height) = (WIDTH as i32, HEIGHT as i32);
+        if !(0..width).contains(&point.x) || !(0..height).contains(&point.y) {
+            return None;
+        }
+        let at = ((point.y * width + point.x) * 2) as usize;
+        let bytes = [self.buffer()[at], self.buffer()[at + 1]];
+        Some(Rgb565::from(RawU16::new(u16::from_be_bytes(bytes))))
     }
 }
 

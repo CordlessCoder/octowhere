@@ -1,6 +1,8 @@
 //! The vector arithmetic the compass and the fusion share.
 
-use crate::{compass::Vec3, trig};
+use octowhere_trig as trig;
+
+use crate::compass::Vec3;
 
 /// The least the top edge's level part, a fraction of it, may be to have a heading.
 const LEAST_LEVEL: f32 = 0.2;

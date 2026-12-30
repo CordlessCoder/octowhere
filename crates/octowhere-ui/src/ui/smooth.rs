@@ -11,7 +11,7 @@ use embedded_graphics::{
     primitives::Rectangle,
 };
 use fontdue::{PathEvent, Transform, raster::Raster, rasterize_path_clipped};
-use octowhere_motion::trig;
+use octowhere_trig as trig;
 
 use crate::chrome::{self, CoverageTarget};
 
@@ -164,7 +164,7 @@ pub fn polygon_quarters<D: CoverageTarget>(
         return;
     }
     raster.resize(width, height);
-    chrome::fits(width, height);
+    chrome::fits(chrome::RASTER_CELLS, width, height);
     let path = corners.iter().enumerate().map(|(index, &(x, y))| {
         if index == 0 {
             PathEvent::MoveTo([x, y])

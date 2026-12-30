@@ -1775,7 +1775,7 @@ mod tests {
         let font = chrome::FONTS[DISPLAY];
         for c in Part::ALL.into_iter().flat_map(|part| part.name().chars()) {
             let metrics = font.metrics(c, (NAME_PX / 2) as f32);
-            chrome::fits(metrics.width, metrics.height);
+            chrome::fits(chrome::RASTER_CELLS, metrics.width, metrics.height);
         }
     }
 
@@ -1807,7 +1807,7 @@ mod tests {
     #[test]
     fn the_ticker_centres_its_letters_and_underscores_in_the_strip() {
         let font = FontdueRenderer::new(
-            chrome::FontdueRendererCtx::new_rc(),
+            chrome::FontdueRendererCtx::new_rc(chrome::RASTER_CELLS),
             20,
             chrome::WHITE,
             chrome::FONTS,

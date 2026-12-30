@@ -1020,6 +1020,7 @@ version = "0.1.0"
 dependencies = [
  "defmt",
  "libm",
+ "octowhere-trig",
 ]
 
 [[package]]
@@ -1047,6 +1048,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "octowhere-renderer"
+version = "0.1.0"
+dependencies = [
+ "embedded-graphics",
+ "fontdue",
+ "fontdue-macros",
+ "libm",
+ "octowhere-trig",
+]
+
+[[package]]
 name = "octowhere-sim"
 version = "0.1.0"
 dependencies = [
@@ -1065,6 +1077,13 @@ name = "octowhere-sound"
 version = "0.1.0"
 dependencies = [
  "defmt",
+ "libm",
+]
+
+[[package]]
+name = "octowhere-trig"
+version = "0.1.0"
+dependencies = [
  "libm",
 ]
 
@@ -1089,7 +1108,9 @@ dependencies = [
  "octowhere-mesh",
  "octowhere-motion",
  "octowhere-node",
+ "octowhere-renderer",
  "octowhere-sound",
+ "octowhere-trig",
  "octowhere-tz",
  "octowhere-ui-script",
  "png",

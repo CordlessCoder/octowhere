@@ -321,7 +321,7 @@ impl Stage {
             gesture: GestureTracker::default(),
             pager: Pager::new(0, Screen::ALL.len(), board::LCD_WIDTH as i32),
             renderer: FontdueRenderer::new(
-                FontdueRendererCtx::new_rc(),
+                FontdueRendererCtx::new_rc(chrome::RASTER_CELLS),
                 20,
                 chrome::WHITE,
                 chrome::FONTS,
