@@ -58,7 +58,25 @@ pub fn sqrt(x: f32) -> f32 {
         }
         __ieee754_sqrtf(x)
     }
-    #[cfg(not(target_arch = "xtensa"))]
+    #[cfg(all(target_arch = "arm", target_abi = "eabihf"))]
+    {
+        let root;
+        // SAFETY: it reads one register and writes the other, and the hard-float ABI means there
+        // is an FPU.
+        unsafe {
+            core::arch::asm!(
+                "vsqrt.f32 {root}, {x}",
+                root = lateout(sreg) root,
+                x = in(sreg) x,
+                options(pure, nomem, nostack),
+            );
+        }
+        root
+    }
+    #[cfg(not(any(
+        target_arch = "xtensa",
+        all(target_arch = "arm", target_abi = "eabihf")
+    )))]
     #[expect(clippy::disallowed_methods, reason = "the host's")]
     libm::sqrtf(x)
 }
