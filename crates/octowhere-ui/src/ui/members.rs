@@ -15,7 +15,7 @@ use embedded_graphics::{
 };
 use heapless::Vec;
 use octowhere_mesh::packet::MAX_DELTA;
-use octowhere_motion::trig;
+use octowhere_trig as trig;
 
 use super::{
     backdrop::Backdrop,

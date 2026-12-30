@@ -30,8 +30,9 @@ initialization or peripheral mappings.
   no board dependency and builds for the host. `cargo run -p octowhere-sound --example wav --
   <directory>` writes each as a WAV file. The stage decides when one rings
   (`ui/stage/sound.rs`), and `firmware/src/sound.rs` plays it.
-- `crates/octowhere-motion/` owns compass calibration, sensor fusion, IMU unit conversion,
-  trigonometry in `f32` (`trig`), and
+- `crates/octowhere-trig/` holds trigonometry and square roots in `f32`, on the FPU, for every
+  crate that runs on the board.
+- `crates/octowhere-motion/` owns compass calibration, sensor fusion, IMU unit conversion and
   the magnetic declination from the World Magnetic Model 2025 (`declination`), which holds
   until 2030. It has no board or renderer dependency and builds for the host.
 - `crates/octowhere-mesh/` owns the location mesh in `context/LORA-PROTOCOL.md`: its rounds
@@ -1067,7 +1068,7 @@ in the firmware's manifest. Dropping either will not compile. `ekv` is forked so
 during a save cannot leave a database that does not mount, which the firmware would format. Upstream
 compiles in its place, and brings that back.
 
-`octowhere-ui`, `octowhere-tz`, `octowhere-motion`, `octowhere-mesh`, `octowhere-node`,
+`octowhere-ui`, `octowhere-tz`, `octowhere-motion`, `octowhere-trig`, `octowhere-mesh`, `octowhere-node`,
 `octowhere-peripherals`, `co5300`,
 `lc76g`, `sx127x-lora` and `sx127x-common` are local path crates. `octowhere-tz` lives in
 `crates/tz`, and the firmware reaches it as `octowhere::tz`.
@@ -1079,7 +1080,7 @@ that runs on the board uses `f32` and libm's `f` functions, even where it ports 
 script written in doubles; a test against the script's output checks the result instead
 (owner). The compass calibration fit in `octowhere-motion` keeps `f64` on purpose and says
 why. libm's `sinf`, `cosf`, `sincosf`, `tanf`, `asinf` and `hypotf` compute in `f64` inside, and
-its `sqrtf` in integers, so `clippy.toml` refuses them; use `octowhere_motion::trig`.
+its `sqrtf` in integers, so `clippy.toml` refuses them; use `octowhere_trig`.
 
 `firmware/src/lib.rs` deliberately carries `#![expect(unused)]` while the firmware is being built. `PERF:` comments
 mark measured or suspected hot spots and open questions; they are context, not a task list.

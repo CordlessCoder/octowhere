@@ -125,6 +125,7 @@ and the tests.
 | [`crates/octowhere-ui`](crates/octowhere-ui) | The screens, gestures and renderer |
 | [`crates/octowhere-ui-script`](crates/octowhere-ui-script) | Drives the screens on a simulated clock, for tests and recordings |
 | [`crates/octowhere-motion`](crates/octowhere-motion) | Compass calibration, sensor fusion, magnetic declination |
+| [`crates/octowhere-trig`](crates/octowhere-trig) | Trigonometry in `f32`, on the FPU |
 | [`crates/octowhere-sound`](crates/octowhere-sound) | The device's sounds, as notes and the samples that play them |
 | [`crates/tz`](crates/tz) | The time zone at a position, and local time from UTC |
 | [`crates/co5300`](crates/co5300), [`crates/lc76g`](crates/lc76g), [`crates/octowhere-peripherals`](crates/octowhere-peripherals) | Drivers for the panel, the GNSS module, and the touch, power, clock, magnetometer and audio chips |

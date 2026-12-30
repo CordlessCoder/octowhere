@@ -17,7 +17,7 @@ use embedded_graphics::{
     prelude::{Dimensions, Point, Size},
     primitives::Rectangle,
 };
-use octowhere_motion::trig;
+use octowhere_trig as trig;
 
 use super::{
     charging::{self, MAX_BARS, Span},

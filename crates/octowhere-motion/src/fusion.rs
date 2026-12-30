@@ -4,11 +4,11 @@
 //! Vectors are in the screen's frame, as in [`crate::compass`]. The orientation is the rotation
 //! from that frame to east, north and up.
 
-use crate::trig;
 use crate::{
     compass::{Attitude, Vec3},
     vector::{cross, dot, heading_deg, length, normalize},
 };
+use octowhere_trig as trig;
 
 /// Standard gravity, which a still accelerometer reads.
 const GRAVITY: f32 = 9.81;

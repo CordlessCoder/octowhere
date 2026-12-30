@@ -1,6 +1,8 @@
 //! Trigonometry and square roots on the FPU. libm takes the first in `f64`, which the board has to
 //! emulate, and the second in integers, so `clippy.toml` refuses both.
 
+#![cfg_attr(not(test), no_std)]
+
 use core::f32::consts::FRAC_2_PI;
 
 /// A quarter turn in two parts. The first has few enough bits that its product with a count of up

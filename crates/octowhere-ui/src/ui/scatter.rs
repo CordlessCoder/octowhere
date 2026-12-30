@@ -11,7 +11,7 @@ use embedded_graphics::{
     prelude::{Point, Size},
     primitives::Rectangle,
 };
-use octowhere_motion::trig;
+use octowhere_trig as trig;
 
 use crate::chrome::{self, CENTER, Color, CoverageTarget, DISPLAY_SIZE, Dirty, GLASS};
 

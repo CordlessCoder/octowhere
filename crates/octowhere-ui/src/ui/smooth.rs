@@ -11,7 +11,7 @@ use embedded_graphics::{
     primitives::Rectangle,
 };
 use fontdue::{PathEvent, Transform, raster::Raster, rasterize_path_clipped};
-use octowhere_motion::trig;
+use octowhere_trig as trig;
 
 use crate::chrome::{self, CoverageTarget};
 

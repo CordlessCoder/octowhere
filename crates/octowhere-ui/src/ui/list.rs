@@ -12,7 +12,7 @@ use embedded_graphics::{
     primitives::Rectangle,
 };
 use heapless::{String, Vec};
-use octowhere_motion::trig;
+use octowhere_trig as trig;
 
 use super::{
     backdrop::{self, Backdrop},

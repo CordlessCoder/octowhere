@@ -9,7 +9,7 @@ use embedded_graphics::{
     prelude::{Point, Size},
     primitives::Rectangle,
 };
-use octowhere_motion::trig;
+use octowhere_trig as trig;
 
 /// Rows per band, and the column grain.
 const GRAIN: i32 = 2;

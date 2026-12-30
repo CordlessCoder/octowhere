@@ -6,7 +6,7 @@ use embedded_graphics::{
     prelude::{Point, Size},
     primitives::Rectangle,
 };
-use octowhere_motion::trig;
+use octowhere_trig as trig;
 
 use super::{
     always_on,

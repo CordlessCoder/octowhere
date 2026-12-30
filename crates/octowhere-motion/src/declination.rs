@@ -3,7 +3,7 @@
 //! (`WMM.COF` of 2024-11-13). It holds from 2025.0 to 2030.0; outside that, and near the
 //! poles, where the heading means little, there is no declination.
 
-use crate::trig;
+use octowhere_trig as trig;
 
 /// The model's epoch and the years it holds for.
 const EPOCH: f32 = 2025.0;

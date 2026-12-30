@@ -9,7 +9,7 @@ use embedded_graphics::{
     primitives::Rectangle,
 };
 use heapless::String;
-use octowhere_motion::trig;
+use octowhere_trig as trig;
 
 use super::{
     clock::{DateTime, ZoneId},

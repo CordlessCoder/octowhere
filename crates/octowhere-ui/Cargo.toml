@@ -24,6 +24,7 @@ heapless = "0.9.3"
 libm = "0.2.16"
 octowhere-tz = { path = "../tz", default-features = false }
 octowhere-motion = { path = "../octowhere-motion" }
+octowhere-trig = { path = "../octowhere-trig" }
 octowhere-mesh = { path = "../octowhere-mesh" }
 octowhere-node = { path = "../octowhere-node" }
 octowhere-sound = { path = "../octowhere-sound" }
