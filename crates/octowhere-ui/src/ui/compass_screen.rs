@@ -1073,7 +1073,7 @@ mod tests {
 
     fn renderer() -> FontdueRenderer<'static, Color> {
         FontdueRenderer::new(
-            chrome::FontdueRendererCtx::new_rc(),
+            chrome::FontdueRendererCtx::new_rc(chrome::RASTER_CELLS),
             20,
             chrome::WHITE,
             chrome::FONTS,

@@ -1,5 +1,5 @@
 use embedded_graphics::{prelude::*, primitives::Rectangle};
-use octowhere_ui::ui::dirty::RowSpans;
+use octowhere_renderer::RowSpans;
 
 type Spans = RowSpans<16, 8, 2>;
 

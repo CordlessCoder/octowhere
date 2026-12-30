@@ -10,7 +10,7 @@ default = ["boundaries"]
 # The screens never need them, and they are most of the zone data.
 boundaries = ["octowhere-tz/boundaries"]
 # `Framebuffer::alloc` into a caller's allocator. Needs a nightly compiler.
-allocator-api = []
+allocator-api = ["octowhere-renderer/allocator-api"]
 defmt = ["dep:defmt", "octowhere-motion/defmt", "octowhere-mesh/defmt", "octowhere-node/defmt", "octowhere-sound/defmt"]
 
 [dependencies]
@@ -24,6 +24,7 @@ heapless = "0.9.3"
 libm = "0.2.16"
 octowhere-tz = { path = "../tz", default-features = false }
 octowhere-motion = { path = "../octowhere-motion" }
+octowhere-renderer = { path = "../octowhere-renderer" }
 octowhere-trig = { path = "../octowhere-trig" }
 octowhere-mesh = { path = "../octowhere-mesh" }
 octowhere-node = { path = "../octowhere-node" }

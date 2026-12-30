@@ -1048,6 +1048,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "octowhere-renderer"
+version = "0.1.0"
+dependencies = [
+ "embedded-graphics",
+ "fontdue",
+ "libm",
+ "octowhere-trig",
+]
+
+[[package]]
 name = "octowhere-sim"
 version = "0.1.0"
 dependencies = [
@@ -1097,6 +1107,7 @@ dependencies = [
  "octowhere-mesh",
  "octowhere-motion",
  "octowhere-node",
+ "octowhere-renderer",
  "octowhere-sound",
  "octowhere-trig",
  "octowhere-tz",

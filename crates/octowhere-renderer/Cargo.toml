@@ -1,0 +1,16 @@
+[package]
+name = "octowhere-renderer"
+version = "0.1.0"
+edition = "2024"
+description = "Framebuffer, damage and antialiased text for RGB565 panels of any size"
+
+[features]
+# `Framebuffer::alloc` into a caller's allocator. Needs a nightly compiler.
+allocator-api = []
+
+[dependencies]
+embedded-graphics = "0.8"
+# `octowhere-ui` pins the same revision, and that of the macro which bakes its fonts.
+fontdue = { git = "https://github.com/CordlessCoder/fontdue", rev = "cc35e67151e90a3bc4f689bc75f1811f7a229f6f", default-features = false, features = ["hashbrown"] }
+libm = "0.2.16"
+octowhere-trig = { path = "../octowhere-trig" }

@@ -157,7 +157,7 @@ fn arc_coverage(place: f32, to: f32, x: f32, y: f32) -> u8 {
 /// The coverage of `name` set upright in Martian Mono, centred `NAME_AT` out at `place`.
 fn name_coverage(place: f32, name: &str) -> Vec<u8> {
     let font = FontdueRenderer::new(
-        FontdueRendererCtx::new_rc(),
+        FontdueRendererCtx::new_rc(chrome::RASTER_CELLS),
         NAME_SIZE,
         chrome::WHITE,
         chrome::FONTS,

@@ -1,8 +1,8 @@
 //! Damage as spans of columns per pair of rows.
 //!
-//! The panel takes partial writes in 2 × 2 blocks, so damage is kept at that grain: each band of
-//! two rows holds up to `K` sorted, disjoint spans of whole column pairs. Past `K`, the two spans
-//! with the smallest gap between them merge. Drawing clips to the spans exactly; the flush covers
+//! Panels may take partial writes only in 2 × 2 blocks, so damage is kept at that grain: each band
+//! of two rows holds up to `K` sorted, disjoint spans of whole column pairs. Past `K`, the two
+//! spans with the smallest gap between them merge. Drawing clips to the spans exactly; the flush covers
 //! them with rectangles, trading pixels sent for regions started.
 
 use embedded_graphics::{

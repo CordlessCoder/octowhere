@@ -172,7 +172,7 @@ mod tests {
 
     fn sans() -> FontdueRenderer<'static, Color> {
         let font = FontdueRenderer::new(
-            FontdueRendererCtx::new_rc(),
+            FontdueRendererCtx::new_rc(chrome::RASTER_CELLS),
             20,
             chrome::WHITE,
             chrome::FONTS,

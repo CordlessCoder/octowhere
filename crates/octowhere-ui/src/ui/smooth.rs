@@ -164,7 +164,7 @@ pub fn polygon_quarters<D: CoverageTarget>(
         return;
     }
     raster.resize(width, height);
-    chrome::fits(width, height);
+    chrome::fits(chrome::RASTER_CELLS, width, height);
     let path = corners.iter().enumerate().map(|(index, &(x, y))| {
         if index == 0 {
             PathEvent::MoveTo([x, y])

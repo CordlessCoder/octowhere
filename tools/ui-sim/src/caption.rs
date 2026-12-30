@@ -85,7 +85,7 @@ impl Column {
 /// `text` in white microtext, wrapped to the column and centred on the panel's middle row.
 fn render(text: &str) -> Vec<u32> {
     let font = FontdueRenderer::new(
-        FontdueRendererCtx::new_rc(),
+        FontdueRendererCtx::new_rc(chrome::RASTER_CELLS),
         SIZE,
         chrome::WHITE,
         chrome::FONTS,

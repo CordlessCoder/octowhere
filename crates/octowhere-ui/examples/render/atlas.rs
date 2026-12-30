@@ -482,7 +482,7 @@ impl Page {
 
 fn style(size: u32) -> FontdueRenderer<'static, Color> {
     let font = FontdueRenderer::new(
-        FontdueRendererCtx::new_rc(),
+        FontdueRendererCtx::new_rc(chrome::RASTER_CELLS),
         size,
         chrome::WHITE,
         chrome::FONTS,

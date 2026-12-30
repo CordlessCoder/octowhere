@@ -32,7 +32,8 @@ flowchart TD
     sims["tools/ui-sim, tools/ui-web<br/>(desktop, browser)"]
     sim["octowhere-sim<br/>many nodes, one air"]
     script["octowhere-ui-script<br/>drives the screens"]
-    ui["octowhere-ui<br/>screens and renderer"]
+    ui["octowhere-ui<br/>the screens"]
+    renderer["octowhere-renderer<br/>framebuffer, damage, text"]
     node["octowhere-node<br/>the mesh over time"]
     mesh["octowhere-mesh<br/>the protocol"]
     motion["octowhere-motion<br/>compass and fusion"]
@@ -49,6 +50,7 @@ flowchart TD
     sims --> ui
     sim --> node
     script --> ui
+    ui --> renderer
     ui --> node
     ui --> sound
     ui --> motion
@@ -56,7 +58,8 @@ flowchart TD
     node --> mesh
 ```
 
-The diagram leaves out the direct use some crates make of `octowhere-mesh`.
+The diagram leaves out the direct use some crates make of `octowhere-mesh`, and `octowhere-trig`,
+the trigonometry that the compass and the drawing share.
 
 - **`octowhere-mesh`** is the protocol as data and rules: packets, sealing, the member table,
   messages, pairing, key changes. It does no waiting and has no radio.
@@ -65,6 +68,8 @@ The diagram leaves out the direct use some crates make of `octowhere-mesh`.
   [`node.rs`](../crates/octowhere-node/src/node.rs).
 - **`octowhere-ui`** depends on the node only for its `view`: the state the mesh publishes for the
   screens, and the requests they make of it. The part that runs a node is behind the `run` feature.
+- **`octowhere-renderer`** is what the screens draw through. It takes a panel of any size and knows
+  none of octowhere's fonts, colours or layouts, so other projects can draw with it too.
 - **`firmware`** is its own Cargo workspace, because it needs another toolchain and target. It
   holds the tasks, the board's side of each trait, and the display's DMA path.
 

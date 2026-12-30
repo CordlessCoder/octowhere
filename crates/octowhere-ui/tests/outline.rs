@@ -53,7 +53,7 @@ impl CoverageTarget for Coverage {
 
 fn renderer(size: u32, font: usize) -> FontdueRenderer<'static, chrome::Color> {
     let mut renderer = FontdueRenderer::new(
-        chrome::FontdueRendererCtx::new_rc(),
+        chrome::FontdueRendererCtx::new_rc(chrome::RASTER_CELLS),
         size,
         chrome::WHITE,
         chrome::FONTS,
