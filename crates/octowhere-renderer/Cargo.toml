@@ -14,3 +14,6 @@ embedded-graphics = "0.8"
 fontdue = { git = "https://github.com/CordlessCoder/fontdue", rev = "cc35e67151e90a3bc4f689bc75f1811f7a229f6f", default-features = false, features = ["hashbrown"] }
 libm = "0.2.16"
 octowhere-trig = { path = "../octowhere-trig" }
+
+[dev-dependencies]
+fontdue-macros = { git = "https://github.com/CordlessCoder/fontdue", rev = "cc35e67151e90a3bc4f689bc75f1811f7a229f6f" }

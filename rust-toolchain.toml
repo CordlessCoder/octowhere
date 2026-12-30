@@ -4,4 +4,4 @@
 [toolchain]
 channel = "nightly-2026-12-24"
 components = ["clippy", "rustfmt"]
-targets = ["wasm32-unknown-unknown"]
+targets = ["thumbv8m.main-none-eabihf", "wasm32-unknown-unknown"]

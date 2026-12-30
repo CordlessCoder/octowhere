@@ -45,6 +45,8 @@ jobs:
       - run: cargo clippy -p octowhere-node --all-targets --locked -- -D warnings
       - run: cargo clippy -p octowhere-tz --all-targets --locked --no-default-features -- -D warnings
       - run: cargo clippy -p ui-web --target wasm32-unknown-unknown --locked -- -D warnings
+      # Other projects draw with it on Cortex-M33 chips.
+      - run: cargo clippy -p octowhere-renderer --target thumbv8m.main-none-eabihf --locked -- -D warnings
       - run: cargo clippy -p sx127xlora --all-targets --locked --features sync -- -D warnings
 
   scenes:

@@ -114,6 +114,20 @@ where
         "Invalid N: it must be equal to the output of buffer_size for the given width and height"
     );
 
+    /// A black framebuffer, for a static. Anywhere else it is built on the stack.
+    #[expect(
+        clippy::new_without_default,
+        reason = "a default would be built on the stack"
+    )]
+    #[must_use]
+    pub const fn new() -> Self {
+        let _: () = Self::CHECK_N;
+        Self {
+            buf: [0; N],
+            color: PhantomData,
+        }
+    }
+
     #[cfg(feature = "allocator-api")]
     #[must_use]
     pub fn alloc<A: core::alloc::Allocator>(alloc: A) -> Box<Self, A> {

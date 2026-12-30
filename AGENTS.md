@@ -74,7 +74,8 @@ initialization or peripheral mappings.
   (`dirty`), the draw targets that clip and blend coverage (`target`), `Recording`, and text
   (`text`). Other projects draw through it too, on panels of other sizes, so octowhere's geometry,
   fonts and palette stay out of it: it takes the panel's size as const parameters, and
-  `octowhere-ui`'s `chrome` names each type at this panel's.
+  `octowhere-ui`'s `chrome` names each type at this panel's. `tests/panels.rs` draws on the
+  others: wide and tall, and three at once with one framebuffer each.
 - `crates/octowhere-ui/` owns screen state, drawing and touch handling. It has no board dependency,
   so it also builds for the host. `src/chrome.rs` is the renderer at the panel's size, with the
   fonts and the palette. The firmware re-exports its `chrome`, `framebuffer`,
@@ -270,6 +271,7 @@ cargo nextest run -p octowhere-node --locked --features phantom
 cargo nextest run -p octowhere-tz --locked --no-default-features
 cargo clippy -p octowhere-tz --all-targets --locked --no-default-features -- -D warnings
 cargo clippy -p ui-web --target wasm32-unknown-unknown --locked -- -D warnings
+cargo clippy -p octowhere-renderer --target thumbv8m.main-none-eabihf --locked -- -D warnings
 tools/ui-web/build.sh && node tools/ui-web/check.mjs
 cargo nextest run -p sx127xlora --locked --features sync
 cargo nextest run -p sx127xlora --locked --features sync,half_duplex
